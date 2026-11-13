@@ -14,6 +14,12 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       IMAGES: bindings.images(),
+      FILES: bindings.r2({ name: "tracktern-files-local" }),
+      DB: bindings.d1({
+        id: "9f06293e-f921-4ded-a431-7a383d7e312f",
+        name: "tracktern-dev",
+        dev: { remote: true },
+      }),
     },
   }),
 });
