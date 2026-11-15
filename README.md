@@ -16,13 +16,13 @@ The Cloudflare scaffold uses `cloudflare.config.ts` for typed Worker configurati
 
 ## Database schema
 
-`drizzle.config.ts` points Drizzle Kit to `src/db/schema.ts` and the `migrations/` output directory using the SQLite dialect. Generate and review migrations with `npx drizzle-kit generate`; do not apply them to a remote database without review.
+`drizzle.config.ts` points Drizzle Kit to `src/db/schema.ts` and the `migrations/` output directory using the SQLite dialect. The committed initial migration defines the base D1 tables and their constraints. Use `createDatabase(env.DB)` from `src/lib/db.ts` for typed Drizzle access; it accepts the configured D1 binding and schema, not a standalone database URL or pool.
 
 Local development uses an isolated simulated D1 database and R2 bucket; it never connects to shared or production resources. Preview/staging and production use separate Worker names, D1 databases, and R2 buckets. Their checked-in identifiers and names are explicit placeholders, not provisioned resources.
 
 Before a non-local deploy, set `TRACKTERN_STAGING_D1_ID`, `TRACKTERN_STAGING_D1_NAME`, and `TRACKTERN_STAGING_FILES_BUCKET`, or the corresponding `TRACKTERN_PRODUCTION_*` values. The deploy scripts reject missing or placeholder values. Create separate resources for each environment and use Cloudflare secrets (not checked-in vars) for `HEALTH_CHECK_TOKEN`, `SESSION_JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `RESEND_API_KEY`; set them with `npx wrangler secret put <NAME> --env staging` or `--env production`. Local development reads them from `.dev.vars`.
 
-`wrangler.jsonc` contains matching placeholder resource entries for local D1 commands. Replace the staging/production D1 values locally with the provisioned IDs before running remote D1 commands; never commit real resource identifiers. Apply reviewed migrations only after confirming the selected environment.
+`wrangler.jsonc` contains matching placeholder resource entries for local D1 commands. Replace the staging/production D1 values locally with the provisioned IDs before running remote D1 commands; never commit real resource identifiers. Apply reviewed migrations only after confirming the selected environment. The local seed uses fake `.invalid` addresses and disabled accounts without passwords; never apply it to staging or production.
 
 Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, target and attendance durations as integer minutes, business dates as `YYYY-MM-DD`, and timestamps as UTC ISO 8601 text. Attendance services must use the configured campus timezone (`APP_TIMEZONE`, default `Asia/Manila`) for local dates and weekdays. Server-side validation and authorization must enforce rules that span rows or depend on timezone, including completed attendance for daily reports, evaluation eligibility, and classroom ownership. Report and submission versions retain prior evidence; file bytes remain in private R2 storage.
 
@@ -35,6 +35,10 @@ Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, 
 - `npm run deploy:dry-run` — build production configuration and validate the deployment without uploading
 - `npm run deploy:staging` / `npm run deploy:production` — validate resource configuration and deploy that environment
 - `npm run cf-typegen` — generate local Cloudflare Worker types
+- `npm run db:generate` — generate a SQLite migration from the Drizzle schema when it changes
+- `npm run db:check` — validate the committed Drizzle migration history
+- `npm run db:migrate:local` — apply committed migrations to the local D1 database
+- `npm run db:seed:local` — insert disabled, non-authenticating sample records into local D1
 - `npm run typecheck` / `npm run lint` — run TypeScript and ESLint checks
 - `npm test` — run shared unit and component tests
 - `npm run test:browser` — build and run Chromium browser tests against the local Worker
@@ -47,12 +51,12 @@ The Worker entry point in `src/worker.ts` adds security headers and a per-reques
 
 New versioned API handlers should use `handleApi`, `success`, `parseJson`, and `RequestError` from `src/server/http.ts`, and return only allow-listed DTOs. Error and validation messages passed to `RequestError` must be safe for users; authentication and recovery handlers must use generic messages that do not reveal whether an account exists. Never send secrets, password hashes, OTPs, or session tokens to the browser. The existing `/api/hello` remains a scaffold endpoint, not a versioned API contract.
 
-The foundation does **not** implement login, registration, recovery, QDTR, session verification, role guards, or rate limiting. These must be implemented and enforced on the Worker when those modules are added; the UI components and CSRF check do not replace authorization or rate limits. No business records are created and no migration is required by this foundation.
+The foundation does **not** implement login, registration, recovery, QDTR, session verification, role guards, or rate limiting. These must be implemented and enforced on the Worker when those modules are added; the UI components and CSRF check do not replace authorization or rate limits.
 
 ### Verify locally
 
 1. Use Node.js 22.23+ or 24.22+, run `npm ci`, then `Copy-Item .dev.vars.example .dev.vars` and replace the local-only placeholders. Install Chromium once with `npx playwright install chromium`.
-2. Run `npm run cf-typegen`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run deploy:dry-run`, and `npm run test:browser`. Browser tests start and stop a local preview on port 41739.
+2. Run `npm run cf-typegen` and `npm run db:migrate:local` to prepare local bindings. Run `npm run db:seed:local` only when sample records are useful. Then run `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run deploy:dry-run`, and `npm run test:browser`. Browser tests start and stop a local preview on port 41739.
 3. Run `npm run dev`, then open the local URL printed by Vite. `/api/v1/health/live` returns the liveness response without checking dependencies. `/api/v1/health/ready` requires a bearer token, validates configuration, and checks D1 and R2 without writing data:
 
    ```powershell
@@ -68,5 +72,7 @@ The foundation does **not** implement login, registration, recovery, QDTR, sessi
    ```
 
    The response should be `403` with a safe error and request ID. This is a security check, not an authentication or business API. No migrations are needed for the health probes.
+
+The D1 schema tests start Wrangler's local Workers-compatible D1 proxy in an isolated, non-persistent database, apply the committed migration and local seed, and verify the core table set, foreign keys, and uniqueness/check constraints.
 
 Use the generated scripts above; do not deploy during initial setup.

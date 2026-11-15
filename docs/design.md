@@ -102,3 +102,32 @@ Instructor Portal
 - Avoid page-specific colors, typography scales, or spacing values without a genuine requirement.
 - Do not redesign unrelated screens during a feature task.
 - The current technology stack is Next.js, Cloudflare Workers, D1, Drizzle ORM, R2, and Resend. Any technology name shown in UI copy or technical cards must match the actual stack; do not carry over PostgreSQL or Prisma from older examples.
+
+9. Shared Primitive Usage
+Shared controls live in `src/components/shared/controls.tsx`; native modal dialogs live in `src/components/shared/dialog.tsx`. Prefer these primitives over duplicating form, feedback, table, or status markup.
+
+```tsx
+import { Card, Input, StatusBadge, Table } from "@/components/shared/controls";
+import { ConfirmDialog } from "@/components/shared/dialog";
+
+<Card>
+  <Input label="Email" type="email" required autoComplete="email" />
+  <StatusBadge variant="warning">Pending review</StatusBadge>
+</Card>
+
+<Table aria-label="Attendance records">
+  <thead><tr><th scope="col">Date</th><th scope="col">Hours</th></tr></thead>
+  <tbody><tr><td>2026-01-05</td><td className="tabular-nums">8.00</td></tr></tbody>
+</Table>
+
+<ConfirmDialog
+  open={confirmOpen}
+  title="Archive classroom?"
+  description="Interns will no longer be able to join this classroom."
+  destructive
+  onConfirm={archiveClassroom}
+  onClose={() => setConfirmOpen(false)}
+/>
+```
+
+Use persistent field labels and expose validation through `error`; provide `retryHref` to `ErrorState` only when retrying is safe. `Button` supports primary, secondary, danger, and ghost variants plus a loading state. `Table` provides a horizontal scroll container for narrow screens; keep all important columns available.

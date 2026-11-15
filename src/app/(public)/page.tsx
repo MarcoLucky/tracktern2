@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ServerClock } from "@/components/shared/server-clock";
+import { Card, StatusBadge } from "@/components/shared/controls";
 
 const cards = [
   {
@@ -39,7 +40,7 @@ function PreviewWindow({ title, children }: { title: string; children: React.Rea
     <section aria-label={title} className="overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-2 font-mono text-[9px] font-semibold uppercase tracking-wide text-slate-700">
         <span className="truncate">{title}</span>
-        <span className="shrink-0 rounded-sm bg-blue-50 px-2 py-1 text-blue-800">UI PREVIEW</span>
+        <StatusBadge variant="info">UI preview</StatusBadge>
       </div>
       {children}
     </section>
@@ -128,13 +129,15 @@ export default function Home() {
         </h2>
         <ul className="mt-6 grid gap-3 md:grid-cols-3">
           {cards.map((card) => (
-            <li key={card.title} className="flex flex-col rounded-md border border-slate-200 bg-white p-4">
+            <li key={card.title}>
+              <Card className="flex h-full flex-col">
               <Eyebrow>{card.label}</Eyebrow>
               <h3 className="mt-3 text-base font-semibold text-slate-950">{card.title}</h3>
               <p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{card.text}</p>
               <div className="mt-4 flex justify-between gap-2 border-t border-slate-100 pt-3 font-mono text-[8px] uppercase tracking-wide text-blue-800">
                 {card.tags.map((tag) => <span key={tag}>{tag}</span>)}
               </div>
+              </Card>
             </li>
           ))}
         </ul>
