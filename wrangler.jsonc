@@ -1,18 +1,68 @@
 {
-	"name": "my-next-app",
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "tracktern-local",
 	"compatibility_date": "2026-11-13",
+	"compatibility_flags": ["nodejs_compat"],
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "tracktern-dev",
-			"database_id": "9f06293e-f921-4ded-a431-7a383d7e312f",
+			"database_name": "tracktern-local",
+			"database_id": "00000000-0000-4000-8000-000000000001",
 			"migrations_dir": "migrations"
 		}
 	],
 	"r2_buckets": [
 		{
-			"bucket_name": "tracktern-dev-files",
-			"binding": "tracktern_dev_files"
+			"bucket_name": "tracktern-local-files",
+			"binding": "FILES"
 		}
-	]
+	],
+	"vars": {
+		"APP_ENV": "local",
+		"APP_TIMEZONE": "Asia/Manila"
+	},
+	"env": {
+		"staging": {
+			"name": "tracktern-staging",
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "tracktern-staging-replace-me",
+					"database_id": "00000000-0000-4000-8000-000000000002",
+					"migrations_dir": "migrations"
+				}
+			],
+			"r2_buckets": [
+				{
+					"bucket_name": "tracktern-staging-replace-me",
+					"binding": "FILES"
+				}
+			],
+			"vars": {
+				"APP_ENV": "staging",
+				"APP_TIMEZONE": "Asia/Manila"
+			}
+		},
+		"production": {
+			"name": "tracktern-production",
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "tracktern-production-replace-me",
+					"database_id": "00000000-0000-4000-8000-000000000003",
+					"migrations_dir": "migrations"
+				}
+			],
+			"r2_buckets": [
+				{
+					"bucket_name": "tracktern-production-replace-me",
+					"binding": "FILES"
+				}
+			],
+			"vars": {
+				"APP_ENV": "production",
+				"APP_TIMEZONE": "Asia/Manila"
+			}
+		}
+	}
 }

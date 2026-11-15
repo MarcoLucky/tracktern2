@@ -1,0 +1,6 @@
+# Copy to .dev.vars and replace each placeholder with a random local-only value.
+HEALTH_CHECK_TOKEN=replace-with-a-random-local-health-token
+SESSION_JWT_SECRET=replace-with-a-random-local-session-secret
+GOOGLE_CLIENT_ID=replace-with-local-google-oauth-client-id
+GOOGLE_CLIENT_SECRET=replace-with-local-google-oauth-client-secret
+RESEND_API_KEY=replace-with-local-resend-api-key

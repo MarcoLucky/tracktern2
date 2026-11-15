@@ -26,6 +26,17 @@ describe("request boundary", () => {
     expect(secureResponse(new Response(), new Request("http://localhost/"), "id", "nonce").headers.has("strict-transport-security")).toBe(false);
   });
 
+  it("preserves secure HttpOnly cookie headers", () => {
+    const cookie = "session=opaque; Path=/; HttpOnly; Secure; SameSite=Lax";
+    const response = secureResponse(
+      new Response(null, { headers: { "set-cookie": cookie } }),
+      new Request(url),
+      "request-1",
+      "nonce",
+    );
+    expect(response.headers.get("set-cookie")).toBe(cookie);
+  });
+
   it("produces consistent envelopes and rejects invalid JSON", async () => {
     const request = new Request(url, { headers: { "x-request-id": "request-1" } });
     expect(await success(request, { value: 1 }).json()).toEqual({ success: true, data: { value: 1 }, requestId: "request-1" });

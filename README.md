@@ -12,17 +12,17 @@ Tracktern is a Next.js App Router application scaffolded with vinext for Cloudfl
 - `migrations/` — reviewed D1 SQL migrations
 - `public/` — static assets
 
-The Cloudflare scaffold uses `cloudflare.config.ts` for Worker configuration. `.dev.vars` is ignored by Git and should contain only local secrets.
+The Cloudflare scaffold uses `cloudflare.config.ts` for typed Worker configuration and `wrangler.jsonc` for D1 migration commands. `.dev.vars` is ignored by Git; copy `.dev.vars.example` and replace its placeholder values with local-only secrets.
 
 ## Database schema
 
 `drizzle.config.ts` points Drizzle Kit to `src/db/schema.ts` and the `migrations/` output directory using the SQLite dialect. Generate and review migrations with `npx drizzle-kit generate`; do not apply them to a remote database without review.
 
-The `DB` binding in `cloudflare.config.ts` uses the remote `tracktern-dev` D1 database during development. App reads and writes affect that shared Cloudflare database and require network access and Cloudflare authentication. Apply reviewed migrations to it with `npx wrangler d1 migrations apply tracktern-dev --remote`.
+Local development uses an isolated simulated D1 database and R2 bucket; it never connects to shared or production resources. Preview/staging and production use separate Worker names, D1 databases, and R2 buckets. Their checked-in identifiers and names are explicit placeholders, not provisioned resources.
 
-For an isolated local database, change the binding's `dev.remote` to `false` and apply migrations with `npx wrangler d1 migrations apply tracktern-dev --local --persist-to .cloudflare\state`. Without `--persist-to`, Wrangler uses a separate `.wrangler` database. `wrangler.jsonc` is for Wrangler D1 commands, while `cloudflare.config.ts` remains the Worker configuration; keep their D1 IDs in sync.
+Before a non-local deploy, set `TRACKTERN_STAGING_D1_ID`, `TRACKTERN_STAGING_D1_NAME`, and `TRACKTERN_STAGING_FILES_BUCKET`, or the corresponding `TRACKTERN_PRODUCTION_*` values. The deploy scripts reject missing or placeholder values. Create separate resources for each environment and use Cloudflare secrets (not checked-in vars) for `HEALTH_CHECK_TOKEN`, `SESSION_JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `RESEND_API_KEY`; set them with `npx wrangler secret put <NAME> --env staging` or `--env production`. Local development reads them from `.dev.vars`.
 
-The `FILES` R2 binding uses a locally simulated `tracktern-files-local` bucket during development, separate from remote R2 buckets. A real, private bucket and appropriate binding configuration are required before deploying file storage remotely; authorize file access in the Worker.
+`wrangler.jsonc` contains matching placeholder resource entries for local D1 commands. Replace the staging/production D1 values locally with the provisioned IDs before running remote D1 commands; never commit real resource identifiers. Apply reviewed migrations only after confirming the selected environment.
 
 Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, target and attendance durations as integer minutes, business dates as `YYYY-MM-DD`, and timestamps as UTC ISO 8601 text. Attendance services must use the configured campus timezone (`APP_TIMEZONE`, default `Asia/Manila`) for local dates and weekdays. Server-side validation and authorization must enforce rules that span rows or depend on timezone, including completed attendance for daily reports, evaluation eligibility, and classroom ownership. Report and submission versions retain prior evidence; file bytes remain in private R2 storage.
 
@@ -32,10 +32,12 @@ Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, 
 - `npm run build` — build the Worker output
 - `npm run start` — preview the built Worker locally
 - `npm run preview` — build and preview
-- `npm run deploy` — deploy the Worker
-- `npm run cf-typegen` — generate Cloudflare Worker types
+- `npm run deploy:dry-run` — build production configuration and validate the deployment without uploading
+- `npm run deploy:staging` / `npm run deploy:production` — validate resource configuration and deploy that environment
+- `npm run cf-typegen` — generate local Cloudflare Worker types
+- `npm run typecheck` / `npm run lint` — run TypeScript and ESLint checks
 - `npm test` — run shared unit and component tests
-- `npm run test:browser` — run the Chromium browser tests against the built Worker
+- `npm run test:browser` — build and run Chromium browser tests against the local Worker
 
 ## Shared public foundation
 
@@ -49,15 +51,22 @@ The foundation does **not** implement login, registration, recovery, QDTR, sessi
 
 ### Verify locally
 
-1. Run `npm ci`, then `npx playwright install chromium` once for browser tests.
-2. Run `npm test`, `npx tsc --noEmit --incremental false`, `npm run build`, and `npm run test:browser`. The browser tests start and stop a local preview on port 41739.
-3. Run `npm run dev`, then open the local URL printed by Vite. The home page and unknown routes use the public shell. The starter `GET /api/hello` returns its original JSON.
-4. To check the mutation guard against a running local server, replace `<port>` with its printed port:
+1. Use Node.js 22.23+ or 24.22+, run `npm ci`, then `Copy-Item .dev.vars.example .dev.vars` and replace the local-only placeholders. Install Chromium once with `npx playwright install chromium`.
+2. Run `npm run cf-typegen`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run deploy:dry-run`, and `npm run test:browser`. Browser tests start and stop a local preview on port 41739.
+3. Run `npm run dev`, then open the local URL printed by Vite. `/api/v1/health/live` returns the liveness response without checking dependencies. `/api/v1/health/ready` requires a bearer token, validates configuration, and checks D1 and R2 without writing data:
+
+   ```powershell
+   curl.exe -i -H "Authorization: Bearer <HEALTH_CHECK_TOKEN>" http://localhost:<port>/api/v1/health/ready
+   ```
+
+4. The Worker-native vinext adapter is retained. The App Router, Route Handler response envelope, CSP/security headers, cookie-header preservation, and D1/R2 access have focused checks; the authorized readiness check performs a D1 query and an R2 `head` against the local bindings. OAuth callback and production upload flows are not implemented in this foundation, so they are not represented as completed behavior; the adapter exposes standard Route Handler, request, response, and R2 APIs for those later features, which must receive their own end-to-end tests. No PDF renderer has been selected. Cloudflare Workers do not support native Node-API PDF dependencies; the Worker-compatible alternative is a pure JavaScript/WebAssembly renderer, while a hosted generation service would require a separate architecture decision.
+
+5. To check the mutation guard against a running local server, replace `<port>` with its printed port:
 
    ```powershell
    curl.exe -i -X POST -H "Origin: https://example.com" -H "X-Tracktern-Request: 1" http://localhost:<port>/api/hello
    ```
 
-   The response should be `403` with a safe error and request ID. This is a security check, not an authentication or business API. No environment variables or database migration are needed for these checks, although the existing development D1 binding is configured to use the remote database as described above.
+   The response should be `403` with a safe error and request ID. This is a security check, not an authentication or business API. No migrations are needed for the health probes.
 
 Use the generated scripts above; do not deploy during initial setup.

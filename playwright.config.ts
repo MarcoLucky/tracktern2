@@ -8,5 +8,9 @@ export default defineConfig({
     url: "http://127.0.0.1:41739",
     reuseExistingServer: false,
     timeout: 60000,
+    env: {
+      HEALTH_CHECK_TOKEN: "tracktern-browser-test-health-token-000000000000",
+      SESSION_JWT_SECRET: "tracktern-browser-test-session-secret-000000000000",
+    },
   },
 });

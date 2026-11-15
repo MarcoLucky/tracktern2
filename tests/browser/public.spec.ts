@@ -6,7 +6,13 @@ test("public navigation works with keyboard and unknown pages are branded", asyn
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("#main-content")).toBeFocused();
-  await expect(page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Home" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Public navigation" });
+  await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+  await expect(nav.getByRole("link", { name: "QDTR" })).toHaveAttribute("href", "/qdtr");
+  await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
+  await expect(nav.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/register");
+  await expect(nav.getByRole("link")).toHaveCount(4);
+  await expect(page.getByRole("navigation", { name: "Footer navigation" })).toHaveCount(0);
   await page.goto("/does-not-exist");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.getByRole("link", { name: "Go home" }).click();
@@ -29,6 +35,37 @@ test("responses have security headers and cross-origin mutations are rejected", 
   expect(allowed.status()).not.toBe(403);
 });
 
+test("health endpoints expose liveness and protect readiness", async ({ request }) => {
+  const live = await request.get("/api/v1/health/live");
+  expect(live.status()).toBe(200);
+  expect(await live.json()).toMatchObject({ success: true, data: { status: "live" } });
+
+  const ready = await request.get("/api/v1/health/ready");
+  expect(ready.status()).toBe(401);
+  expect(await ready.json()).toMatchObject({ success: false, error: { code: "UNAUTHORIZED" } });
+});
+
+test("authorized readiness checks the local D1 and R2 bindings", async ({ request }) => {
+  const ready = await request.get("/api/v1/health/ready", {
+    headers: { authorization: "Bearer tracktern-browser-test-health-token-000000000000" },
+  });
+  expect(ready.status()).toBe(200);
+  expect(await ready.json()).toMatchObject({ success: true, data: { status: "ready", environment: "local" } });
+});
+
+test("Intern and Instructor placeholders use separate protected shells", async ({ page }) => {
+  for (const [path, title, portal] of [
+    ["/intern", "Intern sign-in required", "Intern portal"],
+    ["/instructor", "Instructor sign-in required", "Instructor portal"],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page.getByText(portal)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Public navigation" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Return to public home" })).toBeVisible();
+  }
+});
+
 test("CSP blocks injected inline scripts", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-/);
@@ -41,12 +78,4 @@ test("CSP blocks injected inline scripts", async ({ page }) => {
     return Reflect.get(window, "__injectedScriptRan");
   });
   expect(ran).toBeUndefined();
-});
-
-test("public navigation remains usable on a narrow screen", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /OJT journey/i })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

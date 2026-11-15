@@ -1,5 +1,5 @@
 {
-	"name": "my-next-app",
+	"name": "tracktern",
 	"version": "0.1.0",
 	"private": true,
 	"packageManager": "npm",
@@ -13,9 +13,10 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "beta",
+		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.56.0",
-		"@testing-library/react": "^16.3.0",
 		"@tailwindcss/postcss": "latest",
+		"@testing-library/react": "^16.3.0",
 		"@types/node": "latest",
 		"@types/react": "latest",
 		"@types/react-dom": "latest",
@@ -23,9 +24,11 @@
 		"@vitejs/plugin-rsc": "latest",
 		"cf": "^1.0.0-beta.31",
 		"drizzle-kit": "^0.31.11",
+		"eslint": "^10.15.0",
 		"jsdom": "^27.0.0",
 		"tailwindcss": "latest",
 		"typescript": "latest",
+		"typescript-eslint": "^8.72.2",
 		"vite": "8.3.0",
 		"vitest": "^4.0.0",
 		"wrangler": "^4.161.0"
@@ -34,11 +37,17 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
+		"build:local": "vite build --mode development",
+		"typecheck": "tsc --noEmit --incremental false",
+		"lint": "eslint .",
 		"test": "vitest run",
-		"test:browser": "playwright test",
-		"start": "vite preview",
-		"deploy": "vinext-cloudflare deploy",
-		"preview": "npm run build && npm run start --",
-		"cf-typegen": "cf workers types"
+		"test:browser": "npm run build:local && playwright test",
+		"start": "vite preview --mode development",
+		"preview": "npm run build:local && npm run start",
+		"deploy": "npm run deploy:production",
+		"deploy:staging": "node scripts/validate-deploy-env.mjs staging && cf deploy --mode staging",
+		"deploy:production": "node scripts/validate-deploy-env.mjs production && cf deploy --mode production",
+		"deploy:dry-run": "cf deploy --mode production --dry-run",
+		"cf-typegen": "cf workers types --mode local"
 	}
 }

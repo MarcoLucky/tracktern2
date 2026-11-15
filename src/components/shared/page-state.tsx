@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageTitle } from "@/components/shared/page-title";
 
 type StateKind = "loading" | "empty" | "error" | "unauthorized" | "notFound" | "disabled" | "success";
 
@@ -18,7 +19,7 @@ export function PageState({ kind, title, message, href, action }: {
   const state = defaults[kind];
   return (
     <section role={kind === "error" ? "alert" : "status"} className="max-w-xl space-y-4">
-      <h1 className="text-3xl font-semibold">{title ?? state.title}</h1>
+      <PageTitle title={title ?? state.title} />
       <p className="text-slate-700">{message ?? state.message}</p>
       <Link className="inline-block font-semibold text-orange-800 underline" href={href ?? state.href}>
         {action ?? state.action}
