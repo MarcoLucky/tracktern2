@@ -15,10 +15,12 @@ export default {
     try {
       let response = await handler.fetch(new Request(request, { headers }), env, ctx);
       if (new URL(request.url).pathname.startsWith("/api/v1/") && response.status >= 400) {
+        const retryAfter = response.headers.get("retry-after");
+        const errorHeaders = retryAfter ? { "Retry-After": retryAfter } : undefined;
         if (response.status >= 500) {
-          response = failure(id, response.status, "INTERNAL_ERROR", "Something went wrong. Please try again.");
+          response = failure(id, response.status, "INTERNAL_ERROR", "Something went wrong. Please try again.", undefined, errorHeaders);
         } else if (!response.headers.get("content-type")?.includes("application/json")) {
-          response = failure(id, response.status, "REQUEST_FAILED", "The request could not be completed.");
+          response = failure(id, response.status, "REQUEST_FAILED", "The request could not be completed.", undefined, errorHeaders);
         }
       }
       return secureResponse(response, request, id, nonce);

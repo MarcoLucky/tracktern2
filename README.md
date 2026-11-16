@@ -12,7 +12,7 @@ Tracktern is a Next.js App Router application scaffolded with vinext for Cloudfl
 - `migrations/` — reviewed D1 SQL migrations
 - `public/` — static assets
 
-The Cloudflare scaffold uses `cloudflare.config.ts` for typed Worker configuration and `wrangler.jsonc` for D1 migration commands. `.dev.vars` is ignored by Git; copy `.dev.vars.example` and replace its placeholder values with local-only secrets.
+The Cloudflare scaffold uses `cloudflare.config.ts` for typed Worker configuration and `wrangler.jsonc` for local D1 and Wrangler binding configuration. Both files define matching rate-limit bindings. `.dev.vars` is ignored by Git; copy `.dev.vars.example` and replace its placeholder values with local-only secrets.
 
 ## Database schema
 
@@ -43,15 +43,17 @@ Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, 
 - `npm test` — run shared unit and component tests
 - `npm run test:browser` — build and run Chromium browser tests against the local Worker
 
-## Shared public foundation
+## API and security foundation
 
 The public route group provides the TrackTern shell and branded not-found page. Shared controls and page states live in `src/components/shared/`. New public routes should use the `(public)` route group; protected layouts should remain separate and must authorize on the server before returning private data.
 
-The Worker entry point in `src/worker.ts` adds security headers and a per-request ID. HTML uses a per-request CSP script nonce and is not shared-cached. All state-changing requests require a same-origin `Origin` (or, when absent, `Referer`) and the `X-Tracktern-Request: 1` header. The shared `apiRequest` client sends this header and same-origin cookies for mutations and only accepts `/api/v1/*` URLs. It normalizes errors without displaying raw server error messages. Forms can use `useApiRequest` to prevent duplicate submissions and display its error and field messages with the shared controls.
+The Worker entry point in `src/worker.ts` adds security headers and a per-request ID. HTML uses a per-request CSP script nonce and is not shared-cached; API responses use `Cache-Control: no-store`. Cross-origin `/api/v1` requests are rejected. State-changing requests require a same-origin `Origin` (or, when absent, `Referer`) and the `X-Tracktern-Request: 1` header. Preflights accept only the same origin and the small documented method/header allowlist; no wildcard CORS is enabled.
 
-New versioned API handlers should use `handleApi`, `success`, `parseJson`, and `RequestError` from `src/server/http.ts`, and return only allow-listed DTOs. Error and validation messages passed to `RequestError` must be safe for users; authentication and recovery handlers must use generic messages that do not reveal whether an account exists. Never send secrets, password hashes, OTPs, or session tokens to the browser. The existing `/api/hello` remains a scaffold endpoint, not a versioned API contract.
+Versioned API handlers should use `handleApi`, `success`, `parseJson`, `parseQuery`, `parsePath`, and `RequestError` from `src/server/http.ts`; request schemas use Zod. Return explicit DTOs rather than Drizzle rows. Errors include a stable code, safe message, optional field errors, and request ID. The browser `apiRequest` client returns the success envelope (including request ID and pagination metadata) and normalizes failures without displaying raw server error text. Forms can use `useApiRequest` for field/form errors, retry timing, and duplicate-submit prevention.
 
-The foundation does **not** implement login, registration, recovery, QDTR, session verification, role guards, or rate limiting. These must be implemented and enforced on the Worker when those modules are added; the UI components and CSRF check do not replace authorization or rate limits.
+Protected portal layouts resolve the `tracktern_session` cookie on the server. `resolveSession` accepts only HS256 JWTs with issuer `tracktern`, audience `tracktern-web`, and `sub`, `sid`, `jti`, `iat`, and `exp` claims, then checks the matching `auth_sessions` row and active D1 user. The D1 `jti_hash` is the lowercase hexadecimal SHA-256 digest of the token's `jti`. Role comes from the D1 user record, never the JWT or browser. BE-05 login/logout must issue and revoke tokens using this exact contract; token issuance is not implemented here.
+
+Use `requireActor`/`requireRole` and the ownership-scoped DAL functions in `src/server/dal/access.ts` for protected operations. Use `enforceRateLimit` in sensitive routes with the appropriate Worker binding. Starter Cloudflare limits are 5 requests/minute for auth, 3/minute for OTP sends, and 10/minute for public QDTR lookup. Cloudflare enforcement is approximate and location-scoped; the binding is coarse abuse control, not the source of truth. OTP challenge expiry, one-use consumption, five-attempt limit, and 60-second resend cooldown must be enforced in D1 when OTP routes are implemented. Registration, login, OTP delivery, and QDTR workflows are not implemented in this pair. `/api/hello` remains a scaffold endpoint, not a versioned API contract.
 
 ### Verify locally
 
@@ -63,7 +65,7 @@ The foundation does **not** implement login, registration, recovery, QDTR, sessi
    curl.exe -i -H "Authorization: Bearer <HEALTH_CHECK_TOKEN>" http://localhost:<port>/api/v1/health/ready
    ```
 
-4. The Worker-native vinext adapter is retained. The App Router, Route Handler response envelope, CSP/security headers, cookie-header preservation, and D1/R2 access have focused checks; the authorized readiness check performs a D1 query and an R2 `head` against the local bindings. OAuth callback and production upload flows are not implemented in this foundation, so they are not represented as completed behavior; the adapter exposes standard Route Handler, request, response, and R2 APIs for those later features, which must receive their own end-to-end tests. No PDF renderer has been selected. Cloudflare Workers do not support native Node-API PDF dependencies; the Worker-compatible alternative is a pure JavaScript/WebAssembly renderer, while a hosted generation service would require a separate architecture decision.
+4. The Worker-native vinext adapter is retained. The App Router, Route Handler response envelope, request validation, session/revocation checks, D1-scoped role/ownership guards, Cloudflare rate limiting, strict origin/CSRF checks, security headers, redacted error logs, and D1/R2 access have focused tests against Wrangler's local Workers-compatible runtime. The authorized readiness check performs a D1 query and an R2 `head` against local bindings. Login/logout issuance, OAuth callback, OTP delivery, QDTR actions, and production upload flows remain later feature work and require their own end-to-end tests. No PDF renderer has been selected. Cloudflare Workers do not support native Node-API PDF dependencies; the Worker-compatible alternative is a pure JavaScript/WebAssembly renderer, while a hosted generation service would require a separate architecture decision.
 
 5. To check the mutation guard against a running local server, replace `<port>` with its printed port:
 

@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
-import { getPlatformProxy } from "wrangler";
+import { createLocalBindings } from "./helpers/local-d1";
 
 const createdAt = "2026-01-05T00:00:00.000Z";
 let database: D1Database;
@@ -17,22 +16,9 @@ async function insertUser(id: string, email: string, role = "INTERN", status = "
 
 describe("D1 schema migrations", () => {
   beforeAll(async () => {
-    const platform = await getPlatformProxy<Cloudflare.Env>({
-      configPath: "wrangler.jsonc",
-      persist: false,
-      remoteBindings: false,
-    });
+    const platform = await createLocalBindings();
     database = platform.env.DB;
     dispose = platform.dispose;
-
-    const migration = await readFile(new URL("../migrations/0000_wooden_solo.sql", import.meta.url), "utf8");
-    const seed = await readFile(new URL("../scripts/seed-local.sql", import.meta.url), "utf8");
-    for (const statement of migration.split("--> statement-breakpoint").map((part) => part.trim()).filter(Boolean)) {
-      await database.prepare(statement).run();
-    }
-    for (const statement of seed.split(";").map((part) => part.trim()).filter(Boolean)) {
-      await database.prepare(statement).run();
-    }
   }, 30_000);
 
   afterAll(async () => {

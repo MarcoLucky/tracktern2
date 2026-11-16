@@ -2,8 +2,12 @@ export interface RuntimeEnvironment {
   APP_ENV?: string;
   APP_TIMEZONE?: string;
   HEALTH_CHECK_TOKEN?: string;
+  SESSION_JWT_SECRET?: string;
   DB?: unknown;
   FILES?: unknown;
+  AUTH_RATE_LIMITER?: unknown;
+  OTP_RATE_LIMITER?: unknown;
+  QDTR_RATE_LIMITER?: unknown;
 }
 
 export function validateEnvironment(environment: RuntimeEnvironment): string[] {
@@ -26,8 +30,14 @@ export function validateEnvironment(environment: RuntimeEnvironment): string[] {
   if (!environment.HEALTH_CHECK_TOKEN || environment.HEALTH_CHECK_TOKEN.length < 32) {
     errors.push("HEALTH_CHECK_TOKEN");
   }
+  if (!environment.SESSION_JWT_SECRET || environment.SESSION_JWT_SECRET.length < 32) {
+    errors.push("SESSION_JWT_SECRET");
+  }
   if (!environment.DB) errors.push("DB");
   if (!environment.FILES) errors.push("FILES");
+  if (!environment.AUTH_RATE_LIMITER) errors.push("AUTH_RATE_LIMITER");
+  if (!environment.OTP_RATE_LIMITER) errors.push("OTP_RATE_LIMITER");
+  if (!environment.QDTR_RATE_LIMITER) errors.push("QDTR_RATE_LIMITER");
 
   return errors;
 }

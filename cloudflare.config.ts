@@ -30,6 +30,12 @@ function environmentResources(environment: DeploymentEnvironment) {
   };
 }
 
+function rateLimitNamespace(environment: DeploymentEnvironment, group: "auth" | "otp" | "qdtr") {
+  const groups = { auth: 1, otp: 2, qdtr: 3 };
+  const environments = { local: 1, staging: 2, production: 3 };
+  return String(environments[environment] * 1000 + groups[group]);
+}
+
 export default defineConfig(({ mode }) => {
   const environment = deploymentEnvironment(mode);
   const resources = environmentResources(environment);
@@ -54,6 +60,18 @@ export default defineConfig(({ mode }) => {
           dev: { remote: false },
         }),
         FILES: bindings.r2({ name: resources.filesBucket, dev: { remote: false } }),
+        AUTH_RATE_LIMITER: bindings.rateLimit({
+          namespace: rateLimitNamespace(environment, "auth"),
+          simple: { limit: 5, period: 60 },
+        }),
+        OTP_RATE_LIMITER: bindings.rateLimit({
+          namespace: rateLimitNamespace(environment, "otp"),
+          simple: { limit: 3, period: 60 },
+        }),
+        QDTR_RATE_LIMITER: bindings.rateLimit({
+          namespace: rateLimitNamespace(environment, "qdtr"),
+          simple: { limit: 10, period: 60 },
+        }),
         APP_ENV: bindings.text(environment),
         APP_TIMEZONE: bindings.text(process.env.APP_TIMEZONE ?? "Asia/Manila"),
         HEALTH_CHECK_TOKEN: bindings.secret(),

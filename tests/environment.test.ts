@@ -6,8 +6,12 @@ describe("runtime environment validation", () => {
     APP_ENV: "local",
     APP_TIMEZONE: "Asia/Manila",
     HEALTH_CHECK_TOKEN: "local-health-token-that-is-at-least-32-chars",
+    SESSION_JWT_SECRET: "local-session-secret-that-is-at-least-32-characters",
     DB: {},
     FILES: {},
+    AUTH_RATE_LIMITER: {},
+    OTP_RATE_LIMITER: {},
+    QDTR_RATE_LIMITER: {},
   };
 
   it("accepts configured environment values and bindings", () => {
@@ -19,8 +23,15 @@ describe("runtime environment validation", () => {
       APP_ENV: "unknown",
       APP_TIMEZONE: "Not/A-Timezone",
       HEALTH_CHECK_TOKEN: "short",
+      SESSION_JWT_SECRET: "short",
       DB: undefined,
       FILES: undefined,
-    })).toEqual(["APP_ENV", "APP_TIMEZONE", "HEALTH_CHECK_TOKEN", "DB", "FILES"]);
+      AUTH_RATE_LIMITER: undefined,
+      OTP_RATE_LIMITER: undefined,
+      QDTR_RATE_LIMITER: undefined,
+    })).toEqual([
+      "APP_ENV", "APP_TIMEZONE", "HEALTH_CHECK_TOKEN", "SESSION_JWT_SECRET",
+      "DB", "FILES", "AUTH_RATE_LIMITER", "OTP_RATE_LIMITER", "QDTR_RATE_LIMITER",
+    ]);
   });
 });

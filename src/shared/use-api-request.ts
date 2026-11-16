@@ -24,5 +24,14 @@ export function useApiRequest<T>() {
       setPending(false);
     }
   }
-  return { run, pending, error };
+  return {
+    run,
+    pending,
+    error,
+    formError: error?.message ?? null,
+    fieldErrors: error?.fields ?? {},
+    requestId: error?.requestId ?? null,
+    retryAfterSeconds: error?.retryAfterSeconds ?? null,
+    clearError: () => setError(null),
+  };
 }

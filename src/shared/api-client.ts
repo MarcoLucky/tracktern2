@@ -1,4 +1,4 @@
-import type { FieldErrors } from "./api";
+import type { ApiSuccess, FieldErrors, PaginationMeta } from "./api";
 
 export class ApiError extends Error {
   constructor(
@@ -6,13 +6,42 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly requestId: string | null,
     public readonly fields: FieldErrors = {},
+    public readonly code = "REQUEST_FAILED",
+    public readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
+    this.name = "ApiError";
   }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function apiFailure(value: unknown): { code: string; fields: FieldErrors } {
+  const fields: FieldErrors = {};
+  if (!isRecord(value) || !isRecord(value.error)) return { code: "REQUEST_FAILED", fields };
+  const code = typeof value.error.code === "string" ? value.error.code : "REQUEST_FAILED";
+  if (isRecord(value.error.fields)) {
+    for (const [key, message] of Object.entries(value.error.fields)) {
+      if (typeof message === "string") fields[key] = message;
+    }
+  }
+  return { code, fields };
+}
+
+function paginationMeta(value: unknown): PaginationMeta | null {
+  if (!isRecord(value)) return null;
+  const { page, pageSize, total, totalPages } = value;
+  if (
+    typeof page !== "number" || !Number.isInteger(page) || page < 1 ||
+    typeof pageSize !== "number" || !Number.isInteger(pageSize) || pageSize < 1 ||
+    typeof total !== "number" || !Number.isInteger(total) || total < 0 ||
+    typeof totalPages !== "number" || !Number.isInteger(totalPages) || totalPages < 0
+  ) {
+    return null;
+  }
+  return { page, pageSize, total, totalPages };
 }
 
 const messages: Record<number, string> = {
@@ -25,9 +54,14 @@ const messages: Record<number, string> = {
   429: "Too many requests. Please try again later.",
 };
 
-export async function apiRequest<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const url = new URL(path, window.location.origin);
-  if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/v1/")) {
+export async function apiRequest<T>(
+  path: string,
+  options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+): Promise<ApiSuccess<T>> {
+  const origin = typeof window === "undefined" ? null : window.location.origin;
+  if (!origin) throw new Error("API requests are available only in the browser.");
+  const url = new URL(path, origin);
+  if (url.origin !== origin || !url.pathname.startsWith("/api/v1/")) {
     throw new Error("API requests must use a same-origin /api/v1/ URL.");
   }
   const method = (options.method ?? "GET").toUpperCase();
@@ -53,13 +87,32 @@ export async function apiRequest<T>(path: string, options: { method?: string; bo
     throw new ApiError("The server returned an unexpected response. Please try again.", response.status, response.headers.get("x-request-id"));
   }
   const id = isRecord(body) && typeof body.requestId === "string" ? body.requestId : response.headers.get("x-request-id");
-  if (response.ok && isRecord(body) && body.success === true && "data" in body) return body.data as T;
-
-  const fields: FieldErrors = {};
-  if ((response.status === 400 || response.status === 422) && isRecord(body) && isRecord(body.error) && isRecord(body.error.fields)) {
-    for (const [key, value] of Object.entries(body.error.fields)) {
-      if (typeof value === "string") fields[key] = value;
+  if (response.ok && isRecord(body) && body.success === true && "data" in body && id) {
+    let meta: ApiSuccess<T>["meta"];
+    if (body.meta !== undefined) {
+      if (!isRecord(body.meta)) {
+        throw new ApiError("The server returned an unexpected response. Please try again.", response.status, id, {}, "INVALID_RESPONSE");
+      }
+      if (body.meta.pagination !== undefined) {
+        const pagination = paginationMeta(body.meta.pagination);
+        if (!pagination) {
+          throw new ApiError("The server returned an unexpected response. Please try again.", response.status, id, {}, "INVALID_RESPONSE");
+        }
+        meta = { pagination };
+      }
     }
+    return { success: true, data: body.data as T, requestId: id, ...(meta ? { meta } : {}) };
   }
-  throw new ApiError(messages[response.status] ?? "Something went wrong. Please try again.", response.status, id, fields);
+
+  const { code, fields } = apiFailure(body);
+  const retryHeader = response.headers.get("retry-after");
+  const retryAfterSeconds = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : null;
+  throw new ApiError(
+    messages[response.status] ?? "Something went wrong. Please try again.",
+    response.status,
+    id,
+    fields,
+    code,
+    retryAfterSeconds,
+  );
 }

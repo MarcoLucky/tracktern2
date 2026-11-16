@@ -26,6 +26,9 @@ describe("shared request state", () => {
       await result.current.run(async () => { throw new ApiError("Try again", 422, "id", { email: "Invalid" }); });
     });
     expect(result.current.error).toMatchObject({ message: "Try again", fields: { email: "Invalid" } });
+    expect(result.current).toMatchObject({ formError: "Try again", fieldErrors: { email: "Invalid" }, requestId: "id" });
     expect(result.current.pending).toBe(false);
+    act(() => result.current.clearError());
+    expect(result.current.formError).toBeNull();
   });
 });
