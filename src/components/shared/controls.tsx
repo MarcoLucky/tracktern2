@@ -1,4 +1,5 @@
 import {
+  useState,
   useId,
   type HTMLAttributes,
   type InputHTMLAttributes,
@@ -8,7 +9,7 @@ import {
 } from "react";
 import { Button } from "./button";
 
-const fieldClass = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-950 shadow-sm placeholder:text-slate-500 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600";
+const fieldClass = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-950 shadow-sm placeholder:text-slate-500 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600";
 type FieldProps = { label: string; hint?: string; error?: string; required?: boolean };
 
 export function FormField({ id, label, hint, error, required, children }: FieldProps & {
@@ -31,19 +32,79 @@ function describedBy(id: string, hint?: string, error?: string, existing?: strin
   return [existing, hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
 }
 
-export function Input({ label, hint, error, id, ...props }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ label, hint, error, id, leadingIcon, ...props }: FieldProps & InputHTMLAttributes<HTMLInputElement> & {
+  leadingIcon?: ReactNode;
+}) {
   const generated = useId();
   const fieldId = id ?? generated;
+  const input = (
+    <input
+      {...props}
+      id={fieldId}
+      className={props.className ?? `${fieldClass} ${leadingIcon ? "pl-9" : ""}`}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy(fieldId, hint, error, props["aria-describedby"])}
+    />
+  );
   return (
     <FormField id={fieldId} label={label} hint={hint} error={error} required={props.required}>
-      <input {...props} id={fieldId} className={props.className ?? fieldClass} aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(fieldId, hint, error, props["aria-describedby"])} />
+      {leadingIcon ? (
+        <div className="relative">
+          <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+            {leadingIcon}
+          </span>
+          {input}
+        </div>
+      ) : input}
     </FormField>
   );
 }
 
-export function PasswordInput(props: FieldProps & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
-  return <Input {...props} type="password" autoComplete={props.autoComplete ?? "current-password"} />;
+export function PasswordInput({
+  label,
+  hint,
+  error,
+  id,
+  leadingIcon,
+  ...props
+}: FieldProps & Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { leadingIcon?: ReactNode }) {
+  const generated = useId();
+  const fieldId = id ?? generated;
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <FormField id={fieldId} label={label} hint={hint} error={error} required={props.required}>
+      <div className="relative">
+        {leadingIcon && (
+          <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+            {leadingIcon}
+          </span>
+        )}
+        <input
+          {...props}
+          id={fieldId}
+          type={visible ? "text" : "password"}
+          autoComplete={props.autoComplete ?? "current-password"}
+          className={props.className ?? `${fieldClass} pr-10 ${leadingIcon ? "pl-9" : ""}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(fieldId, hint, error, props["aria-describedby"])}
+        />
+        <button
+          aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
+          aria-pressed={visible}
+          className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+          onClick={() => setVisible((current) => !current)}
+          type="button"
+        >
+          <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" viewBox="0 0 24 24">
+            <path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" />
+            <circle cx="12" cy="12" r="2.5" />
+            {visible && <path d="m4 4 16 16" />}
+          </svg>
+        </button>
+      </div>
+    </FormField>
+  );
 }
 
 export function Textarea({ label, hint, error, id, ...props }: FieldProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -85,7 +146,7 @@ export function Checkbox({ label, hint, error, id, ...props }: FieldProps & Inpu
 }
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className ?? ""}`} />;
+  return <div {...props} className={`ui-card ${className ?? ""}`} />;
 }
 
 const badgeVariants = {
@@ -158,9 +219,9 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
   return (
-    <section role="status" className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
-      <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
-      <p className="mt-2 text-sm text-slate-600">{description}</p>
+    <section role="status" className="ui-card border-dashed bg-slate-50 text-center">
+      <h2 className="ui-heading-3 text-slate-950">{title}</h2>
+      <p className="ui-card-description mt-2 text-slate-600">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </section>
   );
@@ -173,9 +234,9 @@ export function ErrorState({ title = "Something went wrong", description = "Plea
   retryLabel?: string;
 }) {
   return (
-    <section role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6">
-      <h2 className="text-lg font-semibold text-red-900">{title}</h2>
-      <p className="mt-2 text-sm text-red-800">{description}</p>
+    <section role="alert" className="ui-card border-red-200 bg-red-50">
+      <h2 className="ui-heading-3 text-red-900">{title}</h2>
+      <p className="ui-card-description mt-2 text-red-800">{description}</p>
       {retryHref && <a className="mt-4 inline-block font-semibold text-blue-800 underline underline-offset-2" href={retryHref}>{retryLabel}</a>}
     </section>
   );

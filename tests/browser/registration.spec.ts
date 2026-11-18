@@ -5,7 +5,8 @@ const requestHeaders = {
   "x-tracktern-request": "1",
 };
 
-test("registration image loads and Intern receives a server-generated ID", async ({ page }) => {
+test("Intern registration stores the server-generated ID and redirects to login", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   const submittedBodies: unknown[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/api/v1/auth/register/intern")) {
@@ -14,10 +15,10 @@ test("registration image loads and Intern receives a server-generated ID", async
   });
   await page.goto("/register");
 
-  const image = page.getByRole("img", { name: "An intern and instructor reviewing internship progress together." });
-  await expect(image).toBeVisible();
-  await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "An Intern and Instructor reviewing internship progress together." })).toBeHidden();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  await expect(page.getByRole("heading", { name: "Start Your Internship Journey with Ternify." })).toHaveCount(0);
 
   await page.getByLabel("First Name").fill("Morgan");
   await page.getByLabel("Last Name").fill("Lee");
@@ -26,10 +27,9 @@ test("registration image loads and Intern receives a server-generated ID", async
   await page.locator('input[name="confirmPassword"]').fill("A careful password 48!");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page.getByRole("heading", { name: "Intern account created" })).toBeVisible();
-  const internId = page.getByTestId("intern-id");
-  await expect(internId).toHaveText(/^(?!00000)\d{5}$/);
-  await expect(page.getByRole("textbox", { name: "Intern ID" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign In to Ternify" })).toBeVisible();
+  await expect(page.getByText(/Intern account created|Your Intern ID is|Keep this ID as your account identifier/)).toHaveCount(0);
   expect(submittedBodies).toHaveLength(1);
   expect(Object.keys(submittedBodies[0] as Record<string, unknown>).sort()).toEqual([
     "confirmPassword",
@@ -40,7 +40,7 @@ test("registration image loads and Intern receives a server-generated ID", async
   ]);
 });
 
-test("Instructor selection creates the Instructor success state without an Intern ID", async ({ page }) => {
+test("Instructor registration redirects to login without displaying an Intern ID", async ({ page }) => {
   await page.goto("/register");
   const internOption = page.getByRole("radio", { name: "Intern" });
   await internOption.focus();
@@ -54,10 +54,44 @@ test("Instructor selection creates the Instructor success state without an Inter
   await page.locator('input[name="confirmPassword"]').fill("Another careful passphrase 39!");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page.getByRole("heading", { name: "Instructor account created" })).toBeVisible();
-  await expect(page.getByText("Email verification will be part of the upcoming sign-in flow.")).toBeVisible();
-  await expect(page.getByTestId("intern-id")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign In to Ternify" })).toBeVisible();
+  await expect(page.getByText(/Intern ID|account created/)).toHaveCount(0);
   await expect(page.getByText(/invite|approval/i)).toHaveCount(0);
+});
+
+test("registration password and confirmation eye icons toggle independently", async ({ page }) => {
+  await page.goto("/register");
+  const password = page.locator('input[name="password"]');
+  const confirmPassword = page.locator('input[name="confirmPassword"]');
+  await password.fill("A registration password");
+  await confirmPassword.fill("A confirmation password");
+
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(confirmPassword).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show confirm password" }).click();
+  await expect(confirmPassword).toHaveAttribute("type", "text");
+
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(confirmPassword).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide confirm password" }).click();
+  await expect(confirmPassword).toHaveAttribute("type", "password");
+});
+
+test("registration email and password fields show matching leading icons", async ({ page }) => {
+  await page.goto("/register");
+  const email = page.getByLabel("Email");
+  const password = page.locator('input[name="password"]');
+  const confirmPassword = page.locator('input[name="confirmPassword"]');
+
+  await expect(email).toHaveClass(/pl-9/);
+  await expect(email.locator("xpath=..").locator("span[aria-hidden='true'] svg")).toHaveCount(1);
+  for (const field of [password, confirmPassword]) {
+    await expect(field).toHaveClass(/pl-9/);
+    await expect(field.locator("xpath=..").locator("span[aria-hidden='true'] svg")).toHaveCount(1);
+  }
 });
 
 test("registration reports confirmation errors locally without submitting", async ({ page }) => {
@@ -104,6 +138,7 @@ test("registration API rejects weak passwords and mass-assigned fields", async (
 
 for (const viewport of [
   { name: "mobile", width: 375, height: 812 },
+  { name: "tablet", width: 768, height: 1024 },
   { name: "desktop", width: 1280, height: 800 },
 ]) {
   test(`registration layout fits the ${viewport.name} viewport`, async ({ page }) => {
@@ -111,6 +146,15 @@ for (const viewport of [
     await page.goto("/register");
     await expect(page.getByRole("radio", { name: "Intern" })).toBeVisible();
     await expect(page.getByLabel("First Name")).toBeVisible();
+    const artwork = page.getByRole("img", { name: "An Intern and Instructor reviewing internship progress together." });
+    const intro = page.getByRole("heading", { name: "Start Your Internship Journey with Ternify." });
+    if (viewport.width < 1024) {
+      await expect(artwork).toBeHidden();
+      await expect(intro).toBeHidden();
+    } else {
+      await expect(artwork).toBeVisible();
+      await expect(intro).toBeVisible();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

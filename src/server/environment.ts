@@ -2,7 +2,13 @@ export interface RuntimeEnvironment {
   APP_ENV?: string;
   APP_TIMEZONE?: string;
   HEALTH_CHECK_TOKEN?: string;
+  AUTH_SECRET?: string;
   SESSION_JWT_SECRET?: string;
+  JWT_ISSUER?: string;
+  JWT_AUDIENCE?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_CALLBACK_URL?: string;
   DB?: unknown;
   FILES?: unknown;
   AUTH_RATE_LIMITER?: unknown;
@@ -30,8 +36,39 @@ export function validateEnvironment(environment: RuntimeEnvironment): string[] {
   if (!environment.HEALTH_CHECK_TOKEN || environment.HEALTH_CHECK_TOKEN.length < 32) {
     errors.push("HEALTH_CHECK_TOKEN");
   }
-  if (!environment.SESSION_JWT_SECRET || environment.SESSION_JWT_SECRET.length < 32) {
-    errors.push("SESSION_JWT_SECRET");
+  const authSecret = environment.AUTH_SECRET ?? environment.SESSION_JWT_SECRET;
+  if (!authSecret || authSecret.length < 32) {
+    errors.push("AUTH_SECRET");
+  }
+  if (environment.JWT_ISSUER !== undefined && !environment.JWT_ISSUER.trim()) errors.push("JWT_ISSUER");
+  if (environment.JWT_AUDIENCE !== undefined && !environment.JWT_AUDIENCE.trim()) errors.push("JWT_AUDIENCE");
+  const googleConfiguration = [
+    ["GOOGLE_CLIENT_ID", environment.GOOGLE_CLIENT_ID],
+    ["GOOGLE_CLIENT_SECRET", environment.GOOGLE_CLIENT_SECRET],
+    ["GOOGLE_CALLBACK_URL", environment.GOOGLE_CALLBACK_URL],
+  ] as const;
+  if (googleConfiguration.some(([, value]) => value) && googleConfiguration.some(([, value]) => !value)) {
+    for (const [name, value] of googleConfiguration) {
+      if (!value) errors.push(name);
+    }
+  }
+  if (environment.GOOGLE_CALLBACK_URL) {
+    try {
+      const callback = new URL(environment.GOOGLE_CALLBACK_URL);
+      const localHttp = environment.APP_ENV === "local"
+        && callback.protocol === "http:"
+        && ["localhost", "127.0.0.1", "[::1]"].includes(callback.hostname);
+      if (
+        (!localHttp && callback.protocol !== "https:")
+        || callback.pathname !== "/api/v1/auth/google/callback"
+        || callback.search
+        || callback.hash
+        || callback.username
+        || callback.password
+      ) errors.push("GOOGLE_CALLBACK_URL");
+    } catch {
+      errors.push("GOOGLE_CALLBACK_URL");
+    }
   }
   if (!environment.DB) errors.push("DB");
   if (!environment.FILES) errors.push("FILES");

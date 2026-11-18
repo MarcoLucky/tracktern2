@@ -44,6 +44,20 @@ describe("request boundary", () => {
     }), "id")?.status).toBe(403);
   });
 
+  it("allows only the Google top-level OAuth callback navigation across origins", () => {
+    const callback = "https://tracktern.example/api/v1/auth/google/callback";
+    expect(checkMutation(new Request(callback, {
+      headers: { referer: "https://accounts.google.com/" },
+    }), "id")).toBeNull();
+    expect(checkMutation(new Request(callback, {
+      headers: { referer: "https://attacker.example/" },
+    }), "id")?.status).toBe(403);
+    expect(checkMutation(new Request(callback, {
+      method: "POST",
+      headers: { origin: "https://accounts.google.com" },
+    }), "id")?.status).toBe(403);
+  });
+
   it("sets browser protections and adds HSTS only for HTTPS", () => {
     const secured = secureResponse(new Response("ok"), new Request(url), "request-1", "nonce");
     expect(secured.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");

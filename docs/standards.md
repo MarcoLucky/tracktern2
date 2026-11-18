@@ -174,6 +174,11 @@ Tests Mirror feature/module name `attendanceService.test.ts`,
 9.3 Reusable UI standards
  Build shared UI primitives first: Button, Input, Select, Textarea, Dialog, Modal, Card, Table, Pagination,
 StatusBadge, FileUpload, Calendar, Skeleton, EmptyState, ErrorState, ConfirmDialog, Toast.
+ Use `#004798` as the shared brand blue through the global color tokens and existing blue utility classes; do not
+introduce page-specific blue values. Keep semantic status colors separate from the brand palette.
+ Avoid decorative microcopy such as eyebrow labels, tiny uppercase headers, module/access/phase captions, and
+small helper badges. Use the page heading and readable body copy for context; keep only essential status, data,
+validation, and accessibility text.
  Use a single EmptyState component with title, explanation, optional icon, and one primary action. Empty states
 must explain what is missing and how to create the first record.
  Use consistent status labels and visual colors for DTR, report, correction, and requirement statuses. Do not

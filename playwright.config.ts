@@ -11,6 +11,8 @@ export default defineConfig({
     env: {
       HEALTH_CHECK_TOKEN: "tracktern-browser-test-health-token-000000000000",
       SESSION_JWT_SECRET: "tracktern-browser-test-session-secret-000000000000",
+      GOOGLE_CLIENT_ID: "tracktern-browser-test-client.apps.googleusercontent.com",
+      GOOGLE_CLIENT_SECRET: "tracktern-browser-test-google-secret",
     },
   },
 });

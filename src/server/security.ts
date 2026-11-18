@@ -22,7 +22,10 @@ export function checkMutation(request: Request, requestId: string): Response | n
     return rejectRequest(requestId);
   }
 
-  if ((isApiRequest || !safeMethods.has(request.method)) && source && source !== url.origin) {
+  const isGoogleOAuthCallback = request.method === "GET"
+    && url.pathname === "/api/v1/auth/google/callback"
+    && (source === null || source === "https://accounts.google.com");
+  if ((isApiRequest || !safeMethods.has(request.method)) && source && source !== url.origin && !isGoogleOAuthCallback) {
     return rejectRequest(requestId);
   }
 

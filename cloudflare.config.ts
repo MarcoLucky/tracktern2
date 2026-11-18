@@ -30,6 +30,15 @@ function environmentResources(environment: DeploymentEnvironment) {
   };
 }
 
+function googleCallbackUrl(environment: DeploymentEnvironment): string {
+  if (environment === "local") {
+    return process.env.GOOGLE_CALLBACK_URL
+      ?? "http://localhost:5173/api/v1/auth/google/callback";
+  }
+  const prefix = environment === "staging" ? "TRACKTERN_STAGING" : "TRACKTERN_PRODUCTION";
+  return process.env[`${prefix}_GOOGLE_CALLBACK_URL`] ?? "";
+}
+
 function rateLimitNamespace(environment: DeploymentEnvironment, group: "auth" | "otp" | "qdtr") {
   const groups = { auth: 1, otp: 2, qdtr: 3 };
   const environments = { local: 1, staging: 2, production: 3 };
@@ -74,6 +83,7 @@ export default defineConfig(({ mode }) => {
         }),
         APP_ENV: bindings.text(environment),
         APP_TIMEZONE: bindings.text(process.env.APP_TIMEZONE ?? "Asia/Manila"),
+        GOOGLE_CALLBACK_URL: bindings.text(googleCallbackUrl(environment)),
         HEALTH_CHECK_TOKEN: bindings.secret(),
         SESSION_JWT_SECRET: bindings.secret(),
         GOOGLE_CLIENT_ID: bindings.secret(),

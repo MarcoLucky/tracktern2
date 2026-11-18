@@ -11,11 +11,11 @@ export default async function InternLayout({ children }: { children: ReactNode }
           kind="unauthorized"
           title="Intern sign-in required"
           message="Sign in with an active Intern account to view this portal. No private data is available until access is verified."
-          href="/"
-          action="Return to public home"
+          href="/login"
+          action="Sign in"
         />
       </ProtectedLayout>
     );
   }
-  return <ProtectedLayout role="Intern">{children}</ProtectedLayout>;
+  return <ProtectedLayout role="Intern" authenticated>{children}</ProtectedLayout>;
 }

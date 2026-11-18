@@ -24,7 +24,9 @@
 	],
 	"vars": {
 		"APP_ENV": "local",
-		"APP_TIMEZONE": "Asia/Manila"
+		"APP_TIMEZONE": "Asia/Manila",
+		"JWT_ISSUER": "tracktern",
+		"JWT_AUDIENCE": "tracktern-web"
 	},
 	"env": {
 		"staging": {
@@ -50,7 +52,9 @@
 			],
 			"vars": {
 				"APP_ENV": "staging",
-				"APP_TIMEZONE": "Asia/Manila"
+				"APP_TIMEZONE": "Asia/Manila",
+				"JWT_ISSUER": "tracktern",
+				"JWT_AUDIENCE": "tracktern-web"
 			}
 		},
 		"production": {
@@ -76,7 +80,9 @@
 			],
 			"vars": {
 				"APP_ENV": "production",
-				"APP_TIMEZONE": "Asia/Manila"
+				"APP_TIMEZONE": "Asia/Manila",
+				"JWT_ISSUER": "tracktern",
+				"JWT_AUDIENCE": "tracktern-web"
 			}
 		}
 	}

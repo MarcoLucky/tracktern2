@@ -27,9 +27,9 @@ export function Dialog({ open, title, description, children, actions, onClose }:
   return (
     <dialog ref={ref} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-slate-200 bg-white p-6 text-slate-950 shadow-xl backdrop:bg-slate-950/50">
-      <h2 id={titleId} className="text-xl font-semibold">{title}</h2>
-      {description && <p id={descriptionId} className="mt-2 text-sm text-slate-600">{description}</p>}
+      className="ui-card m-auto w-[calc(100%-2rem)] max-w-lg text-slate-950 shadow-xl backdrop:bg-slate-950/50">
+      <h2 id={titleId} className="ui-heading-2">{title}</h2>
+      {description && <p id={descriptionId} className="ui-description mt-2 text-slate-600">{description}</p>}
       {children && <div className="mt-4">{children}</div>}
       <div className="mt-6 flex flex-wrap justify-end gap-2">
         {actions ?? <Button variant="secondary" onClick={onClose}>Close</Button>}

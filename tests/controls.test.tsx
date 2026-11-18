@@ -35,7 +35,10 @@ describe("shared controls", () => {
 
   it("renders labeled textareas, password autocomplete, and readable status text", () => {
     expect(renderToStaticMarkup(<Textarea label="Notes" required />)).toContain("required");
-    expect(renderToStaticMarkup(<PasswordInput label="Password" />)).toContain('autoComplete="current-password"');
+    const passwordMarkup = renderToStaticMarkup(<PasswordInput label="Password" />);
+    expect(passwordMarkup).toContain('autoComplete="current-password"');
+    expect(passwordMarkup).toContain('aria-label="Show password"');
+    expect(passwordMarkup).toContain('aria-pressed="false"');
     expect(renderToStaticMarkup(<StatusBadge variant="warning">Pending review</StatusBadge>)).toContain("Pending review");
   });
 

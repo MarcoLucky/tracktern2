@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Alert, Button, FormSummary, Input, PasswordInput } from "@/components/shared/controls";
+import Link from "next/link";
+import { Button, FormSummary, Input, PasswordInput } from "@/components/shared/controls";
+import { AccountTypeSelector } from "@/components/auth/AccountTypeSelector";
 import type {
   ApiSuccess,
   InstructorRegistrationResponse,
@@ -13,6 +15,19 @@ import { useApiRequest } from "@/shared/use-api-request";
 type AccountType = "INTERN" | "INSTRUCTOR";
 type RegistrationResult = InternRegistrationResponse | InstructorRegistrationResponse;
 
+const emailIcon = (
+  <svg className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+    <rect height="15" rx="2" width="18" x="3" y="4.5" />
+    <path d="m4 6 8 6 8-6" />
+  </svg>
+);
+const passwordIcon = (
+  <svg className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+    <rect height="10" rx="2" width="16" x="4" y="10" />
+    <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v2" />
+  </svg>
+);
+
 export function RegistrationForm() {
   const [accountType, setAccountType] = useState<AccountType>("INTERN");
   const [firstName, setFirstName] = useState("");
@@ -21,7 +36,6 @@ export function RegistrationForm() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [localConfirmError, setLocalConfirmError] = useState<string | null>(null);
-  const [registered, setRegistered] = useState<RegistrationResult | null>(null);
   const request = useApiRequest<ApiSuccess<RegistrationResult>>();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -41,75 +55,25 @@ export function RegistrationForm() {
       body: { firstName, lastName, email, password, confirmPassword },
     }));
     if (response) {
-      setRegistered(response.data);
-      setPassword("");
-      setConfirmPassword("");
+      window.location.assign("/login");
     }
-  }
-
-  if (registered?.role === "INTERN") {
-    return (
-      <div className="mt-5">
-        <Alert>
-          <h2 className="font-semibold">Intern account created</h2>
-          <p className="mt-1 text-sm">Your Intern ID is:</p>
-          <output
-            aria-label="Intern ID"
-            className="mt-2 block font-mono text-3xl font-bold tabular-nums tracking-wider text-blue-800"
-            data-testid="intern-id"
-          >
-            {registered.internCode}
-          </output>
-          <p className="mt-2 text-sm">Keep this ID as your account identifier.</p>
-        </Alert>
-      </div>
-    );
-  }
-
-  if (registered?.role === "INSTRUCTOR") {
-    return (
-      <div className="mt-5">
-        <Alert>
-          <h2 className="font-semibold">Instructor account created</h2>
-          <p className="mt-1 text-sm">Email verification will be part of the upcoming sign-in flow.</p>
-        </Alert>
-      </div>
-    );
   }
 
   const fieldErrors = request.fieldErrors;
   const confirmError = localConfirmError ?? fieldErrors.confirmPassword;
 
   return (
-    <form className="mt-5 space-y-4" onSubmit={submit}>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-slate-900">Account Type</legend>
-        <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-slate-300">
-          {([
-            ["INTERN", "Intern"],
-            ["INSTRUCTOR", "Instructor"],
-          ] as const).map(([value, label]) => (
-            <label key={value} className="cursor-pointer">
-              <input
-                checked={accountType === value}
-                className="peer sr-only"
-                name="accountType"
-                onChange={() => {
-                  setAccountType(value);
-                  request.clearError();
-                }}
-                type="radio"
-                value={value}
-              />
-              <span className="flex min-h-11 items-center justify-center px-3 text-sm font-semibold text-slate-700 transition-colors peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600">
-                {label}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+    <form className="mt-4 space-y-3" onSubmit={submit}>
+      <AccountTypeSelector
+        compact
+        role={accountType}
+        onChange={(value) => {
+          setAccountType(value);
+          request.clearError();
+        }}
+      />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-2.5 sm:grid-cols-2">
         <Input
           autoComplete="given-name"
           error={fieldErrors.firstName}
@@ -117,6 +81,7 @@ export function RegistrationForm() {
           maxLength={100}
           name="firstName"
           onChange={(event) => setFirstName(event.target.value)}
+          placeholder="e.g., Maria"
           required
           value={firstName}
         />
@@ -127,6 +92,7 @@ export function RegistrationForm() {
           maxLength={100}
           name="lastName"
           onChange={(event) => setLastName(event.target.value)}
+          placeholder="e.g., Santos"
           required
           value={lastName}
         />
@@ -135,9 +101,11 @@ export function RegistrationForm() {
         autoComplete="email"
         error={fieldErrors.email}
         label="Email"
+        leadingIcon={emailIcon}
         maxLength={254}
         name="email"
         onChange={(event) => setEmail(event.target.value)}
+        placeholder="you@example.com"
         required
         type="email"
         value={email}
@@ -145,7 +113,9 @@ export function RegistrationForm() {
       <PasswordInput
         autoComplete="new-password"
         error={fieldErrors.password}
+        hint="Use at least 12 characters. Avoid common passwords."
         label="Password"
+        leadingIcon={passwordIcon}
         maxLength={128}
         minLength={12}
         name="password"
@@ -157,6 +127,7 @@ export function RegistrationForm() {
         autoComplete="new-password"
         error={confirmError}
         label="Confirm Password"
+        leadingIcon={passwordIcon}
         maxLength={128}
         minLength={12}
         name="confirmPassword"
@@ -169,8 +140,17 @@ export function RegistrationForm() {
       />
       {request.formError && <FormSummary message={request.formError} requestId={request.requestId} />}
       <Button className="w-full" loading={request.pending} type="submit">
-        Create account
+        <span className="inline-flex items-center gap-2">
+          Create account
+          <svg aria-hidden="true" className="size-3.5" fill="none" viewBox="0 0 16 16">
+            <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
+          </svg>
+        </span>
       </Button>
+      <p className="ui-card-description text-center text-slate-600">
+        Already have an account?{" "}
+        <Link className="font-semibold text-blue-700 underline underline-offset-2" href="/login">Sign in</Link>
+      </p>
     </form>
   );
 }

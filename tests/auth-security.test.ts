@@ -110,19 +110,32 @@ describe("session, access control, and rate-limit foundations", () => {
 
   it("requires authentication and the requested role", () => {
     expect(() => requireActor(null)).toThrowError(expect.objectContaining({ status: 401 }));
-    expect(() => requireRole({ userId: "intern-one", role: "INTERN", identity: { id: "intern-one", firstName: "Test", lastName: "User", role: "INTERN" } }, "INSTRUCTOR"))
+    expect(() => requireRole({
+      userId: "intern-one",
+      sessionId: "session-one",
+      jti: "jti-one",
+      sessionExpiresAt: "2026-01-05T00:00:00.000Z",
+      role: "INTERN",
+      identity: { id: "intern-one", firstName: "Test", lastName: "User", role: "INTERN" },
+    }, "INSTRUCTOR"))
       .toThrowError(expect.objectContaining({ status: 403 }));
   });
 
   it("scopes classroom and membership queries to the actor in D1", async () => {
     const instructor = {
       userId: "instructor-one",
+      sessionId: "session-instructor-one",
+      jti: "jti-instructor-one",
+      sessionExpiresAt: "2026-01-05T00:00:00.000Z",
       role: "INSTRUCTOR" as const,
       identity: { id: "instructor-one", firstName: "Test", lastName: "User", role: "INSTRUCTOR" as const },
     };
     const otherInstructor = { ...instructor, userId: "instructor-two", identity: { ...instructor.identity, id: "instructor-two" } };
     const intern = {
       userId: "intern-one",
+      sessionId: "session-intern-one",
+      jti: "jti-intern-one",
+      sessionExpiresAt: "2026-01-05T00:00:00.000Z",
       role: "INTERN" as const,
       identity: { id: "intern-one", firstName: "Test", lastName: "User", role: "INTERN" as const },
     };

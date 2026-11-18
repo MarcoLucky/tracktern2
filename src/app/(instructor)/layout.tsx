@@ -11,11 +11,11 @@ export default async function InstructorLayout({ children }: { children: ReactNo
           kind="unauthorized"
           title="Instructor sign-in required"
           message="Sign in with an active Instructor account to view this portal. No private data is available until access is verified."
-          href="/"
-          action="Return to public home"
+          href="/login"
+          action="Sign in"
         />
       </ProtectedLayout>
     );
   }
-  return <ProtectedLayout role="Instructor">{children}</ProtectedLayout>;
+  return <ProtectedLayout role="Instructor" authenticated>{children}</ProtectedLayout>;
 }

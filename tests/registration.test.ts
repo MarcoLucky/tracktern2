@@ -67,8 +67,7 @@ describe("public account registration", () => {
     const result = await createInternAccount(platform.env, input({
       email: "  Morgan.Lee@Example.Invalid ",
     }));
-    expect(result.role).toBe("INTERN");
-    expect(result.internCode).toMatch(/^(?!00000)\d{5}$/);
+    expect(result).toEqual({ role: "INTERN" });
 
     const user = await platform.env.DB.prepare(`
       SELECT id, first_name, last_name, email, normalized_email, password_hash,
@@ -92,7 +91,8 @@ describe("public account registration", () => {
 
     const profile = await platform.env.DB.prepare("SELECT user_id, intern_code FROM intern_profiles WHERE user_id = ?")
       .bind(user?.id).first<Record<string, unknown>>();
-    expect(profile).toEqual({ user_id: user?.id, intern_code: result.internCode });
+    expect(profile?.user_id).toBe(user?.id);
+    expect(profile?.intern_code).toMatch(/^(?!00000)\d{5}$/);
 
     const audit = await platform.env.DB.prepare("SELECT action, entity_type, entity_id, metadata FROM audit_logs WHERE entity_id = ?")
       .bind(user?.id).first<Record<string, unknown>>();
@@ -175,10 +175,15 @@ describe("public account registration", () => {
       input({ email: "collision@example.invalid" }),
       () => candidates.shift() ?? "00125",
     );
-    expect(result.internCode).toBe("00124");
+    expect(result).toEqual({ role: "INTERN" });
     const userCount = await platform.env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE normalized_email = ?")
       .bind("collision@example.invalid").first<{ count: number }>();
     expect(userCount?.count).toBe(1);
+    const profile = await platform.env.DB.prepare(`
+      SELECT intern_code FROM intern_profiles
+      WHERE user_id = (SELECT id FROM users WHERE normalized_email = ?)
+    `).bind("collision@example.invalid").first<{ intern_code: string }>();
+    expect(profile?.intern_code).toBe("00124");
   });
 
   it("returns a safe retryable error after bounded Intern ID allocation attempts", async () => {

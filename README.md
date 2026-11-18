@@ -20,7 +20,7 @@ The Cloudflare scaffold uses `cloudflare.config.ts` for typed Worker configurati
 
 Local development uses an isolated simulated D1 database and R2 bucket; it never connects to shared or production resources. Preview/staging and production use separate Worker names, D1 databases, and R2 buckets. Their checked-in identifiers and names are explicit placeholders, not provisioned resources.
 
-Before a non-local deploy, set `TRACKTERN_STAGING_D1_ID`, `TRACKTERN_STAGING_D1_NAME`, and `TRACKTERN_STAGING_FILES_BUCKET`, or the corresponding `TRACKTERN_PRODUCTION_*` values. The deploy scripts reject missing or placeholder values. Create separate resources for each environment and use Cloudflare secrets (not checked-in vars) for `HEALTH_CHECK_TOKEN`, `SESSION_JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `RESEND_API_KEY`; set them with `npx wrangler secret put <NAME> --env staging` or `--env production`. Local development reads them from `.dev.vars`.
+Before a non-local deploy, set `TRACKTERN_STAGING_D1_ID`, `TRACKTERN_STAGING_D1_NAME`, and `TRACKTERN_STAGING_FILES_BUCKET`, or the corresponding `TRACKTERN_PRODUCTION_*` values. Set `TRACKTERN_STAGING_GOOGLE_CALLBACK_URL` and `TRACKTERN_PRODUCTION_GOOGLE_CALLBACK_URL` to each environment's exact HTTPS callback URL when enabling Google sign-in. The deploy scripts reject missing or placeholder resource values. Create separate resources for each environment and use Cloudflare secrets (not checked-in vars) for `HEALTH_CHECK_TOKEN`, `SESSION_JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `RESEND_API_KEY`; set them with `npx wrangler secret put <NAME> --env staging` or `--env production`. Local development reads secrets from `.dev.vars`; `GOOGLE_CALLBACK_URL` defaults to `http://localhost:5173/api/v1/auth/google/callback` and can be overridden in local `.env`.
 
 `wrangler.jsonc` contains matching placeholder resource entries for local D1 commands. Replace the staging/production D1 values locally with the provisioned IDs before running remote D1 commands; never commit real resource identifiers. Apply reviewed migrations only after confirming the selected environment. The local seed uses fake `.invalid` addresses and disabled accounts without passwords; never apply it to staging or production.
 
@@ -45,7 +45,7 @@ Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, 
 
 ## API and security foundation
 
-The public route group provides the TrackTern shell and branded not-found page. Shared controls and page states live in `src/components/shared/`. New public routes should use the `(public)` route group; protected layouts should remain separate and must authorize on the server before returning private data.
+The public route group provides the Ternify shell and branded not-found page. Shared controls and page states live in `src/components/shared/`. New public routes should use the `(public)` route group; protected layouts should remain separate and must authorize on the server before returning private data.
 
 The Worker entry point in `src/worker.ts` adds security headers and a per-request ID. HTML uses a per-request CSP script nonce and is not shared-cached; API responses use `Cache-Control: no-store`. Cross-origin `/api/v1` requests are rejected. State-changing requests require a same-origin `Origin` (or, when absent, `Referer`) and the `X-Tracktern-Request: 1` header. Preflights accept only the same origin and the small documented method/header allowlist; no wildcard CORS is enabled.
 

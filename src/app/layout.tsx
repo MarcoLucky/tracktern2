@@ -1,21 +1,25 @@
 import type { Metadata } from "next";
+import { NavigationGuard } from "@/components/shared/NavigationGuard";
 import "./globals.css";
 
-const title = "TrackTern | OJT Monitoring System";
-const description = "TrackTern helps interns record attendance and submit reports, and helps instructors follow progress during on-the-job training.";
+const title = "Ternify | OJT Monitoring System";
+const description = "Ternify helps interns record attendance and submit reports, and helps instructors follow progress during on-the-job training.";
 
 export const metadata: Metadata = {
   title,
   description,
-  icons: { icon: "/images/favicon.png" },
-  openGraph: { title, description, siteName: "TrackTern", type: "website" },
+  icons: { icon: "/images/Logo.png" },
+  openGraph: { title, description, siteName: "Ternify", type: "website" },
   twitter: { card: "summary", title, description },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <NavigationGuard />
+        {children}
+      </body>
     </html>
   );
 }

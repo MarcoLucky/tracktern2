@@ -7,16 +7,69 @@ test("public navigation works with keyboard and unknown pages are branded", asyn
   await page.keyboard.press("Enter");
   await expect(page.locator("#main-content")).toBeFocused();
   const nav = page.getByRole("navigation", { name: "Public navigation" });
-  await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+  await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "QDTR" })).toHaveAttribute("href", "/qdtr");
   await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
   await expect(nav.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/register");
   await expect(nav.getByRole("link")).toHaveCount(4);
+  await page.goto("/qdtr");
+  await expect(nav.getByRole("link", { name: "QDTR" })).toHaveAttribute("aria-current", "page");
+  await page.goto("/login");
+  await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("aria-current", "page");
+  await page.goto("/register");
+  await expect(nav.getByRole("link", { name: "Register" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("navigation", { name: "Footer navigation" })).toHaveCount(0);
   await page.goto("/does-not-exist");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.getByRole("link", { name: "Go home" }).click();
   await expect(page).toHaveURL("/");
+});
+
+test("public navigation collapses into an accessible menu on mobile and tablet", async ({ page }) => {
+  for (const width of [375, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+
+    const menuButton = page.getByRole("button", { name: "Open navigation menu" });
+    await expect(menuButton).toBeVisible();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+
+    await menuButton.click();
+    await expect(page.getByRole("button", { name: "Close navigation menu" })).toHaveAttribute("aria-expanded", "true");
+    const menu = page.locator("#public-mobile-navigation");
+    await expect(menu.getByRole("link", { name: "Home" })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "QDTR" })).toHaveAttribute("href", "/qdtr");
+    await expect(menu.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
+    await expect(menu.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/register");
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
+    await menuButton.click();
+    await menu.getByRole("link", { name: "Login" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
+  }
+
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /navigation menu/ })).toBeHidden();
+});
+
+test("navigation stays on the current page when a destination is unavailable", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "QDTR" }).click();
+
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("alert")).toContainText(
+    "That page isn't available yet. You're still on this page.",
+  );
+  await page.getByRole("button", { name: "Dismiss page navigation message" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Register" }).click();
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 });
 
 test("responses have security headers and cross-origin mutations are rejected", async ({ request }) => {
@@ -62,7 +115,7 @@ test("Intern and Instructor placeholders use separate protected shells", async (
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByText(portal)).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Public navigation" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Return to public home" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   }
 });
 

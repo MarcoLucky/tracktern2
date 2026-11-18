@@ -76,3 +76,12 @@ Reports and Requirements
 - Do not assume PostgreSQL row locks, serial sequences, JSON operators, or transaction semantics.
 - Make concurrency-sensitive operations safe with unique constraints and supported atomic/batch patterns, then test them in the Worker/D1 test environment.
 - Separate local, preview/staging, and production D1 databases and R2 buckets.
+9. Authentication API and configuration
+- `POST /api/v1/auth/login` verifies normalized email/password credentials, creates a D1 session, and sets the session cookie.
+- `GET /api/v1/auth/me` returns the current server-authoritative identity; `POST /api/v1/auth/refresh` rotates the token identifier while the session is valid; `POST /api/v1/auth/logout` revokes the D1 session and clears the cookie.
+- `GET /api/v1/auth/google?role=INTERN|INSTRUCTOR` starts Google Authorization Code + PKCE. The callback is `/api/v1/auth/google/callback`; configure this exact URL as an allowed redirect URI in Google Cloud.
+- Session JWTs expire after 15 minutes and the D1 session has a 12-hour absolute lifetime. Cookies are HttpOnly, SameSite=Lax, and Secure outside local development.
+- Required secret: `AUTH_SECRET` (at least 32 characters). `SESSION_JWT_SECRET` is accepted only as a compatibility fallback; configure `AUTH_SECRET` for new deployments.
+- Set `JWT_ISSUER=tracktern` and `JWT_AUDIENCE=tracktern-web` in Worker vars; these are already present in `wrangler.jsonc`.
+- Google sign-in requires `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL`. Keep the client secret in Worker secrets, not `wrangler.jsonc` or browser code.
+- Local Google callback example: `http://localhost:5173/api/v1/auth/google/callback`. Use separate HTTPS callback URLs and Google OAuth credentials for staging and production.

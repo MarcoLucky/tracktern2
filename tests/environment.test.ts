@@ -6,7 +6,7 @@ describe("runtime environment validation", () => {
     APP_ENV: "local",
     APP_TIMEZONE: "Asia/Manila",
     HEALTH_CHECK_TOKEN: "local-health-token-that-is-at-least-32-chars",
-    SESSION_JWT_SECRET: "local-session-secret-that-is-at-least-32-characters",
+    AUTH_SECRET: "local-session-secret-that-is-at-least-32-characters",
     DB: {},
     FILES: {},
     AUTH_RATE_LIMITER: {},
@@ -23,15 +23,34 @@ describe("runtime environment validation", () => {
       APP_ENV: "unknown",
       APP_TIMEZONE: "Not/A-Timezone",
       HEALTH_CHECK_TOKEN: "short",
-      SESSION_JWT_SECRET: "short",
+      AUTH_SECRET: "short",
       DB: undefined,
       FILES: undefined,
       AUTH_RATE_LIMITER: undefined,
       OTP_RATE_LIMITER: undefined,
       QDTR_RATE_LIMITER: undefined,
     })).toEqual([
-      "APP_ENV", "APP_TIMEZONE", "HEALTH_CHECK_TOKEN", "SESSION_JWT_SECRET",
+      "APP_ENV", "APP_TIMEZONE", "HEALTH_CHECK_TOKEN", "AUTH_SECRET",
       "DB", "FILES", "AUTH_RATE_LIMITER", "OTP_RATE_LIMITER", "QDTR_RATE_LIMITER",
     ]);
+  });
+
+  it("requires complete Google OAuth configuration and an allow-listed callback path", () => {
+    expect(validateEnvironment({
+      ...validEnvironment,
+      GOOGLE_CLIENT_ID: "google-client-id",
+      GOOGLE_CLIENT_SECRET: "google-client-secret",
+      GOOGLE_CALLBACK_URL: "http://localhost:5173/api/v1/auth/google/callback",
+    })).toEqual([]);
+    expect(validateEnvironment({
+      ...validEnvironment,
+      GOOGLE_CLIENT_ID: "google-client-id",
+    })).toEqual(expect.arrayContaining(["GOOGLE_CLIENT_SECRET", "GOOGLE_CALLBACK_URL"]));
+    expect(validateEnvironment({
+      ...validEnvironment,
+      GOOGLE_CLIENT_ID: "google-client-id",
+      GOOGLE_CLIENT_SECRET: "google-client-secret",
+      GOOGLE_CALLBACK_URL: "https://tracktern.example/unsafe-callback",
+    })).toContain("GOOGLE_CALLBACK_URL");
   });
 });

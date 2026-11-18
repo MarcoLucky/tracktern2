@@ -50,7 +50,6 @@ export type InternIdGenerator = () => string;
 
 export interface InternRegistrationResult {
   role: "INTERN";
-  internCode: string;
 }
 
 export interface InstructorRegistrationResult {
@@ -149,7 +148,7 @@ export async function createInternAccount(
             VALUES (?, ?, ?, ?, ?, ?, ?)
           `).bind(auditId, userId, "ACCOUNT_REGISTERED", "USER", userId, JSON.stringify({ role: "INTERN" }), createdAt),
         ]);
-        return { role: "INTERN", internCode };
+        return { role: "INTERN" };
       } catch (error) {
         if (await emailExists(environment, normalizedEmail)) throw duplicateEmailError();
         const existingCode = await environment.DB.prepare(

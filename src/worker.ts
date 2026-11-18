@@ -17,9 +17,10 @@ export default {
       if (new URL(request.url).pathname.startsWith("/api/v1/") && response.status >= 400) {
         const retryAfter = response.headers.get("retry-after");
         const errorHeaders = retryAfter ? { "Retry-After": retryAfter } : undefined;
-        if (response.status >= 500) {
+        const isJson = response.headers.get("content-type")?.includes("application/json") ?? false;
+        if (response.status >= 500 && !isJson) {
           response = failure(id, response.status, "INTERNAL_ERROR", "Something went wrong. Please try again.", undefined, errorHeaders);
-        } else if (!response.headers.get("content-type")?.includes("application/json")) {
+        } else if (!isJson) {
           response = failure(id, response.status, "REQUEST_FAILED", "The request could not be completed.", undefined, errorHeaders);
         }
       }

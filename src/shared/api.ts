@@ -20,7 +20,6 @@ export interface IdentityDto {
 
 export interface InternRegistrationResponse {
   role: "INTERN";
-  internCode: string;
 }
 
 export interface InstructorRegistrationResponse {
