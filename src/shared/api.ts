@@ -18,6 +18,15 @@ export interface IdentityDto {
   internCode?: string;
 }
 
+export interface InternRegistrationResponse {
+  role: "INTERN";
+  internCode: string;
+}
+
+export interface InstructorRegistrationResponse {
+  role: "INSTRUCTOR";
+}
+
 export interface PaginationMeta {
   page: number;
   pageSize: number;

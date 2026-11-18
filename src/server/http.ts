@@ -96,7 +96,12 @@ export async function handleApi(request: Request, action: () => Promise<Response
       }
       return failure(id, error.status, error.code, error.message, error.fields, error.headers);
     }
-    console.error(JSON.stringify({ event: "api_request_failed", requestId: id, code: "INTERNAL_ERROR" }));
+    console.error(JSON.stringify({
+      event: "api_request_failed",
+      requestId: id,
+      code: "INTERNAL_ERROR",
+      errorType: error instanceof Error ? error.name : "unknown",
+    }));
     return failure(id, 500, "INTERNAL_ERROR", "Something went wrong. Please try again.");
   }
 }
