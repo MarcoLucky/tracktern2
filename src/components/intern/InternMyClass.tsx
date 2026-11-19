@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { classroomBackground } from "@/shared/classroom-background";
+import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, Input, StatusBadge } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
@@ -11,7 +12,6 @@ import { PageTitle } from "@/components/shared/page-title";
 type MembershipClassroom = {
   id: string;
   name: string;
-  description: string | null;
   targetMinutes: number;
   semester: string;
   academicYear: string;
@@ -21,7 +21,21 @@ type MembershipClassroom = {
   endedAt: string | null;
   instructorFirstName: string;
   instructorLastName: string;
+  instructorEmail: string;
+  image: FileMetadataDto | null;
 };
+
+type ClassroomDetail = MembershipClassroom;
+
+const classroomSections = [
+  { id: "dtr", label: "Daily Time Record" },
+  { id: "accomplishment-reports", label: "Accomplishment Reports" },
+  { id: "requirements", label: "Requirements" },
+  { id: "progress", label: "Progress" },
+  { id: "overview", label: "Overview" },
+] as const;
+
+type ClassroomSection = (typeof classroomSections)[number]["id"];
 
 function displayTarget(minutes: number): string {
   const hours = Math.floor(minutes / 60);
@@ -31,6 +45,10 @@ function displayTarget(minutes: number): string {
   const hourPart = hours ? `${hours} ${hourLabel}` : "";
   const minutePart = remainingMinutes ? `${remainingMinutes} ${minuteLabel}` : "";
   return [hourPart, minutePart].filter(Boolean).join(" ");
+}
+
+function fileUrl(file: FileMetadataDto): string {
+  return `/api/v1/files/${encodeURIComponent(file.id)}/download?inline=1`;
 }
 
 function joinErrorMessage(error: unknown): string {
@@ -54,6 +72,10 @@ export function InternMyClass() {
   const [joinError, setJoinError] = useState("");
   const [joinMessage, setJoinMessage] = useState("");
   const [viewingClassroom, setViewingClassroom] = useState<MembershipClassroom | null>(null);
+  const [classroomDetail, setClassroomDetail] = useState<ClassroomDetail | null>(null);
+  const [activeClassroomSection, setActiveClassroomSection] = useState<ClassroomSection>("overview");
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
 
   const refresh = useCallback(async () => {
     setLoadError("");
@@ -91,77 +113,178 @@ export function InternMyClass() {
     }
   }
 
+  async function openClassroom(classroom: MembershipClassroom) {
+    setViewingClassroom(classroom);
+    setActiveClassroomSection("overview");
+    setClassroomDetail(null);
+    setDetailError("");
+    setDetailLoading(true);
+    try {
+      const response = await apiRequest<ClassroomDetail>(`/api/v1/classrooms/${encodeURIComponent(classroom.id)}/intern-view`);
+      setClassroomDetail(response.data);
+    } catch (error) {
+      setDetailError(error instanceof ApiError ? error.message : "Unable to load classroom details. Please try again.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function retryClassroomDetail() {
+    if (viewingClassroom) await openClassroom(viewingClassroom);
+  }
+
+  function closeClassroomDetail() {
+    setViewingClassroom(null);
+    setClassroomDetail(null);
+    setDetailError("");
+  }
+
   return (
     <section>
-      <PageTitle title="My Class" description="Join a classroom with the invitation code shared by your Instructor." />
-      <div className="mb-5 flex justify-end">
-        <Button type="button" onClick={() => { setJoinError(""); setJoinDialogOpen(true); }}>Join classroom</Button>
-      </div>
-      {joinMessage && <div className="mb-5"><Alert>{joinMessage}</Alert></div>}
+      {viewingClassroom ? (
+        <>
+          <Button className="mb-4" type="button" variant="secondary" onClick={closeClassroomDetail}>
+            Back to classrooms
+          </Button>
+          <PageTitle
+            title={classroomDetail?.name ?? viewingClassroom.name}
+            description={classroomDetail ? `${classroomDetail.semester} \u00b7 ${classroomDetail.academicYear}` : `${viewingClassroom.semester} \u00b7 ${viewingClassroom.academicYear}`}
+          />
+          {classroomDetail?.classroomStatus === "ARCHIVED" && (
+            <div className="mb-5"><Alert>This classroom is archived. Its history remains available in read-only mode.</Alert></div>
+          )}
+          <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto border-b border-slate-200">
+            <ul className="flex min-w-max gap-1">
+              {classroomSections.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-current={activeClassroomSection === item.id ? "page" : undefined}
+                    className={`block border-b-2 px-3 py-2 text-sm font-medium ${activeClassroomSection === item.id ? "border-blue-700 text-blue-900" : "border-transparent text-slate-600 hover:text-slate-950"}`}
+                    onClick={() => setActiveClassroomSection(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
 
-      {loading ? (
-        <p role="status" className="py-8 text-slate-600">Loading your classrooms…</p>
-      ) : loadError ? (
-        <Alert error>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p>{loadError}</p>
-            <Button type="button" variant="secondary" onClick={() => { setLoading(true); void refresh(); }}>Try again</Button>
-          </div>
-        </Alert>
-      ) : classrooms.length === 0 ? (
-        <EmptyState title="You have not joined a classroom" description="Select Join classroom above and enter the code from your Instructor." />
+          {detailLoading ? (
+            <p role="status" className="py-8 text-slate-600">Loading classroom…</p>
+          ) : detailError ? (
+            <Alert error>
+              <p>{detailError}</p>
+              <Button className="mt-3" type="button" variant="secondary" onClick={() => void retryClassroomDetail()}>Try again</Button>
+            </Alert>
+          ) : classroomDetail && activeClassroomSection === "overview" ? (
+            <Card>
+              <h2 className="ui-heading-2 text-slate-950">Classroom information</h2>
+              <div className="mt-4 space-y-4">
+                <Input label="Classroom name" readOnly value={classroomDetail.name} />
+                <Input label="Target hours" readOnly value={displayTarget(classroomDetail.targetMinutes)} />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Input label="Semester" readOnly value={classroomDetail.semester} />
+                  <Input label="Academic year" readOnly value={classroomDetail.academicYear} />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Input label="Instructor" readOnly value={`${classroomDetail.instructorFirstName} ${classroomDetail.instructorLastName}`} />
+                  <Input label="Instructor email" readOnly value={classroomDetail.instructorEmail} />
+                  <Input
+                    label="Membership"
+                    readOnly
+                    value={classroomDetail.membershipStatus === "ACTIVE" ? "Active" : classroomDetail.membershipStatus === "COMPLETED" ? "Completed" : "Ended"}
+                  />
+                  <Input
+                    label="Joined"
+                    readOnly
+                    value={new Date(classroomDetail.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                  />
+                </div>
+              </div>
+            </Card>
+          ) : classroomDetail ? (
+            <EmptyState
+              title={`${classroomSections.find((item) => item.id === activeClassroomSection)?.label ?? "Classroom section"} is not available yet`}
+              description="This section will be available when its workflow is implemented."
+            />
+          ) : null}
+        </>
       ) : (
-        <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {classrooms.map((classroom) => (
-            <li key={classroom.id}>
-              <Card className="flex h-full flex-col overflow-hidden p-0 transition-shadow hover:shadow-md">
-                <div
-                  role="img"
-                  aria-label="Default classroom cover image"
-                  className="relative h-36 bg-cover bg-center"
-                  style={{ backgroundImage: `url("${classroomBackground(classroom.id)}")` }}
-                >
-                  <span aria-hidden="true" className="absolute inset-0 bg-slate-950/10" />
-                </div>
-                <div className="flex flex-1 flex-col p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
-                        {classroom.semester} <span aria-hidden="true">{"\u00b7"}</span> {classroom.academicYear}
-                      </p>
-                      <h2 className="ui-heading-3 mt-1 break-words text-slate-950">{classroom.name}</h2>
-                    </div>
-                    <StatusBadge variant={classroom.membershipStatus === "ACTIVE" && classroom.classroomStatus === "ACTIVE" ? "success" : "neutral"}>
-                      {classroom.membershipStatus === "ACTIVE" ? (classroom.classroomStatus === "ACTIVE" ? "Active" : "Class closed") : classroom.membershipStatus === "COMPLETED" ? "Completed" : "Ended"}
-                    </StatusBadge>
-                  </div>
+        <>
+          <PageTitle title="My Class" description="Join a classroom with the invitation code shared by your Instructor." />
+          <div className="mb-5 flex justify-end">
+            <Button type="button" onClick={() => { setJoinError(""); setJoinDialogOpen(true); }}>Join classroom</Button>
+          </div>
+          {joinMessage && <div className="mb-5"><Alert>{joinMessage}</Alert></div>}
 
-                  <dl className="mt-4 space-y-2.5 text-sm">
-                    <div className="flex items-start gap-2">
-                      <dt className="shrink-0 font-semibold text-slate-700">Target:</dt>
-                      <dd className="font-semibold text-slate-950">{displayTarget(classroom.targetMinutes)}</dd>
+          {loading ? (
+            <p role="status" className="py-8 text-slate-600">Loading your classrooms…</p>
+          ) : loadError ? (
+            <Alert error>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p>{loadError}</p>
+                <Button type="button" variant="secondary" onClick={() => { setLoading(true); void refresh(); }}>Try again</Button>
+              </div>
+            </Alert>
+          ) : classrooms.length === 0 ? (
+            <EmptyState title="You have not joined a classroom" description="Select Join classroom above and enter the code from your Instructor." />
+          ) : (
+            <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {classrooms.map((classroom) => (
+                <li key={classroom.id}>
+                  <Card className="flex h-full flex-col overflow-hidden p-0 transition-shadow hover:shadow-md">
+                    <div className="relative h-36 overflow-hidden bg-slate-100">
+                      {classroom.image ? (
+                        <img src={fileUrl(classroom.image)} alt={`${classroom.name} classroom`} className="h-full w-full object-cover" />
+                      ) : (
+                        <div
+                          role="img"
+                          aria-label="Default classroom cover image"
+                          className="h-full w-full bg-cover bg-center"
+                          style={{ backgroundImage: `url("${classroomBackground(classroom.id)}")` }}
+                        />
+                      )}
                     </div>
-                    <div className="flex items-start gap-2">
-                      <dt className="shrink-0 font-semibold text-slate-700">Instructor:</dt>
-                      <dd className="min-w-0 break-words font-medium text-slate-950">
-                        {classroom.instructorFirstName} {classroom.instructorLastName}
-                      </dd>
-                    </div>
-                  </dl>
+                    <div className="flex flex-1 flex-col p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
+                            {classroom.semester} <span aria-hidden="true">{"\u00b7"}</span> {classroom.academicYear}
+                          </p>
+                          <h2 className="ui-heading-3 mt-1 break-words text-slate-950">{classroom.name}</h2>
+                        </div>
+                        <StatusBadge variant={classroom.membershipStatus === "ACTIVE" && classroom.classroomStatus === "ACTIVE" ? "success" : "neutral"}>
+                          {classroom.membershipStatus === "ACTIVE" ? (classroom.classroomStatus === "ACTIVE" ? "Active" : "Class archived") : classroom.membershipStatus === "COMPLETED" ? "Completed" : "Ended"}
+                        </StatusBadge>
+                      </div>
 
-                  <div className="mt-auto border-t border-slate-100 pt-4">
-                    <p className="text-xs text-slate-500">
-                      Joined {new Date(classroom.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                    </p>
-                    <Button className="mt-3 w-full" type="button" variant="secondary" onClick={() => setViewingClassroom(classroom)}>
-                      View
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            </li>
-          ))}
-        </ul>
+                      <dl className="mt-4 space-y-2.5 text-sm">
+                        <div className="flex items-start gap-2">
+                          <dt className="shrink-0 font-semibold text-slate-700">Target:</dt>
+                          <dd className="font-semibold text-slate-950">{displayTarget(classroom.targetMinutes)}</dd>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <dt className="shrink-0 font-semibold text-slate-700">Instructor:</dt>
+                          <dd className="min-w-0 break-words font-medium text-slate-950">{classroom.instructorFirstName} {classroom.instructorLastName}</dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-auto border-t border-slate-100 pt-4">
+                        <p className="text-xs text-slate-500">
+                          Joined {new Date(classroom.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                        </p>
+                        <Button className="mt-3 w-full" type="button" variant="secondary" onClick={() => void openClassroom(classroom)}>
+                          View classroom
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       <Dialog
@@ -190,23 +313,6 @@ export function InternMyClass() {
         </form>
       </Dialog>
 
-      <Dialog
-        open={viewingClassroom !== null}
-        title={viewingClassroom?.name ?? "Classroom details"}
-        description={viewingClassroom ? `${viewingClassroom.semester} \u00b7 ${viewingClassroom.academicYear}` : undefined}
-        onClose={() => setViewingClassroom(null)}
-      >
-        {viewingClassroom && (
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <div><dt className="text-sm font-medium text-slate-600">Membership</dt><dd className="mt-1 font-semibold text-slate-950">{viewingClassroom.membershipStatus === "ACTIVE" ? "Active" : viewingClassroom.membershipStatus === "COMPLETED" ? "Completed" : "Ended"}</dd></div>
-            <div><dt className="text-sm font-medium text-slate-600">Classroom</dt><dd className="mt-1 font-semibold text-slate-950">{viewingClassroom.classroomStatus === "ACTIVE" ? "Open" : "Archived"}</dd></div>
-            <div><dt className="text-sm font-medium text-slate-600">Target hours</dt><dd className="mt-1 text-slate-950">{displayTarget(viewingClassroom.targetMinutes)}</dd></div>
-            <div><dt className="text-sm font-medium text-slate-600">Instructor</dt><dd className="mt-1 text-slate-950">{viewingClassroom.instructorFirstName} {viewingClassroom.instructorLastName}</dd></div>
-            <div><dt className="text-sm font-medium text-slate-600">Joined</dt><dd className="mt-1 text-slate-950">{new Date(viewingClassroom.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</dd></div>
-            {viewingClassroom.description && <div className="sm:col-span-2"><dt className="text-sm font-medium text-slate-600">Description</dt><dd className="mt-1 whitespace-pre-wrap text-slate-950">{viewingClassroom.description}</dd></div>}
-          </dl>
-        )}
-      </Dialog>
     </section>
   );
 }

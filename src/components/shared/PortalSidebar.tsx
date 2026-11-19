@@ -82,7 +82,7 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
       )}
       <aside
         aria-label={`${role} sidebar`}
-        className={`${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-68 max-w-[85vw] flex-col overflow-y-auto bg-blue-600 text-white shadow-xl transition-transform duration-200 xl:visible xl:static xl:min-h-screen xl:w-64 xl:max-w-none xl:shrink-0 xl:translate-x-0 xl:shadow-none`}
+        className={`${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-68 max-w-[85vw] flex-col overflow-y-auto bg-blue-600 text-white shadow-xl transition-transform duration-200 xl:visible xl:sticky xl:top-0 xl:h-screen xl:self-start xl:w-64 xl:max-w-none xl:shrink-0 xl:translate-x-0 xl:shadow-none`}
         id={menuId}
       >
         <div className="flex min-h-[4.5rem] items-center justify-center border-b border-blue-700 px-4">

@@ -1,5 +1,5 @@
-import { and, desc, eq } from "drizzle-orm";
-import { classroomMemberships, classrooms, internProfiles, users } from "@/db/schema";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { classroomMemberships, classrooms, fileAssets, internProfiles, users } from "@/db/schema";
 import { createDatabase } from "@/lib/db";
 import { RequestError } from "@/server/http";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
@@ -7,14 +7,22 @@ import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const INVITE_CODE_LENGTH = 8;
 const INVITE_CODE_ATTEMPTS = 5;
+const DEFAULT_ROSTER_PAGE_SIZE = 20;
+const MAX_ROSTER_PAGE_SIZE = 50;
 
 export type CreateClassroomInput = {
   name: string;
   targetMinutes: number;
   semester: string;
   academicYear: string;
-  description?: string;
 };
+
+export type UpdateClassroomInput = Partial<Pick<
+  CreateClassroomInput,
+  "name" | "targetMinutes" | "semester" | "academicYear"
+>>;
+
+export type RosterPagination = { page: number; pageSize: number; total: number; totalPages: number };
 
 function makeInviteCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(INVITE_CODE_LENGTH));
@@ -31,7 +39,6 @@ export async function listInstructorClassrooms(databaseBinding: D1Database, acto
     .select({
       id: classrooms.id,
       name: classrooms.name,
-      description: classrooms.description,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -49,6 +56,261 @@ export async function listInstructorClassrooms(databaseBinding: D1Database, acto
     })));
 }
 
+function classroomImage(row: {
+  imageId: string | null;
+  imageName: string | null;
+  imageMimeType: string | null;
+  imageSizeBytes: number | null;
+  imageCategory: string | null;
+  imageScanStatus: string | null;
+  imageCreatedAt: string | null;
+}) {
+  if (
+    !row.imageId
+    || row.imageCategory !== "CLASSROOM_IMAGE"
+    || row.imageScanStatus !== "CLEAN"
+    || !row.imageMimeType?.startsWith("image/")
+    || row.imageSizeBytes === null
+    || !row.imageCreatedAt
+  ) return null;
+
+  return {
+    id: row.imageId,
+    originalName: row.imageName ?? "Classroom image",
+    mimeType: row.imageMimeType,
+    sizeBytes: row.imageSizeBytes,
+    category: "CLASSROOM_IMAGE" as const,
+    createdAt: row.imageCreatedAt,
+  };
+}
+
+export async function getInstructorClassroomDetail(
+  databaseBinding: D1Database,
+  actor: AuthenticatedActor,
+  classroomId: string,
+) {
+  requireRole(actor, "INSTRUCTOR");
+  const [row] = await createDatabase(databaseBinding)
+    .select({
+      id: classrooms.id,
+      name: classrooms.name,
+      targetMinutes: classrooms.targetMinutes,
+      semester: classrooms.semester,
+      academicYear: classrooms.academicYear,
+      inviteCode: classrooms.inviteCode,
+      status: classrooms.status,
+      archivedAt: classrooms.archivedAt,
+      createdAt: classrooms.createdAt,
+      updatedAt: classrooms.updatedAt,
+      instructorFirstName: users.firstName,
+      instructorLastName: users.lastName,
+      instructorEmail: users.email,
+      hasEvaluations: sql<number>`EXISTS (
+        SELECT 1 FROM classroom_memberships cm
+        INNER JOIN evaluations e ON e.membership_id = cm.id
+        WHERE cm.classroom_id = ${classrooms.id}
+      )`,
+      imageId: fileAssets.id,
+      imageName: fileAssets.originalName,
+      imageMimeType: fileAssets.mimeType,
+      imageSizeBytes: fileAssets.sizeBytes,
+      imageCategory: fileAssets.category,
+      imageScanStatus: fileAssets.scanStatus,
+      imageCreatedAt: fileAssets.createdAt,
+    })
+    .from(classrooms)
+    .innerJoin(users, eq(users.id, classrooms.instructorUserId))
+    .leftJoin(fileAssets, eq(fileAssets.id, classrooms.imageFileId))
+    .where(and(eq(classrooms.id, classroomId), eq(classrooms.instructorUserId, actor.userId)))
+    .limit(1);
+  if (!row) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+
+  const { archivedAt, hasEvaluations, ...details } = row;
+  return {
+    ...details,
+    archivedAt,
+    inviteCode: details.status === "ACTIVE" && !archivedAt ? details.inviteCode : null,
+    image: classroomImage(row),
+    targetHoursLocked: hasEvaluations === 1,
+  };
+}
+
+export async function updateInstructorClassroom(
+  databaseBinding: D1Database,
+  actor: AuthenticatedActor,
+  classroomId: string,
+  input: UpdateClassroomInput,
+  auditRequestId?: string,
+) {
+  requireRole(actor, "INSTRUCTOR");
+  const [current] = await createDatabase(databaseBinding)
+    .select({
+      name: classrooms.name,
+      targetMinutes: classrooms.targetMinutes,
+      semester: classrooms.semester,
+      academicYear: classrooms.academicYear,
+      status: classrooms.status,
+    })
+    .from(classrooms)
+    .where(and(eq(classrooms.id, classroomId), eq(classrooms.instructorUserId, actor.userId)))
+    .limit(1);
+  if (!current) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  if (current.status !== "ACTIVE") {
+    throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
+  }
+
+  const changes: Record<string, { from: string | number | null; to: string | number | null }> = {};
+  const set: string[] = [];
+  const values: Array<string | number | null> = [];
+  const addChange = (column: string, key: string, from: string | number | null, to: string | number | null) => {
+    if (from === to) return;
+    set.push(`${column} = ?`);
+    values.push(to);
+    changes[key] = { from, to };
+  };
+
+  if (input.name !== undefined) addChange("name", "name", current.name, input.name.trim());
+  if (input.targetMinutes !== undefined) addChange("target_minutes", "targetMinutes", current.targetMinutes, input.targetMinutes);
+  if (input.semester !== undefined) addChange("semester", "semester", current.semester, input.semester.trim());
+  if (input.academicYear !== undefined) addChange("academic_year", "academicYear", current.academicYear, input.academicYear.trim());
+  const targetChanged = current.targetMinutes !== (input.targetMinutes ?? current.targetMinutes);
+  if (targetChanged) {
+    const evaluation = await databaseBinding.prepare(`
+      SELECT 1 AS found FROM evaluations e
+      INNER JOIN classroom_memberships cm ON cm.id = e.membership_id
+      WHERE cm.classroom_id = ? LIMIT 1
+    `).bind(classroomId).first<{ found: number }>();
+    if (evaluation) {
+      throw new RequestError(409, "TARGET_HOURS_LOCKED", "Target hours cannot change after an evaluation has been created.");
+    }
+  }
+
+  if (set.length) {
+    const now = new Date().toISOString();
+    set.push("updated_at = ?");
+    values.push(now, classroomId, actor.userId);
+    const targetGuard = targetChanged
+      ? " AND NOT EXISTS (SELECT 1 FROM evaluations e INNER JOIN classroom_memberships cm ON cm.id = e.membership_id WHERE cm.classroom_id = classrooms.id)"
+      : "";
+    const metadata = JSON.stringify({ changes, requestId: auditRequestId ?? null });
+    const results = await databaseBinding.batch([
+      databaseBinding.prepare(`
+        UPDATE classrooms SET ${set.join(", ")}
+        WHERE id = ? AND instructor_user_id = ? AND status = 'ACTIVE'${targetGuard}
+      `).bind(...values),
+      databaseBinding.prepare(`
+        INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
+        SELECT ?, ?, 'CLASSROOM_SETTINGS_UPDATED', 'CLASSROOM', ?, ?, NULL, ?
+        WHERE EXISTS (
+          SELECT 1 FROM classrooms c
+          WHERE c.id = ? AND c.instructor_user_id = ? AND c.status = 'ACTIVE'${targetGuard.replaceAll("classrooms.id", "c.id")}
+        )
+      `).bind(makeId(), actor.userId, classroomId, metadata, now, classroomId, actor.userId),
+    ]);
+
+    if (results[0].meta.changes !== 1) {
+      const [latest] = await createDatabase(databaseBinding)
+        .select({ status: classrooms.status })
+        .from(classrooms)
+        .where(and(eq(classrooms.id, classroomId), eq(classrooms.instructorUserId, actor.userId)))
+        .limit(1);
+      if (!latest) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+      if (latest.status !== "ACTIVE") throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
+      if (targetChanged) throw new RequestError(409, "TARGET_HOURS_LOCKED", "Target hours cannot change after an evaluation has been created.");
+      throw new RequestError(409, "CLASSROOM_UPDATE_CONFLICT", "The classroom settings could not be updated. Refresh and try again.");
+    }
+  }
+
+  return getInstructorClassroomDetail(databaseBinding, actor, classroomId);
+}
+
+export async function rotateInstructorClassroomInviteCode(
+  databaseBinding: D1Database,
+  actor: AuthenticatedActor,
+  classroomId: string,
+  auditRequestId?: string,
+) {
+  requireRole(actor, "INSTRUCTOR");
+  for (let attempt = 0; attempt < INVITE_CODE_ATTEMPTS; attempt += 1) {
+    const inviteCode = makeInviteCode();
+    const now = new Date().toISOString();
+    const results = await databaseBinding.batch([
+      databaseBinding.prepare(`
+        UPDATE classrooms SET invite_code = ?, updated_at = ?
+        WHERE id = ? AND instructor_user_id = ? AND status = 'ACTIVE' AND archived_at IS NULL
+          AND invite_code <> ?
+          AND NOT EXISTS (SELECT 1 FROM classrooms other WHERE other.invite_code = ? AND other.id <> classrooms.id)
+      `).bind(inviteCode, now, classroomId, actor.userId, inviteCode, inviteCode),
+      databaseBinding.prepare(`
+        INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
+        SELECT ?, ?, 'CLASSROOM_INVITE_CODE_ROTATED', 'CLASSROOM', ?, ?, NULL, ?
+        WHERE EXISTS (
+          SELECT 1 FROM classrooms
+          WHERE id = ? AND instructor_user_id = ? AND status = 'ACTIVE'
+            AND invite_code = ? AND updated_at = ?
+        )
+      `).bind(
+        makeId(), actor.userId, classroomId, JSON.stringify({ requestId: auditRequestId ?? null }), now,
+        classroomId, actor.userId, inviteCode, now,
+      ),
+    ]);
+    if (results[0].meta.changes === 1) return { classroomId, inviteCode, rotatedAt: now };
+
+    const [classroom] = await createDatabase(databaseBinding)
+      .select({ status: classrooms.status })
+      .from(classrooms)
+      .where(and(eq(classrooms.id, classroomId), eq(classrooms.instructorUserId, actor.userId)))
+      .limit(1);
+    if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+    if (classroom.status !== "ACTIVE") {
+      throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
+    }
+  }
+  throw new RequestError(503, "INVITE_CODE_UNAVAILABLE", "A classroom code could not be generated. Please try again.");
+}
+
+export async function archiveInstructorClassroom(
+  databaseBinding: D1Database,
+  actor: AuthenticatedActor,
+  classroomId: string,
+  auditRequestId?: string,
+) {
+  requireRole(actor, "INSTRUCTOR");
+  const [current] = await createDatabase(databaseBinding)
+    .select({ status: classrooms.status })
+    .from(classrooms)
+    .where(and(eq(classrooms.id, classroomId), eq(classrooms.instructorUserId, actor.userId)))
+    .limit(1);
+  if (!current) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  if (current.status !== "ACTIVE") {
+    throw new RequestError(409, "CLASSROOM_ARCHIVED", "This classroom is already archived.");
+  }
+
+  const archivedAt = new Date().toISOString();
+  const results = await databaseBinding.batch([
+    databaseBinding.prepare(`
+      UPDATE classrooms SET status = 'ARCHIVED', archived_at = ?, updated_at = ?
+      WHERE id = ? AND instructor_user_id = ? AND status = 'ACTIVE' AND archived_at IS NULL
+    `).bind(archivedAt, archivedAt, classroomId, actor.userId),
+    databaseBinding.prepare(`
+      INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
+      SELECT ?, ?, 'CLASSROOM_ARCHIVED', 'CLASSROOM', ?, ?, NULL, ?
+      WHERE EXISTS (
+        SELECT 1 FROM classrooms
+        WHERE id = ? AND instructor_user_id = ? AND status = 'ARCHIVED' AND archived_at = ?
+      )
+    `).bind(
+      makeId(), actor.userId, classroomId,
+      JSON.stringify({ preservedHistory: true, requestId: auditRequestId ?? null }), archivedAt,
+      classroomId, actor.userId, archivedAt,
+    ),
+  ]);
+  if (results[0].meta.changes !== 1) {
+    throw new RequestError(409, "CLASSROOM_ARCHIVED", "This classroom is already archived.");
+  }
+  return { classroomId, status: "ARCHIVED" as const, archivedAt };
+}
+
 export async function createInstructorClassroom(
   databaseBinding: D1Database,
   actor: AuthenticatedActor,
@@ -63,15 +325,14 @@ export async function createInstructorClassroom(
     const [inserted] = await databaseBinding.batch([
       databaseBinding.prepare(`
         INSERT INTO classrooms (
-          id, instructor_user_id, name, description, target_minutes, semester,
+          id, instructor_user_id, name, target_minutes, semester,
           academic_year, invite_code, status, created_at, updated_at, archived_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, NULL)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, NULL)
         ON CONFLICT(invite_code) DO NOTHING
       `).bind(
         id,
         actor.userId,
         input.name,
-        input.description?.trim() || null,
         input.targetMinutes,
         input.semester,
         input.academicYear,
@@ -97,7 +358,6 @@ export async function createInstructorClassroom(
       return {
         id,
         name: input.name,
-        description: input.description?.trim() || null,
         targetMinutes: input.targetMinutes,
         semester: input.semester,
         academicYear: input.academicYear,
@@ -117,7 +377,6 @@ export async function listInternClassrooms(databaseBinding: D1Database, actor: A
     .select({
       id: classrooms.id,
       name: classrooms.name,
-      description: classrooms.description,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -127,12 +386,37 @@ export async function listInternClassrooms(databaseBinding: D1Database, actor: A
       endedAt: classroomMemberships.endedAt,
       instructorFirstName: users.firstName,
       instructorLastName: users.lastName,
+      instructorEmail: users.email,
+      imageId: fileAssets.id,
+      imageName: fileAssets.originalName,
+      imageMimeType: fileAssets.mimeType,
+      imageSizeBytes: fileAssets.sizeBytes,
+      imageCategory: fileAssets.category,
+      imageScanStatus: fileAssets.scanStatus,
+      imageCreatedAt: fileAssets.createdAt,
     })
     .from(classroomMemberships)
     .innerJoin(classrooms, eq(classrooms.id, classroomMemberships.classroomId))
     .innerJoin(users, eq(users.id, classrooms.instructorUserId))
+    .leftJoin(fileAssets, eq(fileAssets.id, classrooms.imageFileId))
     .where(eq(classroomMemberships.internUserId, actor.userId))
-    .orderBy(desc(classroomMemberships.joinedAt));
+    .orderBy(desc(classroomMemberships.joinedAt))
+    .then((rows) => rows.map((row) => {
+      const {
+        imageId,
+        imageName,
+        imageMimeType,
+        imageSizeBytes,
+        imageCategory,
+        imageScanStatus,
+        imageCreatedAt,
+        ...details
+      } = row;
+      return {
+        ...details,
+        image: classroomImage({ imageId, imageName, imageMimeType, imageSizeBytes, imageCategory, imageScanStatus, imageCreatedAt }),
+      };
+    }));
 }
 
 export async function getInternClassroomView(
@@ -145,7 +429,6 @@ export async function getInternClassroomView(
     .select({
       id: classrooms.id,
       name: classrooms.name,
-      description: classrooms.description,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -155,17 +438,39 @@ export async function getInternClassroomView(
       endedAt: classroomMemberships.endedAt,
       instructorFirstName: users.firstName,
       instructorLastName: users.lastName,
+      instructorEmail: users.email,
+      imageId: fileAssets.id,
+      imageName: fileAssets.originalName,
+      imageMimeType: fileAssets.mimeType,
+      imageSizeBytes: fileAssets.sizeBytes,
+      imageCategory: fileAssets.category,
+      imageScanStatus: fileAssets.scanStatus,
+      imageCreatedAt: fileAssets.createdAt,
     })
     .from(classroomMemberships)
     .innerJoin(classrooms, eq(classrooms.id, classroomMemberships.classroomId))
     .innerJoin(users, eq(users.id, classrooms.instructorUserId))
+    .leftJoin(fileAssets, eq(fileAssets.id, classrooms.imageFileId))
     .where(and(
       eq(classrooms.id, classroomId),
       eq(classroomMemberships.internUserId, actor.userId),
     ))
     .limit(1);
   if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
-  return classroom;
+  const {
+    imageId,
+    imageName,
+    imageMimeType,
+    imageSizeBytes,
+    imageCategory,
+    imageScanStatus,
+    imageCreatedAt,
+    ...details
+  } = classroom;
+  return {
+    ...details,
+    image: classroomImage({ imageId, imageName, imageMimeType, imageSizeBytes, imageCategory, imageScanStatus, imageCreatedAt }),
+  };
 }
 
 export async function joinClassroomByCode(
@@ -244,8 +549,11 @@ export async function getInstructorClassroomRoster(
   databaseBinding: D1Database,
   actor: AuthenticatedActor,
   classroomId: string,
+  options: { page?: number; pageSize?: number } = {},
 ) {
   requireRole(actor, "INSTRUCTOR");
+  const requestedPage = Math.max(1, options.page ?? 1);
+  const pageSize = Math.min(options.pageSize ?? DEFAULT_ROSTER_PAGE_SIZE, MAX_ROSTER_PAGE_SIZE);
   const [classroom] = await createDatabase(databaseBinding)
     .select({ id: classrooms.id, instructorUserId: classrooms.instructorUserId })
     .from(classrooms)
@@ -256,6 +564,13 @@ export async function getInstructorClassroomRoster(
     .limit(1);
   if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
 
+  const totalResult = await databaseBinding.prepare(
+    "SELECT COUNT(*) AS total FROM classroom_memberships WHERE classroom_id = ?",
+  ).bind(classroomId).first<{ total: number }>();
+  const total = totalResult?.total ?? 0;
+  const totalPages = Math.ceil(total / pageSize);
+  const page = totalPages ? Math.min(requestedPage, totalPages) : 1;
+  const offset = (page - 1) * pageSize;
   const interns = await createDatabase(databaseBinding)
     .select({
       membershipId: classroomMemberships.id,
@@ -265,25 +580,32 @@ export async function getInstructorClassroomRoster(
       firstName: users.firstName,
       lastName: users.lastName,
       internCode: internProfiles.internCode,
+      course: internProfiles.course,
+      companyName: internProfiles.companyName,
+      companyLocation: internProfiles.companyLocation,
     })
     .from(classroomMemberships)
     .innerJoin(internProfiles, eq(internProfiles.userId, classroomMemberships.internUserId))
     .innerJoin(users, eq(users.id, classroomMemberships.internUserId))
     .where(eq(classroomMemberships.classroomId, classroomId))
-    .orderBy(desc(classroomMemberships.joinedAt));
+    .orderBy(desc(classroomMemberships.joinedAt), asc(internProfiles.internCode), asc(classroomMemberships.id))
+    .limit(pageSize)
+    .offset(offset);
 
-  return { classroomId, interns };
+  const pagination: RosterPagination = { page, pageSize, total, totalPages };
+  return { classroomId, interns, pagination };
 }
 
-export async function endInstructorMembership(
+export async function unenrollInstructorIntern(
   databaseBinding: D1Database,
   actor: AuthenticatedActor,
   classroomId: string,
   membershipId: string,
+  auditRequestId?: string,
 ) {
   requireRole(actor, "INSTRUCTOR");
   const [classroom] = await createDatabase(databaseBinding)
-    .select({ id: classrooms.id })
+    .select({ id: classrooms.id, status: classrooms.status })
     .from(classrooms)
     .where(and(
       eq(classrooms.id, classroomId),
@@ -291,14 +613,35 @@ export async function endInstructorMembership(
     ))
     .limit(1);
   if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  if (classroom.status !== "ACTIVE") {
+    throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
+  }
 
   const endedAt = new Date().toISOString();
-  const updated = await databaseBinding.prepare(`
-    UPDATE classroom_memberships
-    SET status = 'LEFT', ended_at = ?
-    WHERE id = ? AND classroom_id = ? AND status = 'ACTIVE'
-  `).bind(endedAt, membershipId, classroomId).run();
-  if (updated.meta.changes === 1) return { membershipId, status: "LEFT" as const, endedAt };
+  const results = await databaseBinding.batch([
+    databaseBinding.prepare(`
+      UPDATE classroom_memberships
+      SET status = 'LEFT', ended_at = ?
+      WHERE id = ? AND classroom_id = ? AND status = 'ACTIVE'
+        AND EXISTS (
+          SELECT 1 FROM classrooms c
+          WHERE c.id = classroom_memberships.classroom_id
+            AND c.instructor_user_id = ? AND c.status = 'ACTIVE'
+        )
+    `).bind(endedAt, membershipId, classroomId, actor.userId),
+    databaseBinding.prepare(`
+      INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
+      SELECT ?, ?, 'CLASSROOM_INTERN_UNENROLLED', 'CLASSROOM_MEMBERSHIP', ?, ?, NULL, ?
+      WHERE changes() = 1
+    `).bind(
+      makeId(),
+      actor.userId,
+      membershipId,
+      JSON.stringify({ classroomId, endedAt, preservedHistory: true, requestId: auditRequestId ?? null }),
+      endedAt,
+    ),
+  ]);
+  if (results[0].meta.changes === 1) return { membershipId, status: "LEFT" as const, endedAt };
 
   const [membership] = await createDatabase(databaseBinding)
     .select({ status: classroomMemberships.status })

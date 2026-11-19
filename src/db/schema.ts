@@ -152,10 +152,10 @@ export const classrooms = sqliteTable("classrooms", {
   instructorUserId: text("instructor_user_id").notNull().references(() => instructorProfiles.userId),
   name: text("name").notNull(),
   imageFileId: text("image_file_id").references(() => fileAssets.id),
-  description: text("description"),
   targetMinutes: integer("target_minutes").notNull(),
   semester: text("semester").notNull(),
   academicYear: text("academic_year").notNull(),
+  visibility: text("visibility").notNull().default("PRIVATE"),
   inviteCode: text("invite_code").notNull(),
   status: text("status").notNull(),
   createdAt: text("created_at").notNull(),
@@ -165,6 +165,7 @@ export const classrooms = sqliteTable("classrooms", {
   uniqueIndex("classrooms_invite_code_unique").on(table.inviteCode),
   index("classrooms_instructor_status_idx").on(table.instructorUserId, table.status),
   check("classrooms_target_minutes_check", sql`typeof(${table.targetMinutes}) = 'integer' AND ${table.targetMinutes} > 0`),
+  check("classrooms_visibility_check", sql`${table.visibility} IN ('PUBLIC', 'PRIVATE')`),
   check("classrooms_status_check", sql`${table.status} IN ('ACTIVE', 'ARCHIVED')`),
 ]);
 

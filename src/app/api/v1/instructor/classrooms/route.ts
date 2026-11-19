@@ -15,7 +15,6 @@ const createSchema = z.object({
   ),
   semester: z.string().trim().min(1).max(60),
   academicYear: z.string().trim().min(1).max(20),
-  description: z.string().trim().max(1000).optional(),
 }).strict();
 
 export function GET(request: Request) {

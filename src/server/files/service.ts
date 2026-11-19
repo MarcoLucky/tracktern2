@@ -394,7 +394,7 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
       const row = await db.prepare(`SELECT id FROM classrooms WHERE image_file_id = ? AND instructor_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
-    const row = await db.prepare(`SELECT cm.id FROM classrooms c INNER JOIN classroom_memberships cm ON cm.classroom_id = c.id WHERE c.image_file_id = ? AND cm.intern_user_id = ? AND cm.status = 'ACTIVE' LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
+    const row = await db.prepare(`SELECT cm.id FROM classrooms c INNER JOIN classroom_memberships cm ON cm.classroom_id = c.id WHERE c.image_file_id = ? AND cm.intern_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
     return Boolean(row);
   }
   if (asset.category === "PROFILE_IMAGE") {
@@ -463,7 +463,12 @@ export async function downloadFile(
   inline = false,
 ): Promise<Response> {
   const [asset] = await createDatabase(environment.DB).select().from(fileAssets).where(eq(fileAssets.id, fileId)).limit(1);
-  if (!asset || asset.scanStatus === "DELETE_PENDING" || !(await canReadFile(actor, environment, asset))) genericNotFound();
+  if (
+    !asset
+    || asset.scanStatus === "DELETE_PENDING"
+    || (asset.category === "CLASSROOM_IMAGE" && asset.scanStatus !== "CLEAN")
+    || !(await canReadFile(actor, environment, asset))
+  ) genericNotFound();
   if (inline && !asset.mimeType.startsWith("image/") && asset.mimeType !== "application/pdf") {
     throw new RequestError(415, "PREVIEW_UNSUPPORTED", "Preview is not available for this file type.");
   }

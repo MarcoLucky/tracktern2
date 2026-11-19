@@ -3,7 +3,7 @@ import { createLocalBindings } from "./helpers/local-d1";
 import type { AuthenticatedActor } from "../src/server/auth/session";
 import {
   createInstructorClassroom,
-  endInstructorMembership,
+  unenrollInstructorIntern,
   getInstructorClassroomRoster,
   getInternClassroomView,
   joinClassroomByCode,
@@ -79,7 +79,6 @@ describe("classroom lifecycle and membership", () => {
       targetMinutes: 7500,
       semester: "First Semester",
       academicYear: "2026-2027",
-      description: "Optional classroom notes",
     });
     const another = await createInstructorClassroom(database, instructorA, {
       name: "Second created class",
@@ -90,7 +89,6 @@ describe("classroom lifecycle and membership", () => {
 
     expect(created.inviteCode).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
     expect(another.inviteCode).not.toBe(created.inviteCode);
-    expect(created.description).toBe("Optional classroom notes");
     expect((await listInstructorClassrooms(database, instructorA)).map((item) => item.id)).toContain(created.id);
     expect((await listInstructorClassrooms(database, instructorA)).map((item) => item.id)).not.toContain("class-b-1");
     expect((await listInstructorClassrooms(database, instructorB)).map((item) => item.id)).toEqual(["class-b-1"]);
@@ -119,7 +117,7 @@ describe("classroom lifecycle and membership", () => {
       SELECT id FROM classroom_memberships WHERE classroom_id = 'class-a-1' AND intern_user_id = ?
     `).bind(internA.userId).first<{ id: string }>();
     if (!active) throw new Error("Expected the active membership to exist.");
-    const result = await endInstructorMembership(database, instructorA, "class-a-1", active.id);
+    const result = await unenrollInstructorIntern(database, instructorA, "class-a-1", active.id);
     expect(result.status).toBe("LEFT");
     const next = await joinClassroomByCode(database, internA, "CLASSA02");
     expect(next.classroomId).toBe("class-a-2");

@@ -2,35 +2,61 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { Alert, Card, EmptyState, StatusBadge } from "@/components/shared/controls";
+import { Alert, Card, EmptyState, Input, Pagination, StatusBadge, Table } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { ConfirmDialog } from "@/components/shared/dialog";
-import { PageTitle } from "@/components/shared/page-title";
 
+type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
 type Classroom = {
   id: string;
   name: string;
-  description: string | null;
   targetMinutes: number;
   semester: string;
   academicYear: string;
   inviteCode: string | null;
   status: "ACTIVE" | "ARCHIVED";
-  createdAt: string;
+  archivedAt: string | null;
+  instructorFirstName: string;
+  instructorLastName: string;
+  instructorEmail: string;
+  targetHoursLocked: boolean;
 };
 
 type ClassroomIntern = {
   membershipId: string;
-  status: "ACTIVE" | "COMPLETED" | "LEFT";
+  status: MembershipStatus;
   joinedAt: string;
   endedAt: string | null;
   firstName: string;
   lastName: string;
   internCode: string;
+  course: string | null;
+  companyName: string | null;
+  companyLocation: string | null;
 };
 
+type RosterResponse = {
+  classroomId: string;
+  interns: ClassroomIntern[];
+};
+
+type SettingsForm = {
+  name: string;
+  targetHours: string;
+  semester: string;
+  academicYear: string;
+};
+
+type SettingsUpdate = Partial<{
+  name: string;
+  targetHours: number;
+  semester: string;
+  academicYear: string;
+}>;
+
+const ROSTER_PAGE_SIZE = 20;
 const sections = [
   { id: "interns", label: "Interns" },
   { id: "dtr", label: "DTR" },
@@ -41,54 +67,79 @@ const sections = [
   { id: "settings", label: "Classroom Settings" },
 ] as const;
 
-function displayTarget(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  return remainingMinutes ? `${hours} hr ${remainingMinutes} min` : `${hours} hr`;
+function formFor(classroom: Classroom): SettingsForm {
+  return {
+    name: classroom.name,
+    targetHours: String(classroom.targetMinutes / 60),
+    semester: classroom.semester,
+    academicYear: classroom.academicYear,
+  };
 }
 
 export function ClassroomManagement({ classroomId, section }: { classroomId: string; section: string }) {
   const router = useRouter();
   const activeSection = sections.find((item) => item.id === section)?.id ?? "interns";
   const [classroom, setClassroom] = useState<Classroom | null>(null);
+  const [form, setForm] = useState<SettingsForm | null>(null);
   const [interns, setInterns] = useState<ClassroomIntern[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(0);
+  const [rosterTotal, setRosterTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [settingsError, setSettingsError] = useState("");
+  const [settingsMessage, setSettingsMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [rotating, setRotating] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [endingMembership, setEndingMembership] = useState(false);
   const [membershipToEnd, setMembershipToEnd] = useState<ClassroomIntern | null>(null);
-  const [actionError, setActionError] = useState("");
+  const [settingsToSave, setSettingsToSave] = useState<SettingsUpdate | null>(null);
+  const [targetConfirmOpen, setTargetConfirmOpen] = useState(false);
+  const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
+    setActionError("");
+    setActionMessage("");
     try {
-      const response = await apiRequest<Classroom[]>("/api/v1/instructor/classrooms");
-      const ownClassroom = response.data.find((item) => item.id === classroomId);
-      if (!ownClassroom) {
-        setClassroom(null);
-        setError("This classroom was not found in your classrooms.");
-        return;
-      }
-      setClassroom(ownClassroom);
+      const response = await apiRequest<Classroom>(`/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}`);
+      setClassroom(response.data);
+      setForm(formFor(response.data));
       if (activeSection === "interns") {
-        const roster = await apiRequest<{ classroomId: string; interns: ClassroomIntern[] }>(`/api/v1/instructor/classrooms/${classroomId}/interns`);
-        setInterns(roster.data.interns);
+        const rosterResponse = await apiRequest<RosterResponse>(
+          `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/interns?page=${page}&pageSize=${ROSTER_PAGE_SIZE}`,
+        );
+        setInterns(rosterResponse.data.interns);
+        setPageCount(rosterResponse.meta?.pagination?.totalPages ?? 0);
+        setRosterTotal(rosterResponse.meta?.pagination?.total ?? 0);
+        const effectivePage = rosterResponse.meta?.pagination?.page;
+        if (effectivePage && effectivePage !== page) setPage(effectivePage);
       }
     } catch (loadError) {
       setError(loadError instanceof ApiError ? loadError.message : "Unable to load this classroom. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [activeSection, classroomId]);
+  }, [activeSection, classroomId, page]);
 
-  useEffect(() => { setLoading(true); void load(); }, [load]);
+  useEffect(() => {
+    setLoading(true);
+    void load();
+  }, [load]);
 
   async function endMembership() {
     if (!membershipToEnd) return;
     setEndingMembership(true);
     setActionError("");
+    setActionMessage("");
     try {
-      await apiRequest(`/api/v1/instructor/classrooms/${classroomId}/memberships/${membershipToEnd.membershipId}`, { method: "DELETE" });
+      await apiRequest(`/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/memberships/${encodeURIComponent(membershipToEnd.membershipId)}`, { method: "DELETE" });
       setMembershipToEnd(null);
+      setLoading(true);
       await load();
     } catch (membershipError) {
       setActionError(membershipError instanceof ApiError ? membershipError.message : "Unable to end this membership. Please try again.");
@@ -97,10 +148,99 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     }
   }
 
+  function collectSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!classroom || !form || classroom.status === "ARCHIVED") return;
+    setSettingsError("");
+    setSettingsMessage("");
+
+    const targetHours = Number(form.targetHours);
+    const targetMinutes = targetHours * 60;
+    if (!Number.isFinite(targetHours) || targetHours <= 0 || !Number.isSafeInteger(targetMinutes)) {
+      setSettingsError("Enter a positive target in whole-minute increments.");
+      return;
+    }
+
+    const changes: SettingsUpdate = {};
+    if (form.name.trim() !== classroom.name) changes.name = form.name.trim();
+    if (targetMinutes !== classroom.targetMinutes) changes.targetHours = targetHours;
+    if (form.semester.trim() !== classroom.semester) changes.semester = form.semester.trim();
+    if (form.academicYear.trim() !== classroom.academicYear) changes.academicYear = form.academicYear.trim();
+    if (!Object.keys(changes).length) {
+      setSettingsMessage("Your classroom settings are up to date.");
+      return;
+    }
+    if (changes.targetHours !== undefined) {
+      setSettingsToSave(changes);
+      setTargetConfirmOpen(true);
+    } else {
+      void saveSettings(changes);
+    }
+  }
+
+  async function saveSettings(changes: SettingsUpdate) {
+    setSaving(true);
+    setSettingsError("");
+    setSettingsMessage("");
+    try {
+      const response = await apiRequest<Classroom>(`/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}`, {
+        method: "PATCH",
+        body: changes,
+      });
+      setClassroom(response.data);
+      setForm(formFor(response.data));
+      setSettingsToSave(null);
+      setTargetConfirmOpen(false);
+      setSettingsMessage("Classroom settings saved.");
+    } catch (saveError) {
+      setSettingsError(saveError instanceof ApiError ? saveError.message : "Unable to save classroom settings. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function rotateInviteCode() {
+    setRotating(true);
+    setActionError("");
+    setActionMessage("");
+    try {
+      const response = await apiRequest<{ classroomId: string; inviteCode: string; rotatedAt: string }>(
+        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/invite-code/rotate`,
+        { method: "POST", body: {} },
+      );
+      setClassroom((current) => current ? { ...current, inviteCode: response.data.inviteCode } : current);
+      setRotateConfirmOpen(false);
+      setActionMessage("Invitation code rotated. The previous code no longer works.");
+    } catch (rotateError) {
+      setActionError(rotateError instanceof ApiError ? rotateError.message : "Unable to rotate the invitation code. Please try again.");
+    } finally {
+      setRotating(false);
+    }
+  }
+
+  async function archiveClassroom() {
+    setArchiving(true);
+    setActionError("");
+    setActionMessage("");
+    try {
+      const response = await apiRequest<{ classroomId: string; status: "ARCHIVED"; archivedAt: string }>(
+        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/archive`,
+        { method: "POST", body: {} },
+      );
+      setClassroom((current) => current ? { ...current, status: response.data.status, archivedAt: response.data.archivedAt, inviteCode: null } : current);
+      setArchiveConfirmOpen(false);
+      setActionMessage("Classroom archived. Memberships and submitted history have been preserved as read-only records.");
+    } catch (archiveError) {
+      setActionError(archiveError instanceof ApiError ? archiveError.message : "Unable to archive this classroom. Please try again.");
+    } finally {
+      setArchiving(false);
+    }
+  }
+
   return (
     <section>
       <Button className="mb-4" type="button" variant="secondary" onClick={() => router.push("/instructor/classrooms")}>
-        ← Back
+        Back to classrooms
       </Button>
       {loading ? (
         <p role="status" className="py-8 text-slate-600">Loading classroom…</p>
@@ -110,7 +250,16 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         <EmptyState title="Classroom not found" description="Return to your classroom list and open one of your classrooms." action={<Button onClick={() => window.location.assign("/instructor/classrooms")}>View classrooms</Button>} />
       ) : (
         <>
-          <PageTitle title={classroom.name} description={`${classroom.semester} · ${classroom.academicYear}`} />
+          <header className="mb-6 space-y-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className="ui-heading-1 text-slate-950">{classroom.name}</h1>
+              <StatusBadge variant={classroom.status === "ACTIVE" ? "success" : "neutral"}>{classroom.status === "ACTIVE" ? "Active classroom" : "Archived classroom"}</StatusBadge>
+            </div>
+            <p className="ui-description text-slate-700">{classroom.semester} · {classroom.academicYear}</p>
+          </header>
+          {classroom.status === "ARCHIVED" && (
+            <Alert><p>This classroom is archived. Its history remains available in read-only mode.</p></Alert>
+          )}
           <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto border-b border-slate-200">
             <ul className="flex min-w-max gap-1">
               {sections.map((item) => (
@@ -129,52 +278,95 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
           {activeSection === "interns" ? (
             <>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="ui-heading-2 text-slate-950">Interns</h2>
-                  <p className="mt-1 text-sm text-slate-600">{interns.filter((intern) => intern.status === "ACTIVE").length} currently active</p>
-                </div>
-                <StatusBadge variant={classroom.status === "ACTIVE" ? "success" : "neutral"}>{classroom.status === "ACTIVE" ? "Active classroom" : "Archived classroom"}</StatusBadge>
+              <div className="mb-4">
+                <h2 className="ui-heading-2 text-slate-950">Interns</h2>
               </div>
               {actionError && <p className="mb-4 text-sm text-red-700" role="alert">{actionError}</p>}
-              {interns.length === 0 ? (
-                <EmptyState title="No Interns have joined" description="Share the invitation code from your classroom list to enroll Interns." />
+              {actionMessage && <Alert>{actionMessage}</Alert>}
+              {rosterTotal === 0 ? (
+                <EmptyState title="No Interns have joined" description={classroom.status === "ACTIVE" ? "Share the invitation code from the classroom settings to enroll Interns." : "This classroom has no membership history."} />
               ) : (
-                <ul className="grid gap-3 md:grid-cols-2">
-                  {interns.map((intern) => (
-                    <li key={intern.membershipId}>
-                      <Card>
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <h3 className="font-semibold text-slate-950">{intern.firstName} {intern.lastName}</h3>
-                            <p className="mt-1 text-sm text-slate-600">Intern ID: {intern.internCode}</p>
-                            <p className="mt-1 text-sm text-slate-500">Joined {new Date(intern.joinedAt).toLocaleDateString()}</p>
-                          </div>
-                          <StatusBadge variant={intern.status === "ACTIVE" ? "success" : "neutral"}>{intern.status === "ACTIVE" ? "Active" : intern.status === "COMPLETED" ? "Completed" : "Ended"}</StatusBadge>
-                        </div>
-                        {intern.status === "ACTIVE" && (
-                          <Button className="mt-4" type="button" variant="secondary" onClick={() => { setActionError(""); setMembershipToEnd(intern); }}>
-                            End membership
-                          </Button>
-                        )}
-                      </Card>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <Table aria-label="Classroom Intern roster">
+                    <thead>
+                      <tr>
+                        <th scope="col">Intern Name</th>
+                        <th scope="col">Intern ID</th>
+                        <th scope="col">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {interns.map((intern) => (
+                        <tr key={intern.membershipId}>
+                          <td>
+                            <p className="font-semibold text-slate-950">{intern.firstName} {intern.lastName}</p>
+                            {(intern.course || intern.companyName || intern.companyLocation) && (
+                              <p className="mt-1 max-w-md text-xs text-slate-600">
+                                {[intern.course, intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
+                              </p>
+                            )}
+                          </td>
+                          <td className="font-mono tabular-nums">{intern.internCode}</td>
+                          <td>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {intern.status === "ACTIVE" && classroom.status === "ACTIVE" && (
+                                <Button type="button" variant="secondary" onClick={() => { setActionError(""); setMembershipToEnd(intern); }}>
+                                  Unenroll
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                  <div className="mt-4">
+                    <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />
+                  </div>
+                </>
               )}
             </>
           ) : activeSection === "settings" ? (
-            <Card>
-              <h2 className="ui-heading-2 text-slate-950">Classroom Settings</h2>
-              <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div><dt className="text-sm font-medium text-slate-600">Name</dt><dd className="mt-1 text-slate-950">{classroom.name}</dd></div>
-                <div><dt className="text-sm font-medium text-slate-600">Target hours</dt><dd className="mt-1 text-slate-950">{displayTarget(classroom.targetMinutes)}</dd></div>
-                <div><dt className="text-sm font-medium text-slate-600">Semester</dt><dd className="mt-1 text-slate-950">{classroom.semester}</dd></div>
-                <div><dt className="text-sm font-medium text-slate-600">Academic year</dt><dd className="mt-1 text-slate-950">{classroom.academicYear}</dd></div>
-                <div className="sm:col-span-2"><dt className="text-sm font-medium text-slate-600">Description</dt><dd className="mt-1 text-slate-950">{classroom.description || "No description provided."}</dd></div>
-              </dl>
-              <p className="mt-5 text-sm text-slate-600">Classroom editing and image upload will be available when classroom settings APIs are added.</p>
-            </Card>
+            <div className="space-y-5">
+              {settingsError && <Alert error>{settingsError}</Alert>}
+              {settingsMessage && <Alert>{settingsMessage}</Alert>}
+              {actionError && <Alert error>{actionError}</Alert>}
+              {actionMessage && <Alert>{actionMessage}</Alert>}
+              <Card>
+                <h2 className="ui-heading-2 text-slate-950">Classroom settings</h2>
+                {form && (
+                  <form className="mt-4 space-y-4" onSubmit={collectSettings}>
+                    <Input label="Classroom name" maxLength={120} required value={form.name} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+                    <Input label="Target hours" type="number" min="0.01" step="any" required value={form.targetHours} disabled={classroom.status === "ARCHIVED" || classroom.targetHoursLocked} onChange={(event) => setForm({ ...form, targetHours: event.target.value })} />
+                    {classroom.targetHoursLocked && <p className="text-sm text-slate-600">Target hours are locked because an evaluation exists. Existing evaluations and their history remain unchanged.</p>}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Input label="Semester" maxLength={60} required value={form.semester} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, semester: event.target.value })} />
+                      <Input label="Academic year" maxLength={20} required value={form.academicYear} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, academicYear: event.target.value })} />
+                    </div>
+                    <Button type="submit" loading={saving} disabled={classroom.status === "ARCHIVED"}>Save settings</Button>
+                  </form>
+                )}
+                <div className="mt-6 border-t border-slate-200 pt-5">
+                  <h3 className="text-base font-semibold text-slate-950">Invitation code</h3>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-mono font-semibold text-slate-950">{classroom.inviteCode ?? "Unavailable while archived"}</p>
+                    {classroom.status === "ACTIVE" && (
+                      <Button type="button" variant="secondary" onClick={() => setRotateConfirmOpen(true)}>
+                        Rotate invitation code
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="border-red-200">
+                <h2 className="ui-heading-2 text-slate-950">Archive classroom</h2>
+                <p className="mt-2 text-sm text-slate-600">Archiving stops new joins and makes this workspace read-only. DTR, submissions, memberships, and evaluations remain available as history.</p>
+                {classroom.status === "ACTIVE" ? (
+                  <Button className="mt-4" type="button" variant="danger" onClick={() => setArchiveConfirmOpen(true)}>Archive classroom</Button>
+                ) : <p className="mt-4 font-medium text-slate-700">This classroom is archived.</p>}
+              </Card>
+            </div>
           ) : (
             <EmptyState
               title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}
@@ -186,13 +378,41 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
       <ConfirmDialog
         open={membershipToEnd !== null}
-        title="End Intern membership?"
-        description={`This ends ${membershipToEnd ? `${membershipToEnd.firstName} ${membershipToEnd.lastName}` : "the Intern"}'s active membership and keeps the historical record. The Intern can then join another classroom.`}
-        confirmLabel="End membership"
+        title="Unenroll Intern?"
+        description={`This removes ${membershipToEnd ? `${membershipToEnd.firstName} ${membershipToEnd.lastName}` : "the Intern"} from active classroom enrollment and preserves their historical records.`}
+        confirmLabel="Unenroll"
         destructive
         loading={endingMembership}
         onConfirm={() => { void endMembership(); }}
         onClose={() => { if (!endingMembership) setMembershipToEnd(null); }}
+      />
+      <ConfirmDialog
+        open={targetConfirmOpen}
+        title="Change target hours?"
+        description="This changes the target used for future progress and evaluation eligibility. Existing evaluation history will not be rewritten."
+        confirmLabel="Change target"
+        loading={saving}
+        onConfirm={() => { if (settingsToSave) void saveSettings(settingsToSave); }}
+        onClose={() => { if (!saving) { setTargetConfirmOpen(false); setSettingsToSave(null); } }}
+      />
+      <ConfirmDialog
+        open={rotateConfirmOpen}
+        title="Rotate invitation code?"
+        description="The current code will stop working immediately. Interns who have already joined keep their memberships and history."
+        confirmLabel="Rotate code"
+        loading={rotating}
+        onConfirm={() => { void rotateInviteCode(); }}
+        onClose={() => { if (!rotating) setRotateConfirmOpen(false); }}
+      />
+      <ConfirmDialog
+        open={archiveConfirmOpen}
+        title="Archive classroom?"
+        description="Interns will no longer be able to join. Existing DTR, submissions, memberships, and evaluation history will remain accessible as read-only records."
+        confirmLabel="Archive classroom"
+        destructive
+        loading={archiving}
+        onConfirm={() => { void archiveClassroom(); }}
+        onClose={() => { if (!archiving) setArchiveConfirmOpen(false); }}
       />
     </section>
   );
