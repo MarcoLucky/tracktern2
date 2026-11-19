@@ -9,5 +9,7 @@ next-env.d.ts
 # wrangler files
 .wrangler
 .dev.vars*
+test-results/
+playwright-report/
 !.dev.vars.example
 !.env.example

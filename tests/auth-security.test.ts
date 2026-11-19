@@ -1,0 +1,175 @@
+import { beforeAll, afterAll, describe, expect, it } from "vitest";
+import { SignJWT } from "jose";
+import { createLocalBindings } from "./helpers/local-d1";
+import { requireInstructorClassroom, requireInstructorMembership, requireInternMembership } from "../src/server/dal/access";
+import { requireActor, requireRole, resolveSession, SESSION_AUDIENCE, SESSION_COOKIE_NAME, SESSION_ISSUER } from "../src/server/auth/session";
+import { handleApi, success } from "../src/server/http";
+import { enforceRateLimit } from "../src/server/rateLimit";
+
+const secret = "local-worker-session-secret-with-at-least-thirty-two-characters";
+const createdAt = "2026-01-05T00:00:00.000Z";
+let platform: Awaited<ReturnType<typeof createLocalBindings>>;
+let dispose: (() => Promise<void>) | undefined;
+
+async function insertUser(id: string, role: "INTERN" | "INSTRUCTOR", email: string) {
+  await platform.env.DB.prepare(`
+    INSERT INTO users (
+      id, first_name, last_name, email, normalized_email, role,
+      email_verified_at, status, created_at, updated_at
+    ) VALUES (?, 'Test', 'User', ?, ?, ?, ?, 'ACTIVE', ?, ?)
+  `).bind(id, email, email.toLowerCase(), role, createdAt, createdAt, createdAt).run();
+  if (role === "INTERN") {
+    await platform.env.DB.prepare("INSERT INTO intern_profiles (user_id, intern_code) VALUES (?, ?)")
+      .bind(id, id === "intern-one" ? "01001" : "01002").run();
+  } else {
+    await platform.env.DB.prepare("INSERT INTO instructor_profiles (user_id) VALUES (?)").bind(id).run();
+  }
+}
+
+async function createSession(userId: string, sessionId: string, jti: string, dbExpiry?: string, jwtExpiry?: number) {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const expiry = jwtExpiry ?? nowSeconds + 300;
+  const token = await new SignJWT({ sid: sessionId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setJti(jti)
+    .setIssuer(SESSION_ISSUER)
+    .setAudience(SESSION_AUDIENCE)
+    .setIssuedAt(nowSeconds)
+    .setExpirationTime(expiry)
+    .sign(new TextEncoder().encode(secret));
+  const jtiHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(jti));
+  const hashedIdentifier = Array.from(new Uint8Array(jtiHash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const issuedAt = new Date(nowSeconds * 1000).toISOString();
+  const expiresAt = dbExpiry ?? new Date(expiry * 1000).toISOString();
+  await platform.env.DB.prepare(`
+    INSERT INTO auth_sessions (id, user_id, jti_hash, issued_at, last_seen_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(sessionId, userId, hashedIdentifier, issuedAt, issuedAt, expiresAt).run();
+  return token;
+}
+
+describe("session, access control, and rate-limit foundations", () => {
+  beforeAll(async () => {
+    platform = await createLocalBindings();
+    dispose = platform.dispose;
+    await insertUser("intern-one", "INTERN", "intern-one@example.invalid");
+    await insertUser("intern-two", "INTERN", "intern-two@example.invalid");
+    await insertUser("instructor-one", "INSTRUCTOR", "instructor-one@example.invalid");
+    await insertUser("instructor-two", "INSTRUCTOR", "instructor-two@example.invalid");
+
+    await platform.env.DB.prepare(`
+      INSERT INTO classrooms (id, instructor_user_id, name, target_minutes, semester, academic_year, invite_code, status, created_at, updated_at)
+      VALUES ('class-one', 'instructor-one', 'Class One', 6000, 'First', '2026', 'CLASS01', 'ACTIVE', ?, ?),
+             ('class-two', 'instructor-two', 'Class Two', 6000, 'First', '2026', 'CLASS02', 'ACTIVE', ?, ?)
+    `).bind(createdAt, createdAt, createdAt, createdAt).run();
+    await platform.env.DB.prepare(`
+      INSERT INTO classroom_memberships (id, classroom_id, intern_user_id, status, joined_at)
+      VALUES ('membership-one', 'class-one', 'intern-one', 'ACTIVE', ?),
+             ('membership-two', 'class-two', 'intern-two', 'ACTIVE', ?)
+    `).bind(createdAt, createdAt).run();
+  }, 30_000);
+
+  afterAll(async () => {
+    if (dispose) await dispose();
+  });
+
+  it("resolves only signed, active, unexpired D1 sessions", async () => {
+    const sessionEnvironment = { DB: platform.env.DB, SESSION_JWT_SECRET: secret };
+    const token = await createSession("intern-one", "session-one", "jti-one");
+    await expect(resolveSession(`${SESSION_COOKIE_NAME}=${token}`, sessionEnvironment)).resolves.toMatchObject({
+      userId: "intern-one",
+      role: "INTERN",
+      identity: { internCode: "01001" },
+    });
+    await expect(resolveSession(null, sessionEnvironment)).resolves.toBeNull();
+    await expect(resolveSession(`${SESSION_COOKIE_NAME}=not-a-jwt`, sessionEnvironment)).resolves.toBeNull();
+
+    const expiredDatabaseSession = await createSession(
+      "intern-one",
+      "session-db-expired",
+      "jti-db-expired",
+      new Date(Date.now() - 60_000).toISOString(),
+    );
+    await expect(resolveSession(`${SESSION_COOKIE_NAME}=${expiredDatabaseSession}`, sessionEnvironment)).resolves.toBeNull();
+
+    const expiredToken = await createSession(
+      "intern-one",
+      "session-expired",
+      "jti-expired",
+      new Date(Date.now() - 60_000).toISOString(),
+      Math.floor(Date.now() / 1000) - 60,
+    );
+    await expect(resolveSession(`${SESSION_COOKIE_NAME}=${expiredToken}`, sessionEnvironment)).resolves.toBeNull();
+
+    const revokedToken = await createSession("intern-one", "session-revoked", "jti-revoked");
+    await platform.env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE id = 'session-revoked'")
+      .bind(new Date().toISOString()).run();
+    await expect(resolveSession(`${SESSION_COOKIE_NAME}=${revokedToken}`, sessionEnvironment)).resolves.toBeNull();
+  });
+
+  it("requires authentication and the requested role", () => {
+    expect(() => requireActor(null)).toThrowError(expect.objectContaining({ status: 401 }));
+    expect(() => requireRole({
+      userId: "intern-one",
+      sessionId: "session-one",
+      jti: "jti-one",
+      sessionExpiresAt: "2026-01-05T00:00:00.000Z",
+      role: "INTERN",
+      identity: { id: "intern-one", firstName: "Test", lastName: "User", role: "INTERN" },
+    }, "INSTRUCTOR"))
+      .toThrowError(expect.objectContaining({ status: 403 }));
+  });
+
+  it("scopes classroom and membership queries to the actor in D1", async () => {
+    const instructor = {
+      userId: "instructor-one",
+      sessionId: "session-instructor-one",
+      jti: "jti-instructor-one",
+      sessionExpiresAt: "2026-01-05T00:00:00.000Z",
+      role: "INSTRUCTOR" as const,
+      identity: { id: "instructor-one", firstName: "Test", lastName: "User", role: "INSTRUCTOR" as const },
+    };
+    const otherInstructor = { ...instructor, userId: "instructor-two", identity: { ...instructor.identity, id: "instructor-two" } };
+    const intern = {
+      userId: "intern-one",
+      sessionId: "session-intern-one",
+      jti: "jti-intern-one",
+      sessionExpiresAt: "2026-01-05T00:00:00.000Z",
+      role: "INTERN" as const,
+      identity: { id: "intern-one", firstName: "Test", lastName: "User", role: "INTERN" as const },
+    };
+    const otherIntern = { ...intern, userId: "intern-two", identity: { ...intern.identity, id: "intern-two" } };
+
+    await expect(requireInstructorClassroom(platform.env.DB, instructor, "class-one")).resolves.toMatchObject({ id: "class-one" });
+    await expect(requireInstructorClassroom(platform.env.DB, otherInstructor, "class-one"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await expect(requireInternMembership(platform.env.DB, intern, "membership-one")).resolves.toMatchObject({ id: "membership-one" });
+    await expect(requireInternMembership(platform.env.DB, otherIntern, "membership-one"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await expect(requireInstructorMembership(platform.env.DB, instructor, "membership-two"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+
+  it("maps Cloudflare rate-limit rejections to a safe 429 envelope", async () => {
+    const request = new Request("https://tracktern.example/api/v1/auth/login", {
+      headers: { "cf-connecting-ip": "192.0.2.45", "x-request-id": "rate-limit-test" },
+    });
+    const scope = `login-test-${crypto.randomUUID()}`;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await enforceRateLimit(request, platform.env.AUTH_RATE_LIMITER, scope);
+    }
+
+    const response = await handleApi(request, async () => {
+      await enforceRateLimit(request, platform.env.AUTH_RATE_LIMITER, scope);
+      return success(request, { status: "accepted" });
+    });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(await response.json()).toMatchObject({
+      success: false,
+      error: { code: "RATE_LIMITED", message: "Too many requests. Please try again later." },
+      requestId: "rate-limit-test",
+    });
+  });
+});

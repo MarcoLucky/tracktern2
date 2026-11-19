@@ -8,6 +8,48 @@
       "when": 1794575512101,
       "tag": "0000_wooden_solo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795006078628,
+      "tag": "0001_unusual_stingray",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795007515343,
+      "tag": "0002_dazzling_solo",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795079989487,
+      "tag": "0003_spooky_reptil",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795087299857,
+      "tag": "0004_superb_king_cobra",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795091770753,
+      "tag": "0005_private_classrooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795092196423,
+      "tag": "0006_amused_spiral",
+      "breakpoints": true
     }
   ]
 }
