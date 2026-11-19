@@ -138,7 +138,7 @@ export function RegistrationForm() {
         required
         value={confirmPassword}
       />
-      {request.formError && <FormSummary message={request.formError} requestId={request.requestId} />}
+      {request.formError && <FormSummary message={request.formError} />}
       <Button className="w-full" loading={request.pending} type="submit">
         Create account
       </Button>

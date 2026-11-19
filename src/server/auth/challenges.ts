@@ -123,6 +123,7 @@ export function consumeChallenge(
   purpose: ChallengePurpose,
   email: string,
   now: string,
+  expectedPasswordHash?: string,
 ): D1PreparedStatement {
   return environment.DB.prepare(`
     UPDATE email_challenges SET consumed_at = ?, consumed_by = ?
@@ -130,7 +131,9 @@ export function consumeChallenge(
       AND consumed_at IS NULL AND expires_at > ? AND attempts < max_attempts
       AND id = (SELECT id FROM email_challenges WHERE email = ? AND purpose = ? ORDER BY created_at DESC, rowid DESC LIMIT 1)
       AND EXISTS (SELECT 1 FROM users WHERE id = email_challenges.user_id
-        AND (email_challenges.purpose = 'EMAIL_CHANGE' OR normalized_email = email_challenges.email) AND status = ?)
+        AND (email_challenges.purpose = 'EMAIL_CHANGE' OR normalized_email = email_challenges.email) AND status = ?
+        AND (? IS NULL OR password_hash = ?))
   `).bind(now, operationId, challenge.challengeId, challenge.userId, challenge.codeHmac, normalizeEmail(email), purpose,
-    now, normalizeEmail(email), purpose, purpose === "REGISTRATION_VERIFICATION" ? "PENDING_VERIFICATION" : "ACTIVE");
+    now, normalizeEmail(email), purpose, purpose === "REGISTRATION_VERIFICATION" ? "PENDING_VERIFICATION" : "ACTIVE",
+    expectedPasswordHash ?? null, expectedPasswordHash ?? null);
 }

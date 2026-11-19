@@ -4,12 +4,14 @@ import { beginLegacyVerification, confirmRegistrationVerification, resendRegistr
 import { createChallenge, deriveCode, registrationEmailKey } from "../src/server/auth/challenges";
 import { hashPassword } from "../src/server/auth/password";
 import { resumePendingRegistration } from "../src/server/auth/login";
-import { readPendingRegistration, readRegistrationCookie, registrationCookie, storePendingRegistration } from "../src/server/auth/registrationState";
+import { appendSetCookie, resolveSession, SESSION_COOKIE_NAME, sessionCookie } from "../src/server/auth/session";
+import { clearRegistrationCookie, readPendingRegistration, readRegistrationCookie, registrationCookie, storePendingRegistration } from "../src/server/auth/registrationState";
 import { createLocalBindings } from "./helpers/local-d1";
 
 let platform: Awaited<ReturnType<typeof createLocalBindings>>;
 function environment() {
-  return { DB: platform.env.DB, FILES: platform.env.FILES, OTP_HMAC_SECRET: "test-otp-secret-not-used-outside-tests-123456", APP_ENV: "local" };
+  return { DB: platform.env.DB, FILES: platform.env.FILES, OTP_HMAC_SECRET: "test-otp-secret-not-used-outside-tests-123456",
+    SESSION_JWT_SECRET: "test-session-secret-not-used-outside-tests-123456", APP_ENV: "local" };
 }
 function input(email: string) {
   return registrationInputSchema.parse({
@@ -53,7 +55,17 @@ describe("public account registration", () => {
     await expect(confirmRegistrationVerification(environment(), restored, "00000000" === code ? "00000001" : "00000000"))
       .rejects.toMatchObject({ code: "OTP_INVALID" });
     expect(await platform.env.DB.prepare("SELECT id FROM users WHERE normalized_email = ?").bind(email).first()).toBeNull();
-    await confirmRegistrationVerification(environment(), restored, code);
+    const issued = await confirmRegistrationVerification(environment(), restored, code);
+    expect(issued.role).toBe(role);
+    expect(await resolveSession(`${SESSION_COOKIE_NAME}=${issued.token}`, environment())).toMatchObject({ role });
+    const response = appendSetCookie(
+      appendSetCookie(new Response(), sessionCookie(issued.token, issued.expiresAt, environment())),
+      clearRegistrationCookie(environment()),
+    );
+    const cookies = response.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    expect(cookies.find((value) => value.startsWith(`${SESSION_COOKIE_NAME}=`))).toContain("HttpOnly; SameSite=Lax");
+    expect(cookies.find((value) => value.startsWith("tracktern_registration="))).toContain("Max-Age=0");
     const user = await platform.env.DB.prepare("SELECT id, role, status, email_verified_at, password_hash FROM users WHERE normalized_email = ?")
       .bind(email).first<{ id: string; role: string; status: string; email_verified_at: string; password_hash: string }>();
     expect(user).toMatchObject({ role, status: "ACTIVE" });
@@ -151,7 +163,8 @@ describe("public account registration", () => {
     await expect(beginLegacyVerification(environment(), email, "wrong password")).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
     const pending = await beginLegacyVerification(environment(), email, "A careful password 48!");
     expect(pending.challengeId).toBe(challenge.challengeId);
-    await confirmRegistrationVerification(environment(), pending, await deriveCode(environment(), pending.challengeId));
+    const issued = await confirmRegistrationVerification(environment(), pending, await deriveCode(environment(), pending.challengeId));
+    expect(await resolveSession(`${SESSION_COOKIE_NAME}=${issued.token}`, environment())).toMatchObject({ userId, role: "INSTRUCTOR" });
     expect(await platform.env.DB.prepare("SELECT status FROM users WHERE id = ?").bind(userId).first()).toEqual({ status: "ACTIVE" });
   });
 
@@ -165,8 +178,23 @@ describe("public account registration", () => {
     ]);
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    expect(await platform.env.DB.prepare(`
+      SELECT COUNT(*) AS count FROM auth_sessions WHERE user_id = (SELECT id FROM users WHERE normalized_email = ?)
+    `).bind(email).first()).toEqual({ count: 1 });
     await expect(createInstructorAccount(environment(), input(email.toUpperCase())))
       .rejects.toMatchObject({ code: "EMAIL_ALREADY_REGISTERED" });
+  });
+
+  it("does not consume a valid code if session signing is unavailable", async () => {
+    const pending = await createInternAccount(environment(), input("session-unavailable@example.invalid"));
+    const code = await deriveCode(environment(), pending.challengeId);
+    await expect(confirmRegistrationVerification({ ...environment(), SESSION_JWT_SECRET: undefined }, pending, code))
+      .rejects.toThrow("Session signing is not configured.");
+    expect(await platform.env.DB.prepare("SELECT consumed_at FROM email_challenges WHERE id = ?")
+      .bind(pending.challengeId).first()).toEqual({ consumed_at: null });
+    expect(await platform.env.DB.prepare("SELECT id FROM users WHERE normalized_email = ?").bind(pending.email).first()).toBeNull();
+    const issued = await confirmRegistrationVerification(environment(), pending, code);
+    expect(await resolveSession(`${SESSION_COOKIE_NAME}=${issued.token}`, environment())).toMatchObject({ role: "INTERN" });
   });
 
   it("retries Intern ID collisions after verification without partial accounts", async () => {

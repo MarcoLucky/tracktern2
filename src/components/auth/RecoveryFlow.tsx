@@ -58,7 +58,12 @@ export function RecoveryFlow({ mode }: { mode: "verification" | "recovery" }) {
         method: "POST", body: mode === "verification" ? { code } : { email, code },
       }));
       if (response) {
-        if (mode === "verification") window.location.assign("/login?verified=1");
+        if (mode === "verification") {
+          const data = response.data;
+          if (data && typeof data === "object" && "role" in data && data.role === "INTERN") window.location.assign("/intern");
+          else if (data && typeof data === "object" && "role" in data && data.role === "INSTRUCTOR") window.location.assign("/instructor");
+          else setLocalError("Your account was verified, but sign-in could not be completed. Please sign in.");
+        }
         else {
           setNotice("");
           setStep("password");

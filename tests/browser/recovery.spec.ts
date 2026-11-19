@@ -40,3 +40,19 @@ test("verification offers resend and accessible invalid-code feedback", async ({
   await expect(page.getByRole("button", { name: "Resend code" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+for (const [role, destination] of [["INTERN", "/intern"], ["INSTRUCTOR", "/instructor"]] as const) {
+  test(`verification redirects ${role} to the dashboard`, async ({ page }) => {
+    await page.route("**/api/v1/auth/email-verification/confirm", (route) => route.fulfill({
+      json: { success: true, data: { verified: true, role }, requestId: "browser-test" },
+    }));
+    await page.route(`**${destination}`, (route) => route.fulfill({
+      status: 200, contentType: "text/html", body: "<html><body>Dashboard</body></html>",
+    }));
+    await page.goto("/verify-email");
+    await page.getByLabel("Verification code").fill("12345678");
+    await page.getByRole("button", { name: "Verify code" }).click();
+    await expect(page).toHaveURL(new RegExp(`${destination}$`));
+    await expect(page.getByText("Dashboard")).toBeVisible();
+  });
+}

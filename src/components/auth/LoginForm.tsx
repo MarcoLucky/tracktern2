@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AccountTypeSelector } from "@/components/auth/AccountTypeSelector";
-import { Alert, Button, FormField, FormSummary, PasswordInput } from "@/components/shared/controls";
+import { Alert, Button, FormSummary, Input, PasswordInput } from "@/components/shared/controls";
 import type { AccountRole, ApiSuccess, IdentityDto } from "@/shared/api";
 import { apiRequest } from "@/shared/api-client";
 import { useApiRequest } from "@/shared/use-api-request";
@@ -59,6 +59,10 @@ export function LoginForm() {
     }
   }
 
+  const formError = request.error?.code === "INVALID_CREDENTIALS"
+    ? "Email or password is incorrect."
+    : request.formError;
+
   return (
     <div className="mt-4 space-y-3">
       {oauthError && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert">{oauthError}</div>}
@@ -66,30 +70,29 @@ export function LoginForm() {
       <AccountTypeSelector compact role={role} onChange={setRole} />
 
       <form className="space-y-3" onSubmit={submit}>
-        <FormField id="login-email" label="Email Address" required>
-          <div className="relative">
-            <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+        <Input
+          autoComplete="email"
+          error={request.fieldErrors.email}
+          label="Email Address"
+          leadingIcon={(
+            <svg className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
               <rect height="15" rx="2" width="18" x="3" y="4.5" />
               <path d="m4 6 8 6 8-6" />
             </svg>
-            <input
-              autoComplete="email"
-              className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-base text-slate-950 shadow-sm placeholder:text-slate-500 focus-visible:border-blue-600"
-              id="login-email"
-              maxLength={254}
-              name="email"
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
-              required
-              type="email"
-              value={email}
-            />
-          </div>
-        </FormField>
+          )}
+          maxLength={254}
+          name="email"
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="you@example.com"
+          required
+          type="email"
+          value={email}
+        />
         <PasswordInput
           autoComplete="current-password"
           className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-10 text-base text-slate-950 shadow-sm placeholder:text-slate-500 focus-visible:border-blue-600"
           id="login-password"
+          error={request.fieldErrors.password}
           label="Account Password"
           leadingIcon={(
             <svg className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
@@ -107,7 +110,7 @@ export function LoginForm() {
           <Alert error>
             <p>Verify your email before signing in. <Link className="font-semibold underline" href="/verify-email">Verify email</Link></p>
           </Alert>
-        ) : request.formError && <FormSummary message={request.formError} requestId={request.requestId} />}
+        ) : formError && <FormSummary message={formError} />}
         <p className="text-right text-sm">
           <Link className="font-semibold text-blue-800 underline" href="/forgot-password">Forgot password?</Link>
         </p>

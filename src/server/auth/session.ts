@@ -75,12 +75,13 @@ function sessionClaims(
     .setExpirationTime(expiresAt);
 }
 
-export async function createSession(
+export async function prepareSession(
   userId: string,
   environment: SessionEnvironment,
   userAgent?: string | null,
   expectedPasswordHash?: string,
-): Promise<{ token: string; expiresAt: string }> {
+  verification?: { challengeId: string; operationId: string },
+): Promise<{ token: string; expiresAt: string; statement: D1PreparedStatement }> {
   const secret = sessionSigningKey(environment);
   const now = new Date();
   const nowSeconds = Math.floor(now.getTime() / 1000);
@@ -93,10 +94,11 @@ export async function createSession(
     ? await digestJti(userAgent.slice(0, 512))
     : null;
 
-  const inserted = await environment.DB.prepare(`
+  const statement = environment.DB.prepare(`
     INSERT INTO auth_sessions (id, user_id, jti_hash, issued_at, last_seen_at, expires_at, user_agent_hash)
     SELECT ?, id, ?, ?, ?, ?, ? FROM users
     WHERE id = ? AND status = 'ACTIVE' AND (? IS NULL OR password_hash = ?)
+      AND (? IS NULL OR EXISTS (SELECT 1 FROM email_challenges WHERE id = ? AND consumed_by = ?))
   `).bind(
     sessionId,
     await digestJti(jti),
@@ -107,12 +109,25 @@ export async function createSession(
     userId,
     expectedPasswordHash ?? null,
     expectedPasswordHash ?? null,
-  ).run();
+    verification?.challengeId ?? null,
+    verification?.challengeId ?? null,
+    verification?.operationId ?? null,
+  );
+  return { token, expiresAt: new Date(tokenExpiresAt * 1000).toISOString(), statement };
+}
+
+export async function createSession(
+  userId: string,
+  environment: SessionEnvironment,
+  userAgent?: string | null,
+  expectedPasswordHash?: string,
+): Promise<{ token: string; expiresAt: string }> {
+  const prepared = await prepareSession(userId, environment, userAgent, expectedPasswordHash);
+  const inserted = await prepared.statement.run();
   if (inserted.meta.changes !== 1) {
     throw new RequestError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
   }
-
-  return { token, expiresAt: new Date(tokenExpiresAt * 1000).toISOString() };
+  return { token: prepared.token, expiresAt: prepared.expiresAt };
 }
 
 export async function rotateSession(

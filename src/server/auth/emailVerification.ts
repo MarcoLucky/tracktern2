@@ -2,6 +2,7 @@ import { codeHash, consumeChallenge, createChallenge, normalizeEmail, registrati
 import { duplicateEmailError, emailExists, generateInternCode, type InternIdGenerator } from "@/server/auth/registration";
 import { deletePendingRegistration, deleteRecipient, storePendingRegistration, storeRecipient, type PendingRegistration } from "@/server/auth/registrationState";
 import { verifyPassword } from "@/server/auth/password";
+import { prepareSession, type SessionEnvironment } from "@/server/auth/session";
 import type { DispatchEnvironment } from "@/server/integrations/resend";
 import { RequestError } from "@/server/http";
 
@@ -68,9 +69,10 @@ export async function resendRegistrationVerification(
 }
 
 export async function confirmRegistrationVerification(
-  environment: DispatchEnvironment, pending: PendingRegistration, code: string,
+  environment: DispatchEnvironment & SessionEnvironment, pending: PendingRegistration, code: string,
   generateCode: InternIdGenerator = generateInternCode,
-): Promise<void> {
+  userAgent?: string | null,
+): Promise<{ role: PendingRegistration["role"]; token: string; expiresAt: string }> {
   if (pending.legacyUserId) {
     const challenge = await verifyChallenge(environment, {
       email: pending.email, purpose: "REGISTRATION_VERIFICATION", code,
@@ -78,8 +80,10 @@ export async function confirmRegistrationVerification(
     if (challenge.userId !== pending.legacyUserId || challenge.challengeId !== pending.challengeId) throw invalidCode();
     const now = new Date().toISOString();
     const operation = crypto.randomUUID();
+    const session = await prepareSession(pending.legacyUserId, environment, userAgent, pending.passwordHash,
+      { challengeId: pending.challengeId, operationId: operation });
     const result = await environment.DB.batch([
-      consumeChallenge(environment, challenge, operation, "REGISTRATION_VERIFICATION", pending.email, now),
+      consumeChallenge(environment, challenge, operation, "REGISTRATION_VERIFICATION", pending.email, now, pending.passwordHash),
       environment.DB.prepare(`
         UPDATE users SET status = 'ACTIVE', email_verified_at = ?, updated_at = ?
         WHERE id = ? AND status = 'PENDING_VERIFICATION'
@@ -90,9 +94,10 @@ export async function confirmRegistrationVerification(
         SELECT ?, id, 'EMAIL_VERIFIED', 'USER', id, ? FROM users
         WHERE id = ? AND EXISTS (SELECT 1 FROM email_challenges WHERE id = ? AND consumed_by = ?)
       `).bind(crypto.randomUUID(), now, pending.legacyUserId, pending.challengeId, operation),
+      session.statement,
     ]);
-    if (result[0].meta.changes !== 1 || result[1].meta.changes !== 1) throw invalidCode();
-    return;
+    if (result[0].meta.changes !== 1 || result[1].meta.changes !== 1 || result[3].meta.changes !== 1) throw invalidCode();
+    return { role: pending.role, token: session.token, expiresAt: session.expiresAt };
   }
   const emailKey = await registrationEmailKey(environment, pending.email);
   const now = new Date().toISOString();
@@ -119,6 +124,8 @@ export async function confirmRegistrationVerification(
   const normalizedEmail = pending.email.trim().toLowerCase();
   const userId = crypto.randomUUID();
   const operation = crypto.randomUUID();
+  const session = await prepareSession(userId, environment, userAgent, pending.passwordHash,
+    { challengeId: pending.challengeId, operationId: operation });
   for (let attempt = 0; attempt < (pending.role === "INTERN" ? 5 : 1); attempt++) {
     const internCode = pending.role === "INTERN" ? generateCode() : null;
     try {
@@ -149,14 +156,15 @@ export async function confirmRegistrationVerification(
           INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, created_at)
           SELECT ?, id, 'EMAIL_VERIFIED', 'USER', id, ? FROM users WHERE id = ?
         `).bind(crypto.randomUUID(), now, userId),
+        session.statement,
       ]);
-      if (result[0].meta.changes !== 1 || result[1].meta.changes !== 1) throw invalidCode();
+      if (result[0].meta.changes !== 1 || result[1].meta.changes !== 1 || result[5].meta.changes !== 1) throw invalidCode();
       try {
         await deletePendingRegistration(environment, pending);
       } catch {
         console.error(JSON.stringify({ event: "pending_registration_cleanup_failed" }));
       }
-      return;
+      return { role: pending.role, token: session.token, expiresAt: session.expiresAt };
     } catch (error) {
       if (error instanceof RequestError) throw error;
       if (await emailExists(environment, normalizedEmail)) throw duplicateEmailError();

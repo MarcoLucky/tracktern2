@@ -8,7 +8,7 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
     <div className="flex min-h-screen flex-col">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-[84rem] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:px-8">
           <Link aria-label="Ternify home" href="/">
             <BrandLogo className="h-10 w-36 sm:w-40" priority />
           </Link>

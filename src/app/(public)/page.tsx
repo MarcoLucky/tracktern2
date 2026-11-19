@@ -174,7 +174,7 @@ export default function Home() {
             height={382}
             priority
             sizes="(min-width: 1024px) 42vw, (min-width: 640px) 70vw, 100vw"
-            src="/images/landing-page.jpg"
+            src="/images/landing-page.webp"
             width={512}
           />
         </div>

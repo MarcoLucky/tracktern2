@@ -58,7 +58,7 @@ export default async function LoginPage() {
         </div>
         <div className="overflow-hidden border border-slate-200 bg-white p-2 sm:p-3">
           <Image
-            src="/images/login-page.jpg"
+            src="/images/login-page.webp"
             alt="An Intern and Instructor reviewing progress together."
             width={512}
             height={279}

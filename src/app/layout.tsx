@@ -8,7 +8,7 @@ const description = "Ternify helps interns record attendance and submit reports,
 export const metadata: Metadata = {
   title,
   description,
-  icons: { icon: "/images/Logo.png" },
+  icons: { icon: "/images/header.svg" },
   openGraph: { title, description, siteName: "Ternify", type: "website" },
   twitter: { card: "summary", title, description },
 };

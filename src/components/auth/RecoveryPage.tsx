@@ -13,7 +13,7 @@ export function RecoveryPage({ mode }: { mode: "verification" | "recovery" }) {
         </p>
         <div className="overflow-hidden border border-slate-200 bg-white p-3">
           <Image
-            src={verification ? "/images/login-page.jpg" : "/images/forgot-password.jpg"}
+            src={verification ? "/images/login-page.webp" : "/images/forgot-password.webp"}
             alt={verification
               ? "An intern and instructor reviewing a dashboard together."
               : "Two colleagues reviewing an internship tracking dashboard together."}
