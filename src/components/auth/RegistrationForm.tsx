@@ -55,7 +55,7 @@ export function RegistrationForm() {
       body: { firstName, lastName, email, password, confirmPassword },
     }));
     if (response) {
-      window.location.assign("/login");
+      window.location.assign("/verify-email");
     }
   }
 
@@ -140,16 +140,15 @@ export function RegistrationForm() {
       />
       {request.formError && <FormSummary message={request.formError} requestId={request.requestId} />}
       <Button className="w-full" loading={request.pending} type="submit">
-        <span className="inline-flex items-center gap-2">
-          Create account
-          <svg aria-hidden="true" className="size-3.5" fill="none" viewBox="0 0 16 16">
-            <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-          </svg>
-        </span>
+        Create account
       </Button>
       <p className="ui-card-description text-center text-slate-600">
         Already have an account?{" "}
         <Link className="font-semibold text-blue-700 underline underline-offset-2" href="/login">Sign in</Link>
+      </p>
+      <p className="ui-card-description text-center text-slate-600">
+        Forgot your password?{" "}
+        <Link className="font-semibold text-blue-700 underline underline-offset-2" href="/forgot-password">Click Here</Link>
       </p>
     </form>
   );

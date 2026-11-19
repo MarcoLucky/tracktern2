@@ -3,6 +3,7 @@
 	"name": "tracktern-local",
 	"compatibility_date": "2026-11-13",
 	"compatibility_flags": ["nodejs_compat"],
+	"triggers": { "crons": ["* * * * *"] },
 	"d1_databases": [
 		{
 			"binding": "DB",
@@ -14,7 +15,8 @@
 	"ratelimits": [
 		{ "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
 		{ "name": "OTP_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 3, "period": 60 } },
-		{ "name": "QDTR_RATE_LIMITER", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } }
+		{ "name": "QDTR_RATE_LIMITER", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
+		{ "name": "FILES_RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
 	],
 	"r2_buckets": [
 		{
@@ -31,6 +33,7 @@
 	"env": {
 		"staging": {
 			"name": "tracktern-staging",
+			"triggers": { "crons": ["* * * * *"] },
 			"d1_databases": [
 				{
 					"binding": "DB",
@@ -42,7 +45,8 @@
 			"ratelimits": [
 				{ "name": "AUTH_RATE_LIMITER", "namespace_id": "2001", "simple": { "limit": 5, "period": 60 } },
 				{ "name": "OTP_RATE_LIMITER", "namespace_id": "2002", "simple": { "limit": 3, "period": 60 } },
-				{ "name": "QDTR_RATE_LIMITER", "namespace_id": "2003", "simple": { "limit": 10, "period": 60 } }
+				{ "name": "QDTR_RATE_LIMITER", "namespace_id": "2003", "simple": { "limit": 10, "period": 60 } },
+				{ "name": "FILES_RATE_LIMITER", "namespace_id": "2004", "simple": { "limit": 10, "period": 60 } }
 			],
 			"r2_buckets": [
 				{
@@ -59,6 +63,7 @@
 		},
 		"production": {
 			"name": "tracktern-production",
+			"triggers": { "crons": ["* * * * *"] },
 			"d1_databases": [
 				{
 					"binding": "DB",
@@ -70,7 +75,8 @@
 			"ratelimits": [
 				{ "name": "AUTH_RATE_LIMITER", "namespace_id": "3001", "simple": { "limit": 5, "period": 60 } },
 				{ "name": "OTP_RATE_LIMITER", "namespace_id": "3002", "simple": { "limit": 3, "period": 60 } },
-				{ "name": "QDTR_RATE_LIMITER", "namespace_id": "3003", "simple": { "limit": 10, "period": 60 } }
+				{ "name": "QDTR_RATE_LIMITER", "namespace_id": "3003", "simple": { "limit": 10, "period": 60 } },
+				{ "name": "FILES_RATE_LIMITER", "namespace_id": "3004", "simple": { "limit": 10, "period": 60 } }
 			],
 			"r2_buckets": [
 				{

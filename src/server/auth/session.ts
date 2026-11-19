@@ -8,8 +8,9 @@ import { RequestError } from "@/server/http";
 export const SESSION_COOKIE_NAME = "tracktern_session";
 export const SESSION_ISSUER = "tracktern";
 export const SESSION_AUDIENCE = "tracktern-web";
-export const SESSION_TOKEN_LIFETIME_SECONDS = 15 * 60;
-export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 12 * 60 * 60;
+// Keep the signed cookie valid across browser restarts. The D1 session remains
+// authoritative, so logout and password reset can revoke it before this limit.
+export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 export interface SessionEnvironment {
   DB: D1Database;
@@ -65,7 +66,7 @@ function sessionClaims(
   environment: SessionEnvironment,
 ) {
   return new SignJWT({ sid: sessionId })
-    .setProtectedHeader({ alg: "HS256" })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(userId)
     .setJti(jti)
     .setIssuer(environment.JWT_ISSUER ?? SESSION_ISSUER)
@@ -78,31 +79,38 @@ export async function createSession(
   userId: string,
   environment: SessionEnvironment,
   userAgent?: string | null,
+  expectedPasswordHash?: string,
 ): Promise<{ token: string; expiresAt: string }> {
   const secret = sessionSigningKey(environment);
   const now = new Date();
   const nowSeconds = Math.floor(now.getTime() / 1000);
   const sessionId = crypto.randomUUID();
   const jti = crypto.randomUUID();
-  const tokenExpiresAt = Math.min(nowSeconds + SESSION_TOKEN_LIFETIME_SECONDS, nowSeconds + SESSION_ABSOLUTE_LIFETIME_SECONDS);
   const sessionExpiresAt = new Date((nowSeconds + SESSION_ABSOLUTE_LIFETIME_SECONDS) * 1000).toISOString();
+  const tokenExpiresAt = nowSeconds + SESSION_ABSOLUTE_LIFETIME_SECONDS;
   const token = await sessionClaims(userId, sessionId, jti, nowSeconds, tokenExpiresAt, environment).sign(secret);
   const userAgentHash = userAgent
     ? await digestJti(userAgent.slice(0, 512))
     : null;
 
-  await environment.DB.prepare(`
+  const inserted = await environment.DB.prepare(`
     INSERT INTO auth_sessions (id, user_id, jti_hash, issued_at, last_seen_at, expires_at, user_agent_hash)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    SELECT ?, id, ?, ?, ?, ?, ? FROM users
+    WHERE id = ? AND status = 'ACTIVE' AND (? IS NULL OR password_hash = ?)
   `).bind(
     sessionId,
-    userId,
     await digestJti(jti),
     now.toISOString(),
     now.toISOString(),
     sessionExpiresAt,
     userAgentHash,
+    userId,
+    expectedPasswordHash ?? null,
+    expectedPasswordHash ?? null,
   ).run();
+  if (inserted.meta.changes !== 1) {
+    throw new RequestError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
+  }
 
   return { token, expiresAt: new Date(tokenExpiresAt * 1000).toISOString() };
 }
@@ -118,7 +126,7 @@ export async function rotateSession(
   if (!Number.isFinite(sessionExpiresAt) || sessionExpiresAt <= nowSeconds) return null;
 
   const jti = crypto.randomUUID();
-  const tokenExpiresAt = Math.min(nowSeconds + SESSION_TOKEN_LIFETIME_SECONDS, sessionExpiresAt);
+  const tokenExpiresAt = sessionExpiresAt;
   const token = await sessionClaims(actor.userId, actor.sessionId, jti, nowSeconds, tokenExpiresAt, environment).sign(secret);
   const result = await environment.DB.prepare(`
     UPDATE auth_sessions

@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { env } from "cloudflare:workers";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { Card } from "@/components/shared/controls";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { resolveSession } from "@/server/auth/session";
 
 export const metadata: Metadata = {
   title: "Login | Ternify",
@@ -36,13 +40,17 @@ function FeatureIcon({ kind }: { kind: "clock" | "journal" | "shield" }) {
   );
 }
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const requestHeaders = await headers();
+  const actor = await resolveSession(requestHeaders.get("cookie"), env);
+  if (actor) redirect(actor.role === "INTERN" ? "/intern" : "/instructor");
+
   return (
     <div className="mx-auto grid max-w-7xl gap-4 py-4 sm:gap-6 sm:py-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(28rem,.88fr)] lg:items-center">
       <section aria-labelledby="login-intro-title" className="hidden min-w-0 space-y-3 lg:block">
         <div>
           <h2 id="login-intro-title" className="ui-heading-2 max-w-3xl text-slate-950">
-            Seamless Daily OJT Attendance &amp; Task Submissions.
+            Seamless Daily Internship Attendance &amp; Task Submissions.
           </h2>
           <p className="ui-description mt-2 max-w-3xl text-slate-600">
             Log your training hours, submit journals, and follow your milestones in one place.
@@ -50,10 +58,10 @@ export default function LoginPage() {
         </div>
         <div className="overflow-hidden border border-slate-200 bg-white p-2 sm:p-3">
           <Image
-            src="/images/login.jpg"
+            src="/images/login-page.jpg"
             alt="An Intern and Instructor reviewing progress together."
             width={512}
-            height={288}
+            height={279}
             sizes="(min-width: 1024px) 58vw, 100vw"
             priority
             className="mx-auto max-h-[22rem] w-full object-contain"
@@ -61,18 +69,18 @@ export default function LoginPage() {
         </div>
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <FeatureCard icon={<FeatureIcon kind="clock" />} title="Accurate Attendance" description="Attendance records use trusted server time." />
-          <FeatureCard icon={<FeatureIcon kind="journal" />} title="Activity Journals" description="Keep OJT activity updates organized." />
+          <FeatureCard icon={<FeatureIcon kind="journal" />} title="Activity Journals" description="Keep Internship activity updates organized." />
           <FeatureCard icon={<FeatureIcon kind="shield" />} title="Verified Access" description="Your account role is checked securely." />
         </div>
       </section>
 
       <section aria-labelledby="login-form-title" className="mx-auto w-full max-w-xl min-w-0 lg:mx-0">
         <Card>
-          <h1 id="login-form-title" className="ui-heading-1 text-slate-950">
-            Sign In to Ternify
+          <h1 id="login-form-title" className="ui-heading-2 text-center text-slate-950">
+            Sign In your Account
           </h1>
           <p className="ui-description mt-1 text-slate-600">
-            Access your OJT workspace to review training activity and reports.
+            Access your internship workspace to review training activity and reports.
           </p>
           <LoginForm />
         </Card>

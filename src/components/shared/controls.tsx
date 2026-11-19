@@ -243,4 +243,5 @@ export function ErrorState({ title = "Something went wrong", description = "Plea
 }
 
 export { Button } from "./button";
+export { FileUpload, PrivateFileLink } from "./FileUpload";
 

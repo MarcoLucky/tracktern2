@@ -22,10 +22,10 @@ export default function RegisterPage() {
         </div>
         <div className="overflow-hidden border border-slate-200 bg-white p-2 sm:p-3">
           <Image
-            src="/images/registration.jpg"
+            src="/images/registration-page.webp"
             alt="An Intern and Instructor reviewing internship progress together."
-            width={512}
-            height={384}
+            width={640}
+            height={640}
             sizes="(min-width: 1024px) 58vw, 100vw"
             priority
             className="mx-auto max-h-[22rem] w-full object-contain"
@@ -40,7 +40,7 @@ export default function RegisterPage() {
 
       <section aria-labelledby="registration-title" className="mx-auto w-full max-w-2xl min-w-0 lg:mx-0">
         <Card>
-          <h1 id="registration-title" className="ui-heading-1 text-slate-950">
+          <h1 id="registration-title" className="ui-heading-2 text-center text-slate-950">
             Create your account
           </h1>
           <p className="ui-description mt-1 text-slate-600">

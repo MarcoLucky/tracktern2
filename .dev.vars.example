@@ -6,3 +6,5 @@ GOOGLE_CLIENT_SECRET=replace-with-local-google-oauth-client-secret
 # Use the exact callback URI registered for this environment in Google Cloud.
 GOOGLE_CALLBACK_URL=http://localhost:5173/api/v1/auth/google/callback
 RESEND_API_KEY=replace-with-local-resend-api-key
+OTP_HMAC_SECRET=replace-with-a-random-local-otp-hmac-secret
+RESEND_FROM_EMAIL=replace-with-a-verified-sender-address

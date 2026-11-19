@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { getPlatformProxy } from "wrangler";
 
 export async function createLocalBindings() {
@@ -7,10 +7,13 @@ export async function createLocalBindings() {
     persist: false,
     remoteBindings: false,
   });
-  const migration = await readFile(new URL("../../migrations/0000_wooden_solo.sql", import.meta.url), "utf8");
   const seed = await readFile(new URL("../../scripts/seed-local.sql", import.meta.url), "utf8");
-  for (const statement of migration.split("--> statement-breakpoint").map((part) => part.trim()).filter(Boolean)) {
-    await platform.env.DB.prepare(statement).run();
+  const migrationDirectory = new URL("../../migrations/", import.meta.url);
+  for (const file of (await readdir(migrationDirectory)).filter((name) => name.endsWith(".sql")).sort()) {
+    const migration = await readFile(new URL(file, migrationDirectory), "utf8");
+    for (const statement of migration.split("--> statement-breakpoint").map((part) => part.trim()).filter(Boolean)) {
+      await platform.env.DB.prepare(statement).run();
+    }
   }
   for (const statement of seed.split(";").map((part) => part.trim()).filter(Boolean)) {
     await platform.env.DB.prepare(statement).run();

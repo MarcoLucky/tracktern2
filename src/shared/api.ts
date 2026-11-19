@@ -33,14 +33,7 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
-export interface FileMetadataDto {
-  id: string;
-  originalName: string;
-  mimeType: string;
-  sizeBytes: number;
-  category: string;
-  createdAt: string;
-}
+export type { FileMetadataDto } from "./files";
 
 export type ApiSuccess<T> = {
   success: true;

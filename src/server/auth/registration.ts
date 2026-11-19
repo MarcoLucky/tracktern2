@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { RequestError } from "@/server/http";
 import { hashPassword } from "@/server/auth/password";
+import { createChallenge, registrationEmailKey, type ChallengeEnvironment } from "@/server/auth/challenges";
+import { deleteRecipient, storePendingRegistration, storeRecipient, type PendingRegistration } from "@/server/auth/registrationState";
 
-const MIN_PASSWORD_LENGTH = 12;
-const MAX_PASSWORD_LENGTH = 128;
-const MAX_INTERN_ID_ATTEMPTS = 5;
+export const MIN_PASSWORD_LENGTH = 12;
+export const MAX_PASSWORD_LENGTH = 128;
 
 const commonPasswords = new Set([
   "password1234",
@@ -19,7 +20,7 @@ const commonPasswords = new Set([
   "tracktern123",
 ]);
 
-function isWeakPassword(value: string): boolean {
+export function isWeakPassword(value: string): boolean {
   const normalized = value.trim().toLowerCase();
   return commonPasswords.has(normalized)
     || /^(password|passw0rd|qwerty|letmein|welcome|admin|iloveyou|tracktern)[\d!@#$%_-]*$/.test(normalized)
@@ -45,22 +46,14 @@ export const registrationInputSchema = z.object({
 });
 
 export type RegistrationInput = z.infer<typeof registrationInputSchema>;
-export type RegistrationEnvironment = { DB: D1Database };
+export type RegistrationEnvironment = ChallengeEnvironment & { FILES: R2Bucket };
 export type InternIdGenerator = () => string;
-
-export interface InternRegistrationResult {
-  role: "INTERN";
-}
-
-export interface InstructorRegistrationResult {
-  role: "INSTRUCTOR";
-}
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function duplicateEmailError(): RequestError {
+export function duplicateEmailError(): RequestError {
   return new RequestError(
     409,
     "EMAIL_ALREADY_REGISTERED",
@@ -69,7 +62,7 @@ function duplicateEmailError(): RequestError {
   );
 }
 
-async function emailExists(environment: RegistrationEnvironment, normalizedEmail: string): Promise<boolean> {
+export async function emailExists(environment: RegistrationEnvironment, normalizedEmail: string): Promise<boolean> {
   const existing = await environment.DB.prepare(
     "SELECT id FROM users WHERE normalized_email = ? LIMIT 1",
   ).bind(normalizedEmail).first<{ id: string }>();
@@ -89,161 +82,52 @@ export function generateInternCode(): string {
 export async function createInternAccount(
   environment: RegistrationEnvironment,
   input: RegistrationInput,
-  generateCode: InternIdGenerator = generateInternCode,
-): Promise<InternRegistrationResult> {
-  let stage = "database_setup";
-  try {
-    const normalizedEmail = normalizeEmail(input.email);
-    stage = "email_check";
-    if (await emailExists(environment, normalizedEmail)) throw duplicateEmailError();
-
-    stage = "password_hash";
-    const passwordHash = await hashPassword(input.password);
-    const userId = crypto.randomUUID();
-    const auditId = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-
-    for (let attempt = 0; attempt < MAX_INTERN_ID_ATTEMPTS; attempt++) {
-      const internCode = generateCode();
-      const user = {
-        id: userId,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        email: input.email,
-        normalizedEmail,
-        passwordHash,
-        role: "INTERN" as const,
-        emailVerifiedAt: null,
-        status: "ACTIVE" as const,
-        createdAt,
-        updatedAt: createdAt,
-      };
-
-      stage = "d1_batch";
-      try {
-        await environment.DB.batch([
-          environment.DB.prepare(`
-            INSERT INTO users (
-              id, first_name, last_name, email, normalized_email, password_hash,
-              role, email_verified_at, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `).bind(
-            user.id,
-            user.firstName,
-            user.lastName,
-            user.email,
-            user.normalizedEmail,
-            user.passwordHash,
-            user.role,
-            user.emailVerifiedAt,
-            user.status,
-            user.createdAt,
-            user.updatedAt,
-          ),
-          environment.DB.prepare(`
-            INSERT INTO intern_profiles (user_id, intern_code) VALUES (?, ?)
-          `).bind(userId, internCode),
-          environment.DB.prepare(`
-            INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-          `).bind(auditId, userId, "ACCOUNT_REGISTERED", "USER", userId, JSON.stringify({ role: "INTERN" }), createdAt),
-        ]);
-        return { role: "INTERN" };
-      } catch (error) {
-        if (await emailExists(environment, normalizedEmail)) throw duplicateEmailError();
-        const existingCode = await environment.DB.prepare(
-          "SELECT user_id FROM intern_profiles WHERE intern_code = ? LIMIT 1",
-        ).bind(internCode).first<{ user_id: string }>();
-        if (existingCode !== null) continue;
-        throw error;
-      }
-    }
-
-    throw new RequestError(
-      503,
-      "INTERN_ID_ALLOCATION_FAILED",
-      "We couldn't assign an Intern ID right now. Please try again.",
-      undefined,
-      { "Retry-After": "5" },
-    );
-  } catch (error) {
-    if (!(error instanceof RequestError)) {
-      console.error(JSON.stringify({
-        event: "registration_failed",
-        role: "INTERN",
-        stage,
-        errorType: error instanceof Error ? error.name : "unknown",
-      }));
-    }
-    throw error;
-  }
+): Promise<PendingRegistration> {
+  return beginRegistration(environment, input, "INTERN");
 }
 
 export async function createInstructorAccount(
   environment: RegistrationEnvironment,
   input: RegistrationInput,
-): Promise<InstructorRegistrationResult> {
-  let stage = "database_setup";
+): Promise<PendingRegistration> {
+  return beginRegistration(environment, input, "INSTRUCTOR");
+}
+
+async function beginRegistration(
+  environment: RegistrationEnvironment, input: RegistrationInput, role: PendingRegistration["role"],
+): Promise<PendingRegistration> {
+  if (await emailExists(environment, normalizeEmail(input.email))) throw duplicateEmailError();
+  const passwordHash = await hashPassword(input.password);
+  const recipientKey = await storeRecipient(environment, input.email);
+  let result: Awaited<ReturnType<typeof createChallenge>>;
   try {
-    const normalizedEmail = normalizeEmail(input.email);
-    stage = "email_check";
-    if (await emailExists(environment, normalizedEmail)) throw duplicateEmailError();
-
-    const userId = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-    stage = "password_hash";
-    const passwordHash = await hashPassword(input.password);
-
-    stage = "d1_batch";
-    try {
-      await environment.DB.batch([
-        environment.DB.prepare(`
-          INSERT INTO users (
-            id, first_name, last_name, email, normalized_email, password_hash,
-            role, email_verified_at, status, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(
-          userId,
-          input.firstName,
-          input.lastName,
-          input.email,
-          normalizedEmail,
-          passwordHash,
-          "INSTRUCTOR",
-          null,
-          "ACTIVE",
-          createdAt,
-          createdAt,
-        ),
-        environment.DB.prepare("INSERT INTO instructor_profiles (user_id) VALUES (?)").bind(userId),
-        environment.DB.prepare(`
-          INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).bind(
-          crypto.randomUUID(),
-          userId,
-          "ACCOUNT_REGISTERED",
-          "USER",
-          userId,
-          JSON.stringify({ role: "INSTRUCTOR" }),
-          createdAt,
-        ),
-      ]);
-    } catch (error) {
-      if (await emailExists(environment, normalizedEmail)) throw duplicateEmailError();
-      throw error;
-    }
+    result = await createChallenge(environment, {
+      userId: null,
+      email: await registrationEmailKey(environment, input.email),
+      purpose: "REGISTRATION_VERIFICATION",
+      encryptedRecipient: recipientKey,
+    });
   } catch (error) {
-    if (!(error instanceof RequestError)) {
-      console.error(JSON.stringify({
-        event: "registration_failed",
-        role: "INSTRUCTOR",
-        stage,
-        errorType: error instanceof Error ? error.name : "unknown",
-      }));
-    }
+    await deleteRecipient(environment, recipientKey);
     throw error;
   }
-
-  return { role: "INSTRUCTOR" };
+  if (!result.challengeId) {
+    await deleteRecipient(environment, recipientKey);
+    throw new RequestError(429, "OTP_RATE_LIMITED", "Please wait before requesting another code.", undefined, { "Retry-After": "60" });
+  }
+  const pending: PendingRegistration = {
+    firstName: input.firstName, lastName: input.lastName, email: input.email, passwordHash,
+    role, challengeId: result.challengeId, expiresAt: Date.now() + 3_600_000,
+  };
+  try {
+    await storePendingRegistration(environment, pending);
+  } catch (error) {
+    await environment.DB.prepare(`
+      UPDATE email_outbox SET status = 'CANCELLED', updated_at = ?
+      WHERE id = ? AND status = 'PENDING'
+    `).bind(new Date().toISOString(), pending.challengeId).run();
+    await deleteRecipient(environment, recipientKey);
+    throw error;
+  }
+  return pending;
 }

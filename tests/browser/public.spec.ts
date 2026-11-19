@@ -56,6 +56,27 @@ test("public navigation collapses into an accessible menu on mobile and tablet",
   await expect(page.getByRole("button", { name: /navigation menu/ })).toBeHidden();
 });
 
+test("footer is visible on mobile and tablet only on the home page", async ({ page }) => {
+  const footer = page.locator("footer");
+
+  for (const width of [375, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(footer).toBeVisible();
+
+    for (const path of ["/login", "/register", "/forgot-password"]) {
+      await page.goto(path);
+      await expect(footer).toBeHidden();
+    }
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const path of ["/", "/login", "/register", "/forgot-password"]) {
+    await page.goto(path);
+    await expect(footer).toBeVisible();
+  }
+});
+
 test("navigation stays on the current page when a destination is unavailable", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "QDTR" }).click();

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { PublicFooter } from "@/components/shared/PublicFooter";
 import { PublicNavigation } from "@/components/shared/PublicNavigation";
 
 export default function PublicLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -17,7 +18,7 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
       <main id="main-content" tabIndex={-1} className="w-full flex-1 px-4 outline-none sm:px-6 lg:px-8">
         {children}
       </main>
-      <footer className="border-t border-slate-200 bg-slate-50">
+      <PublicFooter>
         <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:px-8">
           <div>
             <Link aria-label="Ternify home" className="inline-flex items-center" href="/">
@@ -65,7 +66,7 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
             © {new Date().getFullYear()} Ternify · OJT monitoring system
           </p>
         </div>
-      </footer>
+      </PublicFooter>
     </div>
   );
 }

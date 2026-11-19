@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AccountTypeSelector } from "@/components/auth/AccountTypeSelector";
-import { Button, FormField, FormSummary, PasswordInput } from "@/components/shared/controls";
+import { Alert, Button, FormField, FormSummary, PasswordInput } from "@/components/shared/controls";
 import type { AccountRole, ApiSuccess, IdentityDto } from "@/shared/api";
 import { apiRequest } from "@/shared/api-client";
 import { useApiRequest } from "@/shared/use-api-request";
@@ -28,12 +28,20 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const request = useApiRequest<ApiSuccess<IdentityDto>>();
 
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get("error");
     setOauthError(code ? oauthErrors[code] ?? "Sign-in could not be completed. Please try again." : null);
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("verified") === "1") setSuccessMessage("Email verified. You can now sign in.");
+    if (query.get("reset") === "1") setSuccessMessage("Password reset. Sign in with your new password.");
   }, []);
+
+  useEffect(() => {
+    if (request.error?.code === "EMAIL_NOT_VERIFIED") window.location.assign("/verify-email");
+  }, [request.error]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,6 +62,7 @@ export function LoginForm() {
   return (
     <div className="mt-4 space-y-3">
       {oauthError && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert">{oauthError}</div>}
+      {successMessage && <Alert>{successMessage}</Alert>}
       <AccountTypeSelector compact role={role} onChange={setRole} />
 
       <form className="space-y-3" onSubmit={submit}>
@@ -94,14 +103,16 @@ export function LoginForm() {
           required
           value={password}
         />
-        {request.formError && <FormSummary message={request.formError} requestId={request.requestId} />}
+        {request.error?.code === "EMAIL_NOT_VERIFIED" ? (
+          <Alert error>
+            <p>Verify your email before signing in. <Link className="font-semibold underline" href="/verify-email">Verify email</Link></p>
+          </Alert>
+        ) : request.formError && <FormSummary message={request.formError} requestId={request.requestId} />}
+        <p className="text-right text-sm">
+          <Link className="font-semibold text-blue-800 underline" href="/forgot-password">Forgot password?</Link>
+        </p>
         <Button className="w-full" loading={request.pending} type="submit">
-          <span className="flex items-center gap-2">
-            Sign in to Dashboard
-            <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
-              <path d="M5 12h14m-6-6 6 6-6 6" />
-            </svg>
-          </span>
+          Sign in
         </Button>
       </form>
 
@@ -123,7 +134,7 @@ export function LoginForm() {
       <p className="ui-card-description text-center text-slate-600">
         Don’t have an account?{" "}
         <Link className="font-semibold text-blue-800 underline underline-offset-2" href="/register">
-          Register as an Intern or Instructor →
+          Register as an Intern or Instructor
         </Link>
       </p>
     </div>

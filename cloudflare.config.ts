@@ -1,4 +1,4 @@
-import { bindings, defineConfig, defineWorker } from "cf/config";
+import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
 type DeploymentEnvironment = "local" | "staging" | "production";
 
@@ -39,8 +39,8 @@ function googleCallbackUrl(environment: DeploymentEnvironment): string {
   return process.env[`${prefix}_GOOGLE_CALLBACK_URL`] ?? "";
 }
 
-function rateLimitNamespace(environment: DeploymentEnvironment, group: "auth" | "otp" | "qdtr") {
-  const groups = { auth: 1, otp: 2, qdtr: 3 };
+function rateLimitNamespace(environment: DeploymentEnvironment, group: "auth" | "otp" | "qdtr" | "files") {
+  const groups = { auth: 1, otp: 2, qdtr: 3, files: 4 };
   const environments = { local: 1, staging: 2, production: 3 };
   return String(environments[environment] * 1000 + groups[group]);
 }
@@ -55,6 +55,7 @@ export default defineConfig(({ mode }) => {
       entrypoint: "./src/worker.ts",
       compatibilityDate: "2026-11-13",
       compatibilityFlags: ["nodejs_compat"],
+      triggers: [triggers.scheduled({ schedule: "* * * * *" })],
       assets: {
         htmlHandling: "none",
         notFoundHandling: "none",
@@ -81,6 +82,10 @@ export default defineConfig(({ mode }) => {
           namespace: rateLimitNamespace(environment, "qdtr"),
           simple: { limit: 10, period: 60 },
         }),
+        FILES_RATE_LIMITER: bindings.rateLimit({
+          namespace: rateLimitNamespace(environment, "files"),
+          simple: { limit: 10, period: 60 },
+        }),
         APP_ENV: bindings.text(environment),
         APP_TIMEZONE: bindings.text(process.env.APP_TIMEZONE ?? "Asia/Manila"),
         GOOGLE_CALLBACK_URL: bindings.text(googleCallbackUrl(environment)),
@@ -89,6 +94,8 @@ export default defineConfig(({ mode }) => {
         GOOGLE_CLIENT_ID: bindings.secret(),
         GOOGLE_CLIENT_SECRET: bindings.secret(),
         RESEND_API_KEY: bindings.secret(),
+        OTP_HMAC_SECRET: bindings.secret(),
+        RESEND_FROM_EMAIL: bindings.secret(),
       },
     }),
   };

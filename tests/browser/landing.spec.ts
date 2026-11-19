@@ -22,6 +22,17 @@ test("landing page shows its sections, loaded images, and ordered headings", asy
   await expect(page.getByRole("heading", { name: "Automated Daily Time Record (DTR)" })).toBeVisible();
   await expect(page.locator("main").getByText(/lorem ipsum/i)).toHaveCount(0);
 
+  const heroImage = page.getByRole("img", { name: "An intern and instructor reviewing progress together" });
+  const imageDimensions = await heroImage.evaluate((image) => {
+    const element = image as HTMLImageElement;
+    const bounds = element.getBoundingClientRect();
+    return {
+      intrinsicRatio: element.naturalWidth / element.naturalHeight,
+      renderedRatio: bounds.width / bounds.height,
+    };
+  });
+  expect(Math.abs(imageDimensions.intrinsicRatio - imageDimensions.renderedRatio)).toBeLessThan(0.02);
+
   const images = await page.locator("img").evaluateAll((items) => items.map((image) => ({
     alt: (image as HTMLImageElement).alt,
     hasAlt: (image as HTMLImageElement).hasAttribute("alt"),

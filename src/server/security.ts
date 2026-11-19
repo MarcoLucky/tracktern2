@@ -69,7 +69,7 @@ export function contentSecurityPolicy(nonce: string): string {
 export function secureResponse(response: Response, request: Request, requestId: string, nonce: string): Response {
   const headers = new Headers(response.headers);
   const url = new URL(request.url);
-  headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
+  if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
   headers.set("X-Frame-Options", "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");

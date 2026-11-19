@@ -1,12 +1,26 @@
 import { expect, test } from "@playwright/test";
 
+test("login redirects an unverified registration to verification", async ({ page }) => {
+  await page.route("**/api/v1/auth/login", (route) => route.fulfill({
+    status: 403,
+    json: { success: false, error: { code: "EMAIL_NOT_VERIFIED", message: "Verify your email" }, requestId: "test" },
+  }));
+  await page.goto("/login");
+  await page.getByLabel("Email Address").fill("person@example.invalid");
+  await page.locator("#login-password").fill("A careful password 48!");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/verify-email$/);
+  await expect(page.getByLabel("Verification code")).toBeVisible();
+});
+
 test("login page matches the public layout and defaults Google sign-in to Intern", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Sign In to Ternify" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign In your Account" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Seamless Daily OJT Attendance/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
   await expect(page.getByRole("img", { name: "An Intern and Instructor reviewing progress together." }))
-    .toHaveAttribute("src", /%2Fimages%2Flogin\.jpg/);
+    .toHaveAttribute("src", /%2Fimages%2Flogin-page\.jpg/);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Intern" })).toBeChecked();
   await expect(page.getByLabel("Email Address")).toBeVisible();
   await expect(page.locator("#login-password")).toBeVisible();
@@ -40,7 +54,7 @@ test("login is card-only on mobile and tablet while desktop retains the artwork 
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Sign In to Ternify" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign In your Account" })).toBeVisible();
     const artwork = page.getByRole("img", { name: "An Intern and Instructor reviewing progress together." });
     const intro = page.getByRole("heading", { name: /Seamless Daily OJT Attendance/ });
     if (width < 1024) {

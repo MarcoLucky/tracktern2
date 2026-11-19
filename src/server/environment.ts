@@ -9,11 +9,15 @@ export interface RuntimeEnvironment {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_CALLBACK_URL?: string;
+  OTP_HMAC_SECRET?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
   DB?: unknown;
   FILES?: unknown;
   AUTH_RATE_LIMITER?: unknown;
   OTP_RATE_LIMITER?: unknown;
   QDTR_RATE_LIMITER?: unknown;
+  FILES_RATE_LIMITER?: unknown;
 }
 
 export function validateEnvironment(environment: RuntimeEnvironment): string[] {
@@ -70,11 +74,18 @@ export function validateEnvironment(environment: RuntimeEnvironment): string[] {
       errors.push("GOOGLE_CALLBACK_URL");
     }
   }
+  if (!environment.OTP_HMAC_SECRET || environment.OTP_HMAC_SECRET.length < 32) {
+    errors.push("OTP_HMAC_SECRET");
+  }
+  if (!environment.RESEND_API_KEY) errors.push("RESEND_API_KEY");
+  if (!environment.RESEND_FROM_EMAIL) errors.push("RESEND_FROM_EMAIL");
+
   if (!environment.DB) errors.push("DB");
   if (!environment.FILES) errors.push("FILES");
   if (!environment.AUTH_RATE_LIMITER) errors.push("AUTH_RATE_LIMITER");
   if (!environment.OTP_RATE_LIMITER) errors.push("OTP_RATE_LIMITER");
   if (!environment.QDTR_RATE_LIMITER) errors.push("QDTR_RATE_LIMITER");
+  if (!environment.FILES_RATE_LIMITER) errors.push("FILES_RATE_LIMITER");
 
   return errors;
 }

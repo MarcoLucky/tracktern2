@@ -47,6 +47,42 @@ export const fileAssets = sqliteTable("file_assets", {
   check("file_assets_size_check", sql`${table.sizeBytes} >= 0`),
 ]);
 
+export const fileUploadIntents = sqliteTable("file_upload_intents", {
+  id: text("id").primaryKey().notNull(),
+  ownerUserId: text("owner_user_id").notNull().references(() => users.id),
+  purpose: text("purpose").notNull(),
+  parentId: text("parent_id"),
+  objectKey: text("object_key").notNull(),
+  originalName: text("original_name").notNull(),
+  expectedMimeType: text("expected_mime_type").notNull(),
+  expectedSizeBytes: integer("expected_size_bytes").notNull(),
+  status: text("status").notNull(),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("file_upload_intents_object_key_unique").on(table.objectKey),
+  index("file_upload_intents_owner_status_expiry_idx").on(table.ownerUserId, table.status, table.expiresAt),
+  index("file_upload_intents_parent_purpose_status_idx").on(table.parentId, table.purpose, table.status),
+  check("file_upload_intents_size_check", sql`${table.expectedSizeBytes} > 0`),
+  check("file_upload_intents_status_check", sql`${table.status} IN ('OPEN', 'UPLOADING', 'UPLOADED', 'COMPLETED', 'EXPIRED')`),
+  check("file_upload_intents_purpose_check", sql`${table.purpose} IN ('PROFILE_IMAGE', 'CLASSROOM_IMAGE', 'REQUIREMENT_TEMPLATE', 'REQUIREMENT_SUBMISSION', 'DAILY_REPORT_ATTACHMENT')`),
+]);
+
+export const fileDeletionJobs = sqliteTable("file_deletion_jobs", {
+  id: text("id").primaryKey().notNull(),
+  fileId: text("file_id").notNull(),
+  objectKey: text("object_key").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  lastFailureCode: text("last_failure_code"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("file_deletion_jobs_file_unique").on(table.fileId),
+  index("file_deletion_jobs_updated_idx").on(table.updatedAt),
+  check("file_deletion_jobs_attempts_check", sql`${table.attempts} >= 0`),
+]);
+
 export const internProfiles = sqliteTable("intern_profiles", {
   userId: text("user_id").primaryKey().notNull().references(() => users.id),
   internCode: text("intern_code").notNull(),
@@ -104,6 +140,7 @@ export const emailChallenges = sqliteTable("email_challenges", {
   attempts: integer("attempts").notNull().default(0),
   maxAttempts: integer("max_attempts").notNull(),
   consumedAt: text("consumed_at"),
+  consumedBy: text("consumed_by"),
   createdAt: text("created_at").notNull(),
 }, (table) => [
   index("email_challenges_email_purpose_expiry_idx").on(table.email, table.purpose, table.expiresAt),

@@ -5,7 +5,7 @@ const requestHeaders = {
   "x-tracktern-request": "1",
 };
 
-test("Intern registration stores the server-generated ID and redirects to login", async ({ page }) => {
+test("Intern registration redirects to email verification", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const submittedBodies: unknown[] = [];
   page.on("request", (request) => {
@@ -27,8 +27,8 @@ test("Intern registration stores the server-generated ID and redirects to login"
   await page.locator('input[name="confirmPassword"]').fill("A careful password 48!");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "Sign In to Ternify" })).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-email$/);
+  await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await expect(page.getByText(/Intern account created|Your Intern ID is|Keep this ID as your account identifier/)).toHaveCount(0);
   expect(submittedBodies).toHaveLength(1);
   expect(Object.keys(submittedBodies[0] as Record<string, unknown>).sort()).toEqual([
@@ -40,7 +40,7 @@ test("Intern registration stores the server-generated ID and redirects to login"
   ]);
 });
 
-test("Instructor registration redirects to login without displaying an Intern ID", async ({ page }) => {
+test("Instructor registration redirects to verification without displaying an Intern ID", async ({ page }) => {
   await page.goto("/register");
   const internOption = page.getByRole("radio", { name: "Intern" });
   await internOption.focus();
@@ -54,8 +54,8 @@ test("Instructor registration redirects to login without displaying an Intern ID
   await page.locator('input[name="confirmPassword"]').fill("Another careful passphrase 39!");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "Sign In to Ternify" })).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-email$/);
+  await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await expect(page.getByText(/Intern ID|account created/)).toHaveCount(0);
   await expect(page.getByText(/invite|approval/i)).toHaveCount(0);
 });

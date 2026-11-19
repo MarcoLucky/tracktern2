@@ -26,7 +26,6 @@ const iconContent: Record<FeatureIconName, ReactNode> = {
   progress: (
     <>
       <path d="M4 17.5 9 12l3 2.5 7-8" />
-      <path d="M14 6.5h5v5" />
       <path d="M4 20h16" />
     </>
   ),
@@ -136,13 +135,10 @@ export default function Home() {
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
-              className="inline-flex items-center gap-2 rounded-sm bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+              className="inline-flex items-center rounded-sm bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
               href="/register"
             >
               Get Started as Intern
-              <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 20 20">
-                <path d="M3 10h13m-5-5 5 5-5 5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-              </svg>
             </Link>
             <Link
               className="rounded-sm border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
@@ -174,24 +170,22 @@ export default function Home() {
         <div className="flex items-center justify-center border border-slate-200 bg-slate-50 p-3 sm:p-5">
           <Image
             alt="An intern and instructor reviewing progress together"
-            className="h-[270px] w-full object-contain sm:h-[360px] lg:h-[420px]"
-            height={627}
+            className="h-auto w-auto max-h-[270px] max-w-full object-contain sm:max-h-[360px] lg:max-h-[420px]"
+            height={382}
             priority
             sizes="(min-width: 1024px) 42vw, (min-width: 640px) 70vw, 100vw"
-            src="/images/landing page.webp"
-            width={630}
+            src="/images/landing-page.jpg"
+            width={512}
           />
         </div>
       </section>
 
       <section aria-labelledby="capabilities-title" className="py-10 sm:py-14" id="capabilities">
-        <div className="grid gap-4 border-b border-slate-300 pb-5 sm:grid-cols-[1.2fr_.8fr] sm:items-end sm:gap-8">
-          <div>
-            <h2 className="ui-heading-2 text-slate-950" id="capabilities-title">
-              Everything Needed for Practicum Success
-            </h2>
-          </div>
-          <p className="ui-description text-slate-600 sm:pb-1">
+        <div className="border-b border-slate-300 pb-5">
+          <h2 className="ui-heading-2 text-slate-950" id="capabilities-title">
+            Everything Needed for Practicum Success
+          </h2>
+          <p className="ui-description mt-2 text-slate-600">
             Keep time records, academic supervision, practicum tasks, and accomplishment reports together in one
             clear workflow.
           </p>
@@ -283,7 +277,7 @@ export default function Home() {
             </ul>
             <div className="mt-5 border-t border-slate-200 pt-3">
               <Link className="text-sm font-semibold text-blue-700 hover:text-blue-900" href="/register">
-                Create Trainee Account <span aria-hidden="true">→</span>
+                Create Trainee Account
               </Link>
             </div>
           </article>
@@ -307,7 +301,7 @@ export default function Home() {
             </ul>
             <div className="mt-5 border-t border-slate-200 pt-3">
               <Link className="text-sm font-semibold text-slate-950 hover:text-blue-800" href="/login?role=instructor">
-                Faculty Login Portal <span aria-hidden="true">→</span>
+                Faculty Login Portal
               </Link>
             </div>
           </article>
@@ -331,14 +325,12 @@ export default function Home() {
               href="/register"
             >
               Register as Intern
-              <span aria-hidden="true">↗</span>
             </Link>
             <Link
               className="inline-flex min-w-36 items-center justify-center gap-2 bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               href="/login?role=instructor"
             >
               Instructor Portal
-              <span aria-hidden="true">↗</span>
             </Link>
           </div>
         </div>

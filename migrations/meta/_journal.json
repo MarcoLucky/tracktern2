@@ -8,6 +8,20 @@
       "when": 1794575512101,
       "tag": "0000_wooden_solo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795006078628,
+      "tag": "0001_unusual_stingray",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795007515343,
+      "tag": "0002_dazzling_solo",
+      "breakpoints": true
     }
   ]
 }

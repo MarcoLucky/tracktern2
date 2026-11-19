@@ -7,6 +7,9 @@ describe("runtime environment validation", () => {
     APP_TIMEZONE: "Asia/Manila",
     HEALTH_CHECK_TOKEN: "local-health-token-that-is-at-least-32-chars",
     AUTH_SECRET: "local-session-secret-that-is-at-least-32-characters",
+    OTP_HMAC_SECRET: "local-otp-hmac-secret-that-is-at-least-32-characters",
+    RESEND_API_KEY: "local-resend-api-key",
+    RESEND_FROM_EMAIL: "sender@example.invalid",
     DB: {},
     FILES: {},
     AUTH_RATE_LIMITER: {},
@@ -24,6 +27,8 @@ describe("runtime environment validation", () => {
       APP_TIMEZONE: "Not/A-Timezone",
       HEALTH_CHECK_TOKEN: "short",
       AUTH_SECRET: "short",
+      OTP_HMAC_SECRET: "short",
+      RESEND_API_KEY: undefined,
       DB: undefined,
       FILES: undefined,
       AUTH_RATE_LIMITER: undefined,
@@ -31,6 +36,8 @@ describe("runtime environment validation", () => {
       QDTR_RATE_LIMITER: undefined,
     })).toEqual([
       "APP_ENV", "APP_TIMEZONE", "HEALTH_CHECK_TOKEN", "AUTH_SECRET",
+      "OTP_HMAC_SECRET", "RESEND_API_KEY",
+      "RESEND_FROM_EMAIL",
       "DB", "FILES", "AUTH_RATE_LIMITER", "OTP_RATE_LIMITER", "QDTR_RATE_LIMITER",
     ]);
   });
