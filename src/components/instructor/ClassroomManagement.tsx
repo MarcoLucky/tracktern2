@@ -7,6 +7,7 @@ import { ApiError, apiRequest } from "@/shared/api-client";
 import { Alert, Card, EmptyState, Input, Pagination, StatusBadge, Table } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { ConfirmDialog } from "@/components/shared/dialog";
+import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
 type Classroom = {
@@ -252,7 +253,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         <>
           <header className="mb-6 space-y-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="ui-heading-1 text-slate-950">{classroom.name}</h1>
+              <h1 className="ui-heading-1 min-w-0 break-words text-slate-950">{classroom.name}</h1>
               <StatusBadge variant={classroom.status === "ACTIVE" ? "success" : "neutral"}>{classroom.status === "ACTIVE" ? "Active classroom" : "Archived classroom"}</StatusBadge>
             </div>
             <p className="ui-description text-slate-700">{classroom.semester} · {classroom.academicYear}</p>
@@ -367,6 +368,8 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                 ) : <p className="mt-4 font-medium text-slate-700">This classroom is archived.</p>}
               </Card>
             </div>
+          ) : activeSection === "announcements" ? (
+            <ClassroomAnnouncements classroomId={classroomId} classroomStatus={classroom.status} />
           ) : (
             <EmptyState
               title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}

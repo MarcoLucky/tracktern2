@@ -50,6 +50,27 @@
       "when": 1795092196423,
       "tag": "0006_amused_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795096383492,
+      "tag": "0007_fine_scarlet_witch",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795097352677,
+      "tag": "0008_eager_the_enforcers",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795099180151,
+      "tag": "0009_announcement_attachment_purpose",
+      "breakpoints": true
     }
   ]
 }

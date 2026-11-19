@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEventHandler } from "react";
 import { apiRequest, ApiError } from "@/shared/api-client";
 import { FILE_POLICIES, type FileMetadataDto, type FilePurpose, type FileUploadIntentDto } from "@/shared/files";
 import { Button } from "./button";
@@ -62,13 +62,14 @@ function xhrUpload(
   return { promise, xhr };
 }
 
-export function PrivateFileLink({ file, inline = false }: { file: FileMetadataDto; inline?: boolean }) {
+export function PrivateFileLink({ file, inline = false, onClick }: { file: FileMetadataDto; inline?: boolean; onClick?: MouseEventHandler<HTMLAnchorElement> }) {
   const query = inline ? "?inline=1" : "";
   return (
     <a
-      className="font-medium text-blue-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-700"
+      className="break-words font-medium text-blue-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-700"
       href={`/api/v1/files/${encodeURIComponent(file.id)}/download${query}`}
       download={inline ? undefined : file.originalName}
+      onClick={onClick}
     >
       {file.originalName}
     </a>
@@ -81,12 +82,16 @@ export function FileUpload({
   value,
   onChange,
   disabled = false,
+  deleteOnRemove = true,
+  onBusyChange,
 }: {
   purpose: FilePurpose;
   parentId?: string;
   value: FileMetadataDto[];
   onChange: (files: FileMetadataDto[]) => void;
   disabled?: boolean;
+  deleteOnRemove?: boolean | ((file: FileMetadataDto) => boolean);
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const inputId = useId();
   const policy = FILE_POLICIES[purpose];
@@ -98,6 +103,10 @@ export function FileUpload({
   valueRef.current = value;
   const count = value.length + pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length;
   const full = count >= policy.maxFiles;
+
+  useEffect(() => {
+    onBusyChange?.(pending.some((item) => item.status === "queued" || item.status === "uploading" || item.status === "confirming"));
+  }, [onBusyChange, pending]);
 
   function updatePending(id: string, update: Partial<PendingFile>) {
     setPending((current) => current.map((item) => item.id === id ? { ...item, ...update } : item));
@@ -198,7 +207,8 @@ export function FileUpload({
   async function removeUploaded(file: FileMetadataDto) {
     try {
       setNotice(null);
-      await apiRequest(`/api/v1/files/${encodeURIComponent(file.id)}`, { method: "DELETE" });
+      const shouldDelete = typeof deleteOnRemove === "function" ? deleteOnRemove(file) : deleteOnRemove;
+      if (shouldDelete) await apiRequest(`/api/v1/files/${encodeURIComponent(file.id)}`, { method: "DELETE" });
       const next = valueRef.current.filter((current) => current.id !== file.id);
       valueRef.current = next;
       onChange(next);

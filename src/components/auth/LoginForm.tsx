@@ -2,39 +2,26 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { AccountTypeSelector } from "@/components/auth/AccountTypeSelector";
 import { Alert, Button, FormSummary, Input, PasswordInput } from "@/components/shared/controls";
-import type { AccountRole, ApiSuccess, IdentityDto } from "@/shared/api";
+import { Dialog } from "@/components/shared/dialog";
+import { googleOAuthErrors } from "@/components/auth/googleOAuthErrors";
+import type { ApiSuccess, IdentityDto } from "@/shared/api";
 import { apiRequest } from "@/shared/api-client";
 import { useApiRequest } from "@/shared/use-api-request";
 
-const oauthErrors: Record<string, string> = {
-  cancelled: "Google sign-in was cancelled. You can try again whenever you're ready.",
-  session_expired: "Your session expired. Please sign in again.",
-  state_expired: "The Google sign-in request expired. Please try again.",
-  invalid_state: "The Google sign-in request could not be verified. Please try again.",
-  expired_code: "The Google authorization expired. Please try again.",
-  unverified_email: "Google sign-in requires a verified email address.",
-  account_link_conflict: "An account already uses this email. Sign in with that account first; accounts are not automatically linked.",
-  account_unavailable: "This account cannot sign in right now. Contact support if you need help.",
-  google_profile_unavailable: "Google did not provide the required profile information.",
-  google_failed: "Google sign-in could not be completed. Please try again.",
-  oauth_not_configured: "Google sign-in is not configured yet.",
-  invalid_callback: "Google sign-in could not be verified. Please try again.",
-};
-
 export function LoginForm() {
-  const [role, setRole] = useState<AccountRole>("INTERN");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const [registerRequired, setRegisterRequired] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const request = useApiRequest<ApiSuccess<IdentityDto>>();
 
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get("error");
-    setOauthError(code ? oauthErrors[code] ?? "Sign-in could not be completed. Please try again." : null);
     const query = new URLSearchParams(window.location.search);
+    const errorCode = query.get("error");
+    if (errorCode === "account_not_registered") setRegisterRequired(true);
+    else if (errorCode) setOauthError(googleOAuthErrors[errorCode] ?? "Google sign-in could not be completed. Please try again.");
     if (query.get("verified") === "1") setSuccessMessage("Email verified. You can now sign in.");
     if (query.get("reset") === "1") setSuccessMessage("Password reset. Sign in with your new password.");
   }, []);
@@ -46,7 +33,6 @@ export function LoginForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     request.clearError();
-    setOauthError(null);
     const currentUser = await request.run(async () => {
       await apiRequest<IdentityDto>("/api/v1/auth/login", {
         method: "POST",
@@ -65,9 +51,8 @@ export function LoginForm() {
 
   return (
     <div className="mt-4 space-y-3">
-      {oauthError && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert">{oauthError}</div>}
       {successMessage && <Alert>{successMessage}</Alert>}
-      <AccountTypeSelector compact role={role} onChange={setRole} />
+      {oauthError && <Alert error>{oauthError}</Alert>}
 
       <form className="space-y-3" onSubmit={submit}>
         <Input
@@ -127,7 +112,7 @@ export function LoginForm() {
         </div>
         <a
           className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
-          href={`/api/v1/auth/google?role=${role}`}
+          href="/api/v1/auth/google?intent=login"
         >
           <span aria-hidden="true" className="text-sm font-bold text-blue-600">G</span>
           Sign in with Google
@@ -140,6 +125,19 @@ export function LoginForm() {
           Register as an Intern or Instructor
         </Link>
       </p>
+
+      <Dialog
+        open={registerRequired}
+        title="Google account not registered"
+        description="This Google account does not have a Ternify account yet. Register before signing in with Google."
+        onClose={() => setRegisterRequired(false)}
+        actions={(
+          <>
+            <Button variant="secondary" onClick={() => setRegisterRequired(false)}>Close</Button>
+            <Button onClick={() => window.location.assign("/register")}>Register now</Button>
+          </>
+        )}
+      />
     </div>
   );
 }

@@ -9,7 +9,7 @@ import {
   sessionCookie,
   type SessionEnvironment,
 } from "./session";
-import { GoogleAccountError, resolveGoogleAccount } from "./googleAccount";
+import { GoogleAccountError, resolveGoogleAccount, resolveGoogleSignInAccount } from "./googleAccount";
 
 const GOOGLE_CALLBACK_PATH = "/api/v1/auth/google/callback";
 const GOOGLE_STATE_COOKIE = "tracktern_google_state";
@@ -48,8 +48,11 @@ type GoogleErrorCode =
   | "unverified_email"
   | "account_link_conflict"
   | "account_unavailable"
+  | "account_not_registered"
   | "google_profile_unavailable"
   | "google_failed";
+
+type GoogleIntent = "login" | "register";
 
 export class GoogleOAuthError extends Error {
   constructor(public readonly code: GoogleErrorCode) {
@@ -129,8 +132,13 @@ function clearStateCookie(environment: GoogleEnvironment): string {
   return `${GOOGLE_STATE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureCookie(environment)}`;
 }
 
-function redirectToLogin(callbackUrl: URL, error: GoogleErrorCode, environment: GoogleEnvironment): Response {
-  const destination = new URL("/login", callbackUrl.origin);
+function redirectToAuthPage(
+  callbackUrl: URL,
+  error: GoogleErrorCode,
+  environment: GoogleEnvironment,
+  intent: GoogleIntent = "login",
+): Response {
+  const destination = new URL(intent === "register" ? "/register" : "/login", callbackUrl.origin);
   destination.searchParams.set("error", error);
   return appendSetCookie(Response.redirect(destination, 303), clearStateCookie(environment));
 }
@@ -146,17 +154,31 @@ function selectedRole(request: Request): AccountRole | null {
   return values[0] === "INTERN" || values[0] === "INSTRUCTOR" ? values[0] : null;
 }
 
+function selectedIntent(request: Request): GoogleIntent | null {
+  const values = new URL(request.url).searchParams.getAll("intent");
+  const role = selectedRole(request);
+  if (values.length !== 1) return null;
+  if (values[0] === "login" && new URL(request.url).searchParams.getAll("role").length === 0) return "login";
+  if (values[0] === "register" && role) return "register";
+  return null;
+}
+
+function intentHint(request: Request): GoogleIntent {
+  const value = new URL(request.url).searchParams.get("intent");
+  if (value === "register") return "register";
+  return "login";
+}
+
 export async function beginGoogleOAuth(request: Request, environment: GoogleEnvironment): Promise<Response> {
   const configuration = googleConfiguration(environment);
+  const intent = selectedIntent(request);
+  const redirectIntent = intent ?? intentHint(request);
   if (new URL(request.url).origin !== configuration.callbackUrl.origin) {
-    return redirectToLogin(configuration.callbackUrl, "invalid_callback", environment);
+    return redirectToAuthPage(configuration.callbackUrl, "invalid_callback", environment, redirectIntent);
   }
+  if (!intent) return redirectToAuthPage(configuration.callbackUrl, "invalid_state", environment, redirectIntent);
+
   const role = selectedRole(request);
-  if (!role) {
-    const url = new URL("/login", configuration.callbackUrl.origin);
-    url.searchParams.set("error", "invalid_state");
-    return appendSetCookie(Response.redirect(url, 303), clearStateCookie(environment));
-  }
 
   const state = randomValue();
   const nonce = randomValue();
@@ -165,7 +187,7 @@ export async function beginGoogleOAuth(request: Request, environment: GoogleEnvi
     "SHA-256",
     new TextEncoder().encode(verifier),
   )));
-  const stateToken = await new SignJWT({ nonce, role, verifier })
+  const stateToken = await new SignJWT({ nonce, intent, ...(role ? { role } : {}), verifier })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(GOOGLE_STATE_ISSUER)
     .setAudience(GOOGLE_STATE_AUDIENCE)
@@ -345,12 +367,12 @@ export function googleIdentityFromClaims(payload: Record<string, unknown>, expec
 export async function finishGoogleOAuth(request: Request, environment: GoogleEnvironment): Promise<Response> {
   const configuration = googleConfiguration(environment);
   if (!callbackRequestMatches(request, configuration.callbackUrl)) {
-    return redirectToLogin(configuration.callbackUrl, "invalid_callback", environment);
+    return redirectToAuthPage(configuration.callbackUrl, "invalid_callback", environment);
   }
 
   const state = oneQueryValue(request, "state");
   const stateToken = readCookie(request.headers.get("cookie"), GOOGLE_STATE_COOKIE);
-  if (!state || !stateToken) return redirectToLogin(configuration.callbackUrl, "invalid_state", environment);
+  if (!state || !stateToken) return redirectToAuthPage(configuration.callbackUrl, "invalid_state", environment);
 
   let statePayload: Awaited<ReturnType<typeof jwtVerify>>["payload"];
   try {
@@ -361,27 +383,32 @@ export async function finishGoogleOAuth(request: Request, environment: GoogleEnv
       requiredClaims: ["jti", "exp", "iat"],
     }));
   } catch (error) {
-    return redirectToLogin(configuration.callbackUrl, callbackError(error) === "state_expired" ? "state_expired" : "invalid_state", environment);
+    return redirectToAuthPage(configuration.callbackUrl, callbackError(error) === "state_expired" ? "state_expired" : "invalid_state", environment);
   }
 
-  if (statePayload.jti !== state) return redirectToLogin(configuration.callbackUrl, "invalid_state", environment);
+  const intent = statePayload.intent;
+  const redirectIntent: GoogleIntent = intent === "register" ? "register" : "login";
+  if (statePayload.jti !== state) return redirectToAuthPage(configuration.callbackUrl, "invalid_state", environment, redirectIntent);
   const role = statePayload.role;
   const nonce = statePayload.nonce;
   const verifier = statePayload.verifier;
   if (
-    (role !== "INTERN" && role !== "INSTRUCTOR")
-    || typeof nonce !== "string"
+    (intent !== "login" && intent !== "register")
+    || (intent === "register" && role !== "INTERN" && role !== "INSTRUCTOR")
+    || (intent === "login" && role !== undefined)
+    ||
+    typeof nonce !== "string"
     || typeof verifier !== "string"
-  ) return redirectToLogin(configuration.callbackUrl, "invalid_state", environment);
+  ) return redirectToAuthPage(configuration.callbackUrl, "invalid_state", environment, redirectIntent);
 
   const errorValues = new URL(request.url).searchParams.getAll("error");
-  if (errorValues.length > 1) return redirectToLogin(configuration.callbackUrl, "invalid_state", environment);
+  if (errorValues.length > 1) return redirectToAuthPage(configuration.callbackUrl, "invalid_state", environment, redirectIntent);
   const googleError = errorValues[0] ?? null;
   if (googleError) {
-    return redirectToLogin(configuration.callbackUrl, googleError === "access_denied" ? "cancelled" : "google_failed", environment);
+    return redirectToAuthPage(configuration.callbackUrl, googleError === "access_denied" ? "cancelled" : "google_failed", environment, redirectIntent);
   }
   const code = oneQueryValue(request, "code");
-  if (!code) return redirectToLogin(configuration.callbackUrl, "expired_code", environment);
+  if (!code) return redirectToAuthPage(configuration.callbackUrl, "expired_code", environment, redirectIntent);
 
   const requestId = request.headers.get("x-request-id");
   let failureStage = "token_exchange";
@@ -397,7 +424,9 @@ export async function finishGoogleOAuth(request: Request, environment: GoogleEnv
     failureStage = "identity_validation";
     const identity = googleIdentityFromClaims(payload, nonce);
     failureStage = "account_resolution";
-    const account = await resolveGoogleAccount(environment, identity, role);
+    const account = intent === "register"
+      ? await resolveGoogleAccount(environment, identity, role as AccountRole)
+      : await resolveGoogleSignInAccount(environment, identity);
     failureStage = "session_creation";
     const issued = await createSession(account.id, environment, request.headers.get("user-agent"));
     const destination = new URL(account.role === "INTERN" ? "/intern" : "/instructor", configuration.callbackUrl.origin);
@@ -420,14 +449,19 @@ export async function finishGoogleOAuth(request: Request, environment: GoogleEnv
         errorType: error instanceof Error ? error.name : "unknown",
       }));
     }
-    return redirectToLogin(configuration.callbackUrl, callbackError(error), environment);
+    return redirectToAuthPage(configuration.callbackUrl, callbackError(error), environment, redirectIntent);
   }
 }
 
 export function googleOAuthErrorResponse(request: Request, error: unknown, environment: GoogleEnvironment): Response {
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   try {
-    return redirectToLogin(googleConfiguration(environment).callbackUrl, callbackError(error), environment);
+    return redirectToAuthPage(
+      googleConfiguration(environment).callbackUrl,
+      callbackError(error),
+      environment,
+      intentHint(request),
+    );
   } catch (configurationError) {
     if (!(configurationError instanceof GoogleOAuthError)) throw configurationError;
     return failure(

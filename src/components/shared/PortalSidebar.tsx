@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 
@@ -58,13 +58,28 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
 
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
+
   return (
     <>
       <button
         aria-controls={menuId}
         aria-expanded={menuOpen}
         aria-label={`${menuOpen ? "Close" : "Open"} ${role.toLowerCase()} navigation`}
-        className="fixed left-4 top-3 z-[60] inline-flex size-10 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white xl:hidden"
+        className="fixed left-4 top-3 z-[60] inline-flex size-10 items-center justify-center rounded-lg bg-[#1f1f1f] text-white shadow-sm hover:bg-[#333333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white xl:hidden"
         onClick={() => setMenuOpen((open) => !open)}
         type="button"
       >
@@ -82,10 +97,10 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
       )}
       <aside
         aria-label={`${role} sidebar`}
-        className={`${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-68 max-w-[85vw] flex-col overflow-y-auto bg-blue-600 text-white shadow-xl transition-transform duration-200 xl:visible xl:sticky xl:top-0 xl:h-screen xl:self-start xl:w-64 xl:max-w-none xl:shrink-0 xl:translate-x-0 xl:shadow-none`}
+        className={`${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-68 max-w-[85vw] flex-col overflow-y-auto bg-[#1f1f1f] text-white shadow-xl transition-transform duration-200 motion-reduce:transition-none xl:visible xl:sticky xl:top-0 xl:h-screen xl:self-start xl:w-64 xl:max-w-none xl:shrink-0 xl:translate-x-0 xl:shadow-none`}
         id={menuId}
       >
-        <div className="flex min-h-[4.5rem] items-center justify-center border-b border-blue-700 px-4">
+        <div className="flex min-h-[4.5rem] items-center justify-center border-b border-white/10 px-4">
           <Link aria-label="Ternify home" className="shrink-0" href="/">
             <BrandLogo className="h-9 w-36" priority />
           </Link>
@@ -104,8 +119,8 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
                       <li key={item.href}>
                         <Link
                           aria-current={current ? "page" : undefined}
-                          className={`flex min-h-10 items-center gap-3 rounded-lg px-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white xl:rounded-none ${
-                            current ? "bg-white text-blue-800" : "text-white hover:bg-blue-700"
+                          className={`-mx-4 flex min-h-10 items-center gap-3 px-6 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                            current ? "bg-blue-600 text-white" : "text-white hover:bg-white/10"
                           }`}
                           href={item.href}
                           onClick={() => setMenuOpen(false)}
@@ -120,7 +135,7 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
               </section>
             ))}
           </nav>
-          <div className="mt-auto border-t border-blue-400/60 pt-4">
+          <div className="mt-auto border-t border-white/20 pt-4">
             <LogoutButton />
           </div>
         </div>

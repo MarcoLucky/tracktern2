@@ -69,6 +69,14 @@ Reports and Requirements
 - Return appropriate HTTP status codes and a consistent error format.
 - Keep handlers focused. Extract shared logic only when there is real reuse or a clear readability benefit.
 - Do not place business rules only in UI components.
+
+Announcement endpoints
+- `GET` and `POST /api/v1/instructor/classrooms/{classroomId}/announcements` list classroom history and create announcements for the owning Instructor.
+- `PATCH /api/v1/instructor/classrooms/{classroomId}/announcements/{announcementId}` edits an active announcement; `POST` to the same resource's `/archive` path soft-archives it.
+- `GET /api/v1/intern/announcements` returns the authenticated Intern's active classroom feed. An optional `classroomId` scopes a classroom-page read and still requires an active membership in an active classroom.
+- Announcement titles are limited to 120 characters and bodies to 10,000 characters. Store and render both as plain text; React text rendering escapes markup.
+- Create and edit requests may include up to five `attachmentIds` uploaded for that classroom. Reuse the current 10 MB PDF/DOC/DOCX/JPEG/PNG/WebP file policy. Store file bytes in private R2, keep the classroom scope in D1, return attachment metadata with each announcement, and authorize Intern downloads only for active announcements in their active classroom.
+- Instructor mutations derive the author from the owned classroom and timestamp from the Worker clock. Create, edit, and archive each write an audit event in the same D1 batch. Archived items stay in Instructor history and are omitted from Intern feeds.
 8. Cloudflare/D1 Notes
 - Use the configured D1 binding; do not open a separate database connection from a browser or standalone service.
 - Use Drizzle schema definitions and migrations for schema changes.
@@ -79,7 +87,7 @@ Reports and Requirements
 9. Authentication API and configuration
 - `POST /api/v1/auth/login` verifies normalized email/password credentials, creates a D1 session, and sets the session cookie.
 - `GET /api/v1/auth/me` returns the current server-authoritative identity; `POST /api/v1/auth/refresh` rotates the token identifier while the session is valid; `POST /api/v1/auth/logout` revokes the D1 session and clears the cookie.
-- `GET /api/v1/auth/google?role=INTERN|INSTRUCTOR` starts Google Authorization Code + PKCE. The callback is `/api/v1/auth/google/callback`; configure this exact URL as an allowed redirect URI in Google Cloud.
+- `GET /api/v1/auth/google?intent=login` starts Google Authorization Code + PKCE sign-in and requires an existing Google-linked account. `GET /api/v1/auth/google?intent=register&role=INTERN|INSTRUCTOR` starts role-specific Google registration. The callback is `/api/v1/auth/google/callback`; configure this exact URL as an allowed redirect URI in Google Cloud.
 - Session JWT cookies persist across browser restarts for up to 30 days. The JWT is signed with HS256 and checked against an active D1 session on every protected request; rotation, logout, password reset, and account deactivation can revoke it. Cookies are HttpOnly, SameSite=Lax, and Secure outside local development.
 - Required secret: `AUTH_SECRET` (at least 32 characters). `SESSION_JWT_SECRET` is accepted only as a compatibility fallback; configure `AUTH_SECRET` for new deployments.
 - Set `JWT_ISSUER=tracktern` and `JWT_AUDIENCE=tracktern-web` in Worker vars; these are already present in `wrangler.jsonc`.

@@ -1,0 +1,1 @@
+CREATE INDEX `announcements_class_status_published_idx` ON `announcements` (`classroom_id`,`status`,`published_at`);

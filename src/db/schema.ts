@@ -34,6 +34,7 @@ export const fileAssets = sqliteTable("file_assets", {
   id: text("id").primaryKey().notNull(),
   ownerUserId: text("owner_user_id").notNull().references(() => users.id),
   storageKey: text("storage_key").notNull(),
+  parentId: text("parent_id"),
   originalName: text("original_name").notNull(),
   mimeType: text("mime_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
@@ -66,7 +67,7 @@ export const fileUploadIntents = sqliteTable("file_upload_intents", {
   index("file_upload_intents_parent_purpose_status_idx").on(table.parentId, table.purpose, table.status),
   check("file_upload_intents_size_check", sql`${table.expectedSizeBytes} > 0`),
   check("file_upload_intents_status_check", sql`${table.status} IN ('OPEN', 'UPLOADING', 'UPLOADED', 'COMPLETED', 'EXPIRED')`),
-  check("file_upload_intents_purpose_check", sql`${table.purpose} IN ('PROFILE_IMAGE', 'CLASSROOM_IMAGE', 'REQUIREMENT_TEMPLATE', 'REQUIREMENT_SUBMISSION', 'DAILY_REPORT_ATTACHMENT')`),
+  check("file_upload_intents_purpose_check", sql`${table.purpose} IN ('PROFILE_IMAGE', 'CLASSROOM_IMAGE', 'REQUIREMENT_TEMPLATE', 'REQUIREMENT_SUBMISSION', 'DAILY_REPORT_ATTACHMENT', 'ANNOUNCEMENT_ATTACHMENT')`),
 ]);
 
 export const fileDeletionJobs = sqliteTable("file_deletion_jobs", {
@@ -241,6 +242,18 @@ export const announcements = sqliteTable("announcements", {
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
   index("announcements_class_published_idx").on(table.classroomId, table.publishedAt),
+  index("announcements_class_status_published_idx").on(table.classroomId, table.status, table.publishedAt),
+]);
+
+export const announcementFiles = sqliteTable("announcement_files", {
+  announcementId: text("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
+  fileId: text("file_id").notNull().references(() => fileAssets.id),
+  position: integer("position").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.announcementId, table.fileId] }),
+  uniqueIndex("announcement_files_position_unique").on(table.announcementId, table.position),
+  index("announcement_files_file_id_idx").on(table.fileId),
+  check("announcement_files_position_check", sql`${table.position} >= 0`),
 ]);
 
 export const requirements = sqliteTable("requirements", {

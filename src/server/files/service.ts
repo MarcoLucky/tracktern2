@@ -1,6 +1,7 @@
 import { and, eq, or } from "drizzle-orm";
 import {
   classroomMemberships,
+  classrooms,
   dailyAccomplishmentReports,
   fileAssets,
   fileDeletionJobs,
@@ -107,6 +108,20 @@ async function authorizeUploadParent(
     return parentId;
   }
 
+  if (purpose === "ANNOUNCEMENT_ATTACHMENT") {
+    requireRole(actor, "INSTRUCTOR");
+    const [classroom] = await database
+      .select({ id: classrooms.id, status: classrooms.status, archivedAt: classrooms.archivedAt })
+      .from(classrooms)
+      .where(and(eq(classrooms.id, parentId), eq(classrooms.instructorUserId, actor.userId)))
+      .limit(1);
+    if (!classroom) notPermitted();
+    if (classroom.status !== "ACTIVE" || classroom.archivedAt) {
+      throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
+    }
+    return parentId;
+  }
+
   if (purpose === "REQUIREMENT_TEMPLATE") {
     requireRole(actor, "INSTRUCTOR");
     const [record] = await database
@@ -160,7 +175,27 @@ function detectMimeType(bytes: Uint8Array): string | null {
   if (bytes.length >= 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF"
     && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "image/webp";
   if (bytes.length >= 5 && String.fromCharCode(...bytes.subarray(0, 5)) === "%PDF-") return "application/pdf";
+  if (bytes.length >= 8 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
+    && bytes[4] === 0xa1 && bytes[5] === 0xb1 && bytes[6] === 0x1a && bytes[7] === 0xe1) return "application/msword";
+  if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04
+    && includesAscii(bytes, "[Content_Types].xml") && includesAscii(bytes, "word/document.xml")) {
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  }
   return null;
+}
+
+function includesAscii(bytes: Uint8Array, value: string): boolean {
+  for (let offset = 0; offset <= bytes.length - value.length; offset += 1) {
+    let matched = true;
+    for (let index = 0; index < value.length; index += 1) {
+      if (bytes[offset + index] !== value.charCodeAt(index)) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
 }
 
 async function checksumHex(bytes: Uint8Array): Promise<string> {
@@ -366,11 +401,11 @@ export async function completeUpload(
   const fileId = crypto.randomUUID();
   await environment.DB.batch([
     environment.DB.prepare(`
-      INSERT INTO file_assets (id, owner_user_id, storage_key, original_name, mime_type, size_bytes, checksum, category, scan_status, created_at)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'NOT_SCANNED', ?
+      INSERT INTO file_assets (id, owner_user_id, storage_key, parent_id, original_name, mime_type, size_bytes, checksum, category, scan_status, created_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NOT_SCANNED', ?
       WHERE EXISTS (SELECT 1 FROM file_upload_intents WHERE id = ? AND owner_user_id = ? AND status = 'UPLOADED' AND expires_at > ?)
       ON CONFLICT(storage_key) DO NOTHING
-    `).bind(fileId, actor.userId, intent.objectKey, intent.originalName, detected, bytes.byteLength, checksum, intent.purpose, now, id, actor.userId, now),
+    `).bind(fileId, actor.userId, intent.objectKey, intent.parentId, intent.originalName, detected, bytes.byteLength, checksum, intent.purpose, now, id, actor.userId, now),
     environment.DB.prepare(`
       UPDATE file_upload_intents SET status = 'COMPLETED', updated_at = ?
       WHERE id = ? AND owner_user_id = ? AND status = 'UPLOADED'
@@ -439,6 +474,31 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
     const row = await db.prepare(`SELECT d.id FROM daily_report_version_files f INNER JOIN daily_accomplishment_reports d ON d.id = f.daily_report_id INNER JOIN classroom_memberships cm ON cm.id = d.membership_id INNER JOIN classrooms c ON c.id = cm.classroom_id WHERE f.file_id = ? AND c.instructor_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
     return Boolean(row);
   }
+  if (asset.category === "ANNOUNCEMENT_ATTACHMENT") {
+    if (actor.role === "INSTRUCTOR") {
+      const row = await db.prepare(`
+        SELECT a.id
+        FROM announcement_files af
+        INNER JOIN announcements a ON a.id = af.announcement_id
+        INNER JOIN classrooms c ON c.id = a.classroom_id
+        WHERE af.file_id = ? AND c.instructor_user_id = ?
+        LIMIT 1
+      `).bind(asset.id, actor.userId).first<{ id: string }>();
+      return Boolean(row);
+    }
+    const row = await db.prepare(`
+      SELECT a.id
+      FROM announcement_files af
+      INNER JOIN announcements a ON a.id = af.announcement_id
+      INNER JOIN classrooms c ON c.id = a.classroom_id
+      INNER JOIN classroom_memberships cm ON cm.classroom_id = c.id
+      WHERE af.file_id = ? AND cm.intern_user_id = ? AND cm.status = 'ACTIVE'
+        AND a.status = 'ACTIVE' AND a.archived_at IS NULL AND a.published_at IS NOT NULL
+        AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+      LIMIT 1
+    `).bind(asset.id, actor.userId).first<{ id: string }>();
+    return Boolean(row);
+  }
   if (asset.category === "GENERATED_PDF") {
     if (actor.role === "INTERN") {
       const row = await db.prepare(`SELECT w.id FROM weekly_accomplishment_reports w INNER JOIN classroom_memberships cm ON cm.id = w.membership_id WHERE w.generated_file_id = ? AND cm.intern_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
@@ -502,8 +562,9 @@ async function hasReferences(environment: FileServiceEnvironment, fileId: string
     UNION ALL SELECT 1 FROM requirement_submission_files WHERE file_id = ?
     UNION ALL SELECT 1 FROM daily_report_version_files WHERE file_id = ?
     UNION ALL SELECT 1 FROM weekly_accomplishment_reports WHERE generated_file_id = ?
+    UNION ALL SELECT 1 FROM announcement_files WHERE file_id = ?
     LIMIT 1
-  `).bind(fileId, fileId, fileId, fileId, fileId, fileId, fileId).first();
+  `).bind(fileId, fileId, fileId, fileId, fileId, fileId, fileId, fileId).first();
   return Boolean(result);
 }
 
@@ -532,7 +593,8 @@ export async function deleteFile(
         AND NOT EXISTS (SELECT 1 FROM requirement_submission_files WHERE file_id = ?)
         AND NOT EXISTS (SELECT 1 FROM daily_report_version_files WHERE file_id = ?)
         AND NOT EXISTS (SELECT 1 FROM weekly_accomplishment_reports WHERE generated_file_id = ?)
-    `).bind(crypto.randomUUID(), now, now, fileId, actor.userId, fileId, fileId, fileId, fileId, fileId, fileId, fileId),
+        AND NOT EXISTS (SELECT 1 FROM announcement_files WHERE file_id = ?)
+    `).bind(crypto.randomUUID(), now, now, fileId, actor.userId, fileId, fileId, fileId, fileId, fileId, fileId, fileId, fileId),
     environment.DB.prepare(`
       DELETE FROM file_assets WHERE id = ? AND owner_user_id = ?
         AND NOT EXISTS (SELECT 1 FROM intern_profiles WHERE profile_file_id = ?)
@@ -542,7 +604,8 @@ export async function deleteFile(
         AND NOT EXISTS (SELECT 1 FROM requirement_submission_files WHERE file_id = ?)
         AND NOT EXISTS (SELECT 1 FROM daily_report_version_files WHERE file_id = ?)
         AND NOT EXISTS (SELECT 1 FROM weekly_accomplishment_reports WHERE generated_file_id = ?)
-    `).bind(fileId, actor.userId, fileId, fileId, fileId, fileId, fileId, fileId, fileId),
+        AND NOT EXISTS (SELECT 1 FROM announcement_files WHERE file_id = ?)
+    `).bind(fileId, actor.userId, fileId, fileId, fileId, fileId, fileId, fileId, fileId, fileId),
   ]);
 
   const [job] = await db.select().from(fileDeletionJobs).where(eq(fileDeletionJobs.fileId, fileId)).limit(1);

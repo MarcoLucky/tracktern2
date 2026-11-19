@@ -10,7 +10,7 @@ export interface VerifiedGoogleIdentity {
 }
 
 export class GoogleAccountError extends Error {
-  constructor(public readonly code: "account_link_conflict" | "account_unavailable") {
+  constructor(public readonly code: "account_link_conflict" | "account_unavailable" | "account_not_registered") {
     super(code);
     this.name = "GoogleAccountError";
   }
@@ -43,6 +43,16 @@ async function findGoogleAccount(environment: { DB: D1Database }, subject: strin
     role: row.role,
     ...(row.role === "INTERN" && row.intern_code ? { internCode: row.intern_code } : {}),
   };
+}
+
+export async function resolveGoogleSignInAccount(
+  environment: { DB: D1Database },
+  identity: VerifiedGoogleIdentity,
+): Promise<IdentityDto> {
+  const account = await findGoogleAccount(environment, identity.subject);
+  if (account) return account;
+  if (await emailExists(environment, identity.email.trim().toLowerCase())) throw accountConflict();
+  throw new GoogleAccountError("account_not_registered");
 }
 
 async function emailExists(environment: { DB: D1Database }, email: string): Promise<boolean> {
