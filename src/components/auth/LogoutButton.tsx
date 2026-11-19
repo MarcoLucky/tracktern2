@@ -16,9 +16,9 @@ export function LogoutButton() {
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-col items-stretch gap-3">
       {request.formError && <span className="sr-only" role="alert">{request.formError}</span>}
-      <Button loading={request.pending} onClick={logout} type="button" variant="secondary">
+      <Button className="w-full focus-visible:outline-white" loading={request.pending} onClick={logout} type="button" variant="secondary">
         Log out
       </Button>
       {request.formError && <FormSummary message={request.formError} requestId={request.requestId} />}

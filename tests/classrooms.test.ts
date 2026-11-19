@@ -1,0 +1,147 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createLocalBindings } from "./helpers/local-d1";
+import type { AuthenticatedActor } from "../src/server/auth/session";
+import {
+  createInstructorClassroom,
+  endInstructorMembership,
+  getInstructorClassroomRoster,
+  getInternClassroomView,
+  joinClassroomByCode,
+  listInstructorClassrooms,
+  listInternClassrooms,
+} from "../src/server/classrooms/service";
+
+const createdAt = "2026-11-19T00:00:00.000Z";
+const instructorA = actor("test-instructor-a", "INSTRUCTOR");
+const instructorB = actor("test-instructor-b", "INSTRUCTOR");
+const internA = actor("test-intern-a", "INTERN");
+const internB = actor("test-intern-b", "INTERN");
+let database: D1Database;
+let dispose: (() => Promise<void>) | undefined;
+
+function actor(userId: string, role: "INTERN" | "INSTRUCTOR"): AuthenticatedActor {
+  const [firstName, lastName] = role === "INTERN" ? ["Test", "Intern"] : ["Test", "Instructor"];
+  return {
+    userId,
+    sessionId: `session-${userId}`,
+    jti: `jti-${userId}`,
+    sessionExpiresAt: "2099-01-01T00:00:00.000Z",
+    role,
+    identity: { id: userId, firstName, lastName, role, ...(role === "INTERN" ? { internCode: "12345" } : {}) },
+  };
+}
+
+async function insertUser(userId: string, role: "INTERN" | "INSTRUCTOR", email: string) {
+  await database.prepare(`
+    INSERT INTO users (
+      id, first_name, last_name, email, normalized_email, role, status, created_at, updated_at
+    ) VALUES (?, 'Test', ?, ?, ?, ?, 'ACTIVE', ?, ?)
+  `).bind(userId, role === "INTERN" ? "Intern" : "Instructor", email, email, role, createdAt, createdAt).run();
+  if (role === "INTERN") {
+    await database.prepare("INSERT INTO intern_profiles (user_id, intern_code) VALUES (?, ?)")
+      .bind(userId, userId === "test-intern-a" ? "11111" : "22222")
+      .run();
+  } else {
+    await database.prepare("INSERT INTO instructor_profiles (user_id) VALUES (?)").bind(userId).run();
+  }
+}
+
+async function insertClassroom(id: string, instructorUserId: string, inviteCode: string, status = "ACTIVE") {
+  await database.prepare(`
+    INSERT INTO classrooms (
+      id, instructor_user_id, name, target_minutes, semester, academic_year,
+      invite_code, status, created_at, updated_at, archived_at
+    ) VALUES (?, ?, 'Test classroom', 6000, 'First Semester', '2026-2027', ?, ?, ?, ?, ?)
+  `).bind(id, instructorUserId, inviteCode, status, createdAt, createdAt, status === "ARCHIVED" ? createdAt : null).run();
+}
+
+describe("classroom lifecycle and membership", () => {
+  beforeAll(async () => {
+    const platform = await createLocalBindings();
+    database = platform.env.DB;
+    dispose = platform.dispose;
+    await insertUser("test-instructor-a", "INSTRUCTOR", "instructor-a@example.invalid");
+    await insertUser("test-instructor-b", "INSTRUCTOR", "instructor-b@example.invalid");
+    await insertUser("test-intern-a", "INTERN", "intern-a@example.invalid");
+    await insertUser("test-intern-b", "INTERN", "intern-b@example.invalid");
+    await insertClassroom("class-a-1", instructorA.userId, "CLASSA01");
+    await insertClassroom("class-a-2", instructorA.userId, "CLASSA02");
+    await insertClassroom("class-b-1", instructorB.userId, "CLASSB01");
+  }, 30_000);
+
+  afterAll(async () => {
+    if (dispose) await dispose();
+  });
+
+  it("creates owned classrooms with unique server-generated codes and lists only the owner’s classes", async () => {
+    const created = await createInstructorClassroom(database, instructorA, {
+      name: "Created class",
+      targetMinutes: 7500,
+      semester: "First Semester",
+      academicYear: "2026-2027",
+      description: "Optional classroom notes",
+    });
+    const another = await createInstructorClassroom(database, instructorA, {
+      name: "Second created class",
+      targetMinutes: 6000,
+      semester: "Second Semester",
+      academicYear: "2026-2027",
+    });
+
+    expect(created.inviteCode).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(another.inviteCode).not.toBe(created.inviteCode);
+    expect(created.description).toBe("Optional classroom notes");
+    expect((await listInstructorClassrooms(database, instructorA)).map((item) => item.id)).toContain(created.id);
+    expect((await listInstructorClassrooms(database, instructorA)).map((item) => item.id)).not.toContain("class-b-1");
+    expect((await listInstructorClassrooms(database, instructorB)).map((item) => item.id)).toEqual(["class-b-1"]);
+    const audit = await database.prepare("SELECT action FROM audit_logs WHERE entity_id = ?").bind(created.id).first<{ action: string }>();
+    expect(audit?.action).toBe("CLASSROOM_CREATED");
+  });
+
+  it("rejects invalid and archived codes with distinct actionable failures", async () => {
+    await expect(joinClassroomByCode(database, internA, "UNKNOWN1"))
+      .rejects.toMatchObject({ status: 404, code: "INVALID_INVITE_CODE" });
+    await expect(joinClassroomByCode(database, internA, "SEED01"))
+      .rejects.toMatchObject({ status: 410, code: "CLASSROOM_CLOSED" });
+  });
+
+  it("allows one join, rejects repeat joins, and blocks an active conflicting classroom", async () => {
+    const first = await joinClassroomByCode(database, internA, "classa01");
+    expect(first.classroomId).toBe("class-a-1");
+    await expect(joinClassroomByCode(database, internA, "CLASSA01"))
+      .rejects.toMatchObject({ status: 409, code: "ALREADY_JOINED" });
+    await expect(joinClassroomByCode(database, internA, "CLASSA02"))
+      .rejects.toMatchObject({ status: 409, code: "ACTIVE_CLASSROOM_EXISTS" });
+  });
+
+  it("ends membership without deleting history so the Intern can join another classroom", async () => {
+    const active = await database.prepare(`
+      SELECT id FROM classroom_memberships WHERE classroom_id = 'class-a-1' AND intern_user_id = ?
+    `).bind(internA.userId).first<{ id: string }>();
+    if (!active) throw new Error("Expected the active membership to exist.");
+    const result = await endInstructorMembership(database, instructorA, "class-a-1", active.id);
+    expect(result.status).toBe("LEFT");
+    const next = await joinClassroomByCode(database, internA, "CLASSA02");
+    expect(next.classroomId).toBe("class-a-2");
+    const history = await database.prepare(`
+      SELECT status FROM classroom_memberships WHERE id = ?
+    `).bind(active.id).first<{ status: string }>();
+    expect(history?.status).toBe("LEFT");
+  });
+
+  it("scopes Instructor rosters and Intern classroom views to the authenticated membership", async () => {
+    await joinClassroomByCode(database, internB, "CLASSB01");
+    const roster = await getInstructorClassroomRoster(database, instructorB, "class-b-1");
+    expect(roster.interns).toHaveLength(1);
+    expect(roster.interns[0].internCode).toBe("22222");
+    await expect(getInstructorClassroomRoster(database, instructorA, "class-b-1"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+
+    await expect(getInternClassroomView(database, internB, "class-a-1"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    const internClasses = await listInternClassrooms(database, internB);
+    expect(internClasses.map((item) => item.id)).toEqual(["class-b-1"]);
+    await expect(getInternClassroomView(database, instructorB, "class-b-1"))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+  });
+});

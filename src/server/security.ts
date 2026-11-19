@@ -73,6 +73,7 @@ export function secureResponse(response: Response, request: Request, requestId: 
   headers.set("X-Frame-Options", "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   headers.set("X-Request-Id", requestId);
   if (url.pathname.startsWith("/api/v1/")) headers.set("Cache-Control", "no-store");
   headers.delete("Access-Control-Allow-Credentials");

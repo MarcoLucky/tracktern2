@@ -152,6 +152,7 @@ export const classrooms = sqliteTable("classrooms", {
   instructorUserId: text("instructor_user_id").notNull().references(() => instructorProfiles.userId),
   name: text("name").notNull(),
   imageFileId: text("image_file_id").references(() => fileAssets.id),
+  description: text("description"),
   targetMinutes: integer("target_minutes").notNull(),
   semester: text("semester").notNull(),
   academicYear: text("academic_year").notNull(),
