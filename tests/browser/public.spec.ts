@@ -10,14 +10,14 @@ test("public navigation works with keyboard and unknown pages are branded", asyn
   await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "QDTR" })).toHaveAttribute("href", "/qdtr");
   await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
-  await expect(nav.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/register");
+  await expect(nav.getByRole("link", { name: "Start free" })).toHaveAttribute("href", "/register");
   await expect(nav.getByRole("link")).toHaveCount(4);
   await page.goto("/qdtr");
   await expect(nav.getByRole("link", { name: "QDTR" })).toHaveAttribute("aria-current", "page");
   await page.goto("/login");
   await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("aria-current", "page");
   await page.goto("/register");
-  await expect(nav.getByRole("link", { name: "Register" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Start free" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("navigation", { name: "Footer navigation" })).toHaveCount(0);
   await page.goto("/does-not-exist");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
@@ -40,7 +40,7 @@ test("public navigation collapses into an accessible menu on mobile and tablet",
     await expect(menu.getByRole("link", { name: "Home" })).toBeVisible();
     await expect(menu.getByRole("link", { name: "QDTR" })).toHaveAttribute("href", "/qdtr");
     await expect(menu.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
-    await expect(menu.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/register");
+    await expect(menu.getByRole("link", { name: "Start free" })).toHaveAttribute("href", "/register");
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
@@ -54,6 +54,43 @@ test("public navigation collapses into an accessible menu on mobile and tablet",
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
   await expect(page.getByRole("button", { name: /navigation menu/ })).toBeHidden();
+});
+
+test("public navigation aligns its links and styles Start free as a black button", async ({ page }) => {
+  for (const width of [375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+
+    let nav = page.getByRole("navigation", { name: "Public navigation" });
+    if (width < 1024) {
+      await page.getByRole("button", { name: "Open navigation menu" }).click();
+      nav = page.locator("#public-mobile-navigation");
+    }
+
+    const links = nav.getByRole("link");
+    const metrics = await links.evaluateAll((elements) => elements.map((element) => {
+      const bounds = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        top: bounds.top,
+        height: bounds.height,
+        display: style.display,
+        alignItems: style.alignItems,
+        backgroundColor: style.backgroundColor,
+        color: style.color,
+      };
+    }));
+
+    expect(metrics).toHaveLength(4);
+    expect(metrics.every((item) => item.display === "flex" && item.alignItems === "center")).toBe(true);
+    expect(Math.max(...metrics.map((item) => item.height)) - Math.min(...metrics.map((item) => item.height))).toBeLessThanOrEqual(1);
+    expect(metrics[3]).toMatchObject({ backgroundColor: "rgb(0, 0, 0)", color: "rgb(255, 255, 255)" });
+
+    if (width >= 1024) {
+      const centers = metrics.map((item) => item.top + item.height / 2);
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+    }
+  }
 });
 
 test("footer is visible on mobile and tablet only on the home page", async ({ page }) => {
@@ -88,7 +125,7 @@ test("navigation stays on the current page when a destination is unavailable", a
   await page.getByRole("button", { name: "Dismiss page navigation message" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
 
-  await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Register" }).click();
+  await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Start free" }).click();
   await expect(page).toHaveURL(/\/register$/);
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 });

@@ -21,7 +21,7 @@ export function ProtectedLayout({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="border-b border-slate-200 bg-white">
           <div className={`mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8 ${authenticated ? "pl-14 xl:pl-6" : ""}`}>
-            <Link aria-label="Ternify home" className={authenticated ? "hidden" : undefined} href="/">
+            <Link aria-label="TernSkool home" className={authenticated ? "hidden" : undefined} href="/">
               <BrandLogo className="h-8 w-32 xl:h-10 xl:w-36" priority />
             </Link>
             {authenticated ? (

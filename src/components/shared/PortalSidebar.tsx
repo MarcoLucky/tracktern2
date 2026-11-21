@@ -101,7 +101,7 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
         id={menuId}
       >
         <div className="flex min-h-[4.5rem] items-center justify-center border-b border-white/10 px-4">
-          <Link aria-label="Ternify home" className="shrink-0" href="/">
+          <Link aria-label="TernSkool home" className="shrink-0" href="/">
             <BrandLogo className="h-9 w-36" priority />
           </Link>
         </div>

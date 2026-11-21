@@ -16,9 +16,9 @@ test("Intern registration redirects to email verification", async ({ page }) => 
   await page.goto("/register");
 
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "An Intern and Instructor reviewing internship progress together." })).toBeHidden();
+  await expect(page.getByRole("img", { name: "An Intern and Instructor reviewing internship progress together." })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
-  await expect(page.getByRole("heading", { name: "Start Your Internship Journey with Ternify." })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Start Your Internship Journey with TernSkool." })).toHaveCount(0);
 
   await page.getByLabel("First Name").fill("Morgan");
   await page.getByLabel("Last Name").fill("Lee");
@@ -141,20 +141,15 @@ for (const viewport of [
   { name: "tablet", width: 768, height: 1024 },
   { name: "desktop", width: 1280, height: 800 },
 ]) {
-  test(`registration layout fits the ${viewport.name} viewport`, async ({ page }) => {
+  test(`registration form card fits the ${viewport.name} viewport`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto("/register");
     await expect(page.getByRole("radio", { name: "Intern" })).toBeVisible();
     await expect(page.getByLabel("First Name")).toBeVisible();
     const artwork = page.getByRole("img", { name: "An Intern and Instructor reviewing internship progress together." });
-    const intro = page.getByRole("heading", { name: "Start Your Internship Journey with Ternify." });
-    if (viewport.width < 1024) {
-      await expect(artwork).toBeHidden();
-      await expect(intro).toBeHidden();
-    } else {
-      await expect(artwork).toBeVisible();
-      await expect(intro).toBeVisible();
-    }
+    const intro = page.getByRole("heading", { name: "Start Your Internship Journey with TernSkool." });
+    await expect(artwork).toHaveCount(0);
+    await expect(intro).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

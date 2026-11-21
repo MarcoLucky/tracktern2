@@ -209,7 +209,7 @@ describe("email verification and password recovery", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({
       message: `You can only send testing emails to your own email address (${email}).`,
     }, { status: 403 })));
-    await processOutbox({ ...env(), RESEND_FROM_EMAIL: "Ternify <onboarding@resend.dev>" }, current.id);
+    await processOutbox({ ...env(), RESEND_FROM_EMAIL: "TernSkool <onboarding@resend.dev>" }, current.id);
     expect(await platform.env.DB.prepare("SELECT status, last_failure_code, sent_at FROM email_outbox WHERE id = ?")
       .bind(current.id).first()).toEqual({ status: "FAILED", last_failure_code: "RESEND_TEST_RECIPIENT_RESTRICTED", sent_at: null });
     expect(JSON.stringify(log.mock.calls)).not.toContain(email);

@@ -131,7 +131,7 @@ export function LoginForm() {
       <Dialog
         open={registerRequired}
         title="Google account not registered"
-        description="This Google account does not have a Ternify account yet. Register before signing in with Google."
+        description="This Google account does not have a TernSkool account yet. Register before signing in with Google."
         onClose={() => setRegisterRequired(false)}
         actions={(
           <>

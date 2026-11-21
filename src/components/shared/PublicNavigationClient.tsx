@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const baseClass = "text-sm font-semibold underline-offset-4 hover:text-blue-800 hover:underline";
+const baseClass = "min-h-10 text-sm font-semibold underline-offset-4 hover:text-blue-800 hover:underline";
 
 export function PublicNavigationClient({ dashboardHref }: { dashboardHref: string | null }) {
   const pathname = usePathname();
@@ -13,7 +13,7 @@ export function PublicNavigationClient({ dashboardHref }: { dashboardHref: strin
     { label: "Home", href: "/" },
     { label: "QDTR", href: "/qdtr" },
     { label: dashboardHref ? "Dashboard" : "Login", href: dashboardHref ?? "/login" },
-    { label: "Register", href: "/register" },
+    { label: "Start free", href: "/register" },
   ];
 
   useEffect(() => {
@@ -33,11 +33,15 @@ export function PublicNavigationClient({ dashboardHref }: { dashboardHref: strin
         ? pathname === href
         : pathname === href || pathname.startsWith(`${href}/`);
 
+      const className = label === "Start free"
+        ? `flex min-h-10 items-center justify-center rounded-full bg-black px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 hover:text-white ${mobile ? "w-full" : ""}`
+        : `${mobile ? "flex items-center rounded-md px-3 py-2.5" : "flex items-center"} ${baseClass} ${isActive ? "text-blue-800 underline decoration-2" : "text-slate-700"}`;
+
       return (
         <Link
           key={label}
           aria-current={isActive ? "page" : undefined}
-          className={`${baseClass} ${mobile ? "block rounded-md px-3 py-2.5 text-sm" : ""} ${isActive ? "text-blue-800 underline decoration-2" : "text-slate-700"}`}
+          className={className}
           href={href}
           onClick={mobile ? () => setMobileMenuOpen(false) : undefined}
         >
@@ -49,7 +53,7 @@ export function PublicNavigationClient({ dashboardHref }: { dashboardHref: strin
 
   return (
     <div className="relative flex items-center">
-      <nav aria-label="Public navigation" className="hidden flex-wrap gap-x-6 gap-y-2 lg:flex">
+      <nav aria-label="Public navigation" className="hidden flex-wrap items-center gap-x-6 gap-y-2 lg:flex">
         {renderLinks()}
       </nav>
       <button
