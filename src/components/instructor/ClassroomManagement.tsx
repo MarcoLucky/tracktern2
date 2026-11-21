@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { Alert, Card, EmptyState, Input, Pagination, StatusBadge, Table } from "@/components/shared/controls";
+import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { ConfirmDialog } from "@/components/shared/dialog";
 import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
+import { COURSE_OPTIONS } from "@/shared/courses";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
 type Classroom = {
   id: string;
   name: string;
+  course: string | null;
   targetMinutes: number;
   semester: string;
   academicYear: string;
@@ -45,6 +47,7 @@ type RosterResponse = {
 
 type SettingsForm = {
   name: string;
+  course: string;
   targetHours: string;
   semester: string;
   academicYear: string;
@@ -52,6 +55,7 @@ type SettingsForm = {
 
 type SettingsUpdate = Partial<{
   name: string;
+  course: string;
   targetHours: number;
   semester: string;
   academicYear: string;
@@ -71,6 +75,7 @@ const sections = [
 function formFor(classroom: Classroom): SettingsForm {
   return {
     name: classroom.name,
+    course: classroom.course ?? "",
     targetHours: String(classroom.targetMinutes / 60),
     semester: classroom.semester,
     academicYear: classroom.academicYear,
@@ -164,6 +169,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
     const changes: SettingsUpdate = {};
     if (form.name.trim() !== classroom.name) changes.name = form.name.trim();
+    if (form.course !== (classroom.course ?? "")) changes.course = form.course;
     if (targetMinutes !== classroom.targetMinutes) changes.targetHours = targetHours;
     if (form.semester.trim() !== classroom.semester) changes.semester = form.semester.trim();
     if (form.academicYear.trim() !== classroom.academicYear) changes.academicYear = form.academicYear.trim();
@@ -301,9 +307,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                         <tr key={intern.membershipId}>
                           <td>
                             <p className="font-semibold text-slate-950">{intern.firstName} {intern.lastName}</p>
-                            {(intern.course || intern.companyName || intern.companyLocation) && (
+                            {(intern.companyName || intern.companyLocation) && (
                               <p className="mt-1 max-w-md text-xs text-slate-600">
-                                {[intern.course, intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
+                                {[intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
                               </p>
                             )}
                           </td>
@@ -338,6 +344,17 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                 {form && (
                   <form className="mt-4 space-y-4" onSubmit={collectSettings}>
                     <Input label="Classroom name" maxLength={120} required value={form.name} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+                    <Select
+                      label="Course"
+                      required
+                      value={form.course}
+                      disabled={classroom.status === "ARCHIVED"}
+                      hint="Only Interns with this course can join new memberships. Existing members remain enrolled if you change it."
+                      onChange={(event) => setForm({ ...form, course: event.target.value })}
+                    >
+                      <option value="">Select a course</option>
+                      {COURSE_OPTIONS.map((course) => <option key={course} value={course}>{course}</option>)}
+                    </Select>
                     <Input label="Target hours" type="number" min="0.01" step="any" required value={form.targetHours} disabled={classroom.status === "ARCHIVED" || classroom.targetHoursLocked} onChange={(event) => setForm({ ...form, targetHours: event.target.value })} />
                     {classroom.targetHoursLocked && <p className="text-sm text-slate-600">Target hours are locked because an evaluation exists. Existing evaluations and their history remain unchanged.</p>}
                     <div className="grid gap-4 sm:grid-cols-2">

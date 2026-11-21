@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { SessionKeepAlive } from "@/components/auth/SessionKeepAlive";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { PortalIdentity } from "@/components/shared/PortalIdentity";
 import { PortalSidebar } from "@/components/shared/PortalSidebar";
 
 export function ProtectedLayout({
@@ -23,7 +24,11 @@ export function ProtectedLayout({
             <Link aria-label="Ternify home" className={authenticated ? "hidden" : undefined} href="/">
               <BrandLogo className="h-8 w-32 xl:h-10 xl:w-36" priority />
             </Link>
-            <p className="ml-auto text-sm text-slate-600">{role} portal</p>
+            {authenticated ? (
+              <PortalIdentity role={role} />
+            ) : (
+              <p className="ml-auto text-sm text-slate-600">{role} portal</p>
+            )}
           </div>
         </header>
         <main id="main-content" tabIndex={-1} className="mx-auto flex min-w-0 w-full max-w-7xl flex-1 flex-col px-4 py-6 outline-none sm:px-6 sm:py-8 lg:px-8">

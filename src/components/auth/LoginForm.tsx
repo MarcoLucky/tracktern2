@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Alert, Button, FormSummary, Input, PasswordInput } from "@/components/shared/controls";
 import { Dialog } from "@/components/shared/dialog";
 import { googleOAuthErrors } from "@/components/auth/googleOAuthErrors";
-import type { ApiSuccess, IdentityDto } from "@/shared/api";
+import type { AccountProfileDto, ApiSuccess, IdentityDto } from "@/shared/api";
 import { apiRequest } from "@/shared/api-client";
 import { useApiRequest } from "@/shared/use-api-request";
 
@@ -24,6 +24,8 @@ export function LoginForm() {
     else if (errorCode) setOauthError(googleOAuthErrors[errorCode] ?? "Google sign-in could not be completed. Please try again.");
     if (query.get("verified") === "1") setSuccessMessage("Email verified. You can now sign in.");
     if (query.get("reset") === "1") setSuccessMessage("Password reset. Sign in with your new password.");
+    if (query.get("notice") === "email-changed") setSuccessMessage("Your login email was changed. Sign in with your new email.");
+    if (query.get("notice") === "password-changed") setSuccessMessage("Your password was changed. Sign in with your new password.");
   }, []);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function LoginForm() {
         method: "POST",
         body: { email, password },
       });
-      return apiRequest<IdentityDto>("/api/v1/auth/me");
+      return apiRequest<AccountProfileDto>("/api/v1/auth/me");
     });
     if (currentUser) {
       window.location.assign(currentUser.data.role === "INTERN" ? "/intern" : "/instructor");

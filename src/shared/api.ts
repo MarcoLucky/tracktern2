@@ -10,6 +10,30 @@ export type RequirementStatus = "OPEN" | "CLOSED" | "ARCHIVED";
 export type SubmissionStatus = "SUBMITTED" | "ACCEPTED" | "NEEDS_REVISION";
 export type EvaluationStatus = "DRAFT" | "PUBLISHED";
 
+export interface AccountProfileBaseDto {
+  id: string;
+  firstName: string;
+  lastName: string;
+  role: AccountRole;
+  email: string;
+  emailVerifiedAt: string | null;
+  pendingEmail: string | null;
+  contactNumber: string | null;
+  profileImage: import("./files").FileMetadataDto | null;
+}
+
+export type AccountProfileDto =
+  | (AccountProfileBaseDto & {
+    role: "INTERN";
+    internCode: string;
+    companyName: string | null;
+    companyLocation: string | null;
+    course: string | null;
+  })
+  | (AccountProfileBaseDto & {
+    role: "INSTRUCTOR";
+  });
+
 export interface IdentityDto {
   id: string;
   firstName: string;

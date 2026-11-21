@@ -71,6 +71,13 @@
       "when": 1795099180151,
       "tag": "0009_announcement_attachment_purpose",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795277447430,
+      "tag": "0010_typical_valeria_richards",
+      "breakpoints": true
     }
   ]
 }

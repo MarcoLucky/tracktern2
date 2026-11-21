@@ -81,6 +81,9 @@ export function FileUpload({
   parentId,
   value,
   onChange,
+  showFileName = true,
+  showUploadedFiles = true,
+  replaceExisting = false,
   disabled = false,
   deleteOnRemove = true,
   onBusyChange,
@@ -89,6 +92,9 @@ export function FileUpload({
   parentId?: string;
   value: FileMetadataDto[];
   onChange: (files: FileMetadataDto[]) => void;
+  showFileName?: boolean;
+  showUploadedFiles?: boolean;
+  replaceExisting?: boolean;
   disabled?: boolean;
   deleteOnRemove?: boolean | ((file: FileMetadataDto) => boolean);
   onBusyChange?: (busy: boolean) => void;
@@ -101,7 +107,7 @@ export function FileUpload({
   const controllers = useRef(new Map<string, AbortController>());
   const valueRef = useRef(value);
   valueRef.current = value;
-  const count = value.length + pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length;
+  const count = (replaceExisting ? 0 : value.length) + pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length;
   const full = count >= policy.maxFiles;
 
   useEffect(() => {
@@ -151,7 +157,7 @@ export function FileUpload({
         signal: controller.signal,
       });
       controllers.current.delete(item.id);
-      const next = [...valueRef.current, completed.data];
+      const next = replaceExisting ? [completed.data] : [...valueRef.current, completed.data];
       valueRef.current = next;
       onChange(next);
       setPending((current) => current.filter((pendingItem) => pendingItem.id !== item.id));
@@ -179,7 +185,8 @@ export function FileUpload({
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!selected.length) return;
-    const available = Math.max(0, policy.maxFiles - value.length - pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length);
+    const existingCount = replaceExisting ? 0 : value.length;
+    const available = Math.max(0, policy.maxFiles - existingCount - pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length);
     const additions: PendingFile[] = [];
     for (const file of selected.slice(0, available)) {
       if (file.size < 1 || file.size > policy.maxBytes) {
@@ -238,12 +245,12 @@ export function FileUpload({
 
       {notice && <p role="alert" className="text-sm text-red-800">{notice}</p>}
 
-      {value.length > 0 && (
+      {showUploadedFiles && value.length > 0 && (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
           {value.map((file) => (
             <li key={file.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
               <div className="min-w-0">
-                <PrivateFileLink file={file} />
+                {showFileName && <PrivateFileLink file={file} />}
                 <p className="mt-1 text-xs text-slate-600">{file.mimeType} · {formatFileSize(file.sizeBytes)} · Uploaded</p>
               </div>
               <Button type="button" variant="ghost" disabled={disabled} onClick={() => void removeUploaded(file)}>Remove</Button>
@@ -258,7 +265,7 @@ export function FileUpload({
             <li key={item.id} className="rounded-lg border border-slate-200 p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="break-all text-sm font-medium text-slate-900">{item.file.name || "Uploaded file"}</p>
+                  {showFileName && <p className="break-all text-sm font-medium text-slate-900">{item.file.name || "Uploaded file"}</p>}
                 <p className={`mt-1 text-sm ${item.status === "error" ? "text-red-800" : "text-slate-600"}`}>
                     {item.message ?? (item.status === "uploading" ? `Uploading ${item.progress}%` : item.status === "confirming" ? "Confirming upload…" : item.status === "queued" ? "Preparing upload…" : "Upload cancelled.")}
                   </p>

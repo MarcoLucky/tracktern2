@@ -2,6 +2,7 @@ import { z } from "zod";
 import { env } from "cloudflare:workers";
 import { resolveSession, requireActor } from "@/server/auth/session";
 import { handleApi, parseJson, RequestError, requestId, success } from "@/server/http";
+import { COURSE_OPTIONS } from "@/shared/courses";
 import {
   getInstructorClassroomDetail,
   updateInstructorClassroom,
@@ -14,6 +15,7 @@ const targetHoursSchema = z.number().positive().refine(
 );
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
+  course: z.enum(COURSE_OPTIONS).optional(),
   targetHours: targetHoursSchema.optional(),
   semester: z.string().trim().min(1).max(60).optional(),
   academicYear: z.string().trim().min(1).max(20).optional(),
