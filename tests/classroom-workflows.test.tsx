@@ -33,6 +33,90 @@ function response(data: unknown, meta?: unknown): Response {
 }
 
 describe("classroom requirement and accomplishment views", () => {
+  it("sorts Intern requirements by due date and can sort by newest posted", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      requirements: [
+        {
+          id: "older-requirement",
+          title: "Older requirement",
+          instructions: "Older instructions.",
+          deadlineAt: "2026-11-24T10:00:00.000Z",
+          status: "OPEN",
+          createdAt: "2026-11-22T00:00:00.000Z",
+          latestSubmission: null,
+        },
+        {
+          id: "newer-requirement",
+          title: "Newer requirement",
+          instructions: "Newer instructions.",
+          deadlineAt: "2026-11-26T10:00:00.000Z",
+          status: "OPEN",
+          createdAt: "2026-11-23T00:00:00.000Z",
+          latestSubmission: null,
+        },
+      ],
+    })));
+    render(<InternRequirements />);
+
+    const titles = await screen.findAllByRole("heading", { level: 2 });
+    expect(titles.map((title) => title.textContent)).toEqual(["Older requirement", "Newer requirement"]);
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "recently-posted" } });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent))
+      .toEqual(["Newer requirement", "Older requirement"]);
+  });
+
+  it("searches requirements and filters by submission status with counts", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      requirements: [
+        {
+          id: "todo-requirement",
+          title: "Research notes",
+          instructions: "Gather archival citations.",
+          deadlineAt: "2026-11-24T10:00:00.000Z",
+          status: "OPEN",
+          createdAt: "2026-11-22T00:00:00.000Z",
+          latestSubmission: null,
+        },
+        {
+          id: "submitted-requirement",
+          title: "Monthly report",
+          instructions: "Record field sampling.",
+          deadlineAt: "2026-11-25T10:00:00.000Z",
+          status: "OPEN",
+          createdAt: "2026-11-23T00:00:00.000Z",
+          latestSubmission: { status: "SUBMITTED" },
+        },
+        {
+          id: "accepted-requirement",
+          title: "Safety checklist",
+          instructions: "Review signed forms.",
+          deadlineAt: "2026-11-26T10:00:00.000Z",
+          status: "OPEN",
+          createdAt: "2026-11-24T00:00:00.000Z",
+          latestSubmission: { status: "ACCEPTED" },
+        },
+      ],
+    })));
+    render(<InternRequirements />);
+
+    const filters = await screen.findByRole("group", { name: "Filter requirements" });
+    expect(within(filters).getByRole("button", { name: "All 3" })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "To do 1" })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "Submitted 1" })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "Accepted 1" })).toBeTruthy();
+
+    fireEvent.click(within(filters).getByRole("button", { name: "Submitted 1" }));
+    expect(screen.getByRole("heading", { name: "Monthly report" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Research notes" })).toBeNull();
+
+    fireEvent.click(within(filters).getByRole("button", { name: "All 3" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search requirements" }), {
+      target: { value: "citations" },
+    });
+    expect(screen.getByRole("heading", { name: "Research notes" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Monthly report" })).toBeNull();
+  });
+
   it("shows posted dates without status badges and links Intern requirement actions to a page", async () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(response({
@@ -132,6 +216,8 @@ describe("classroom requirement and accomplishment views", () => {
     expect(screen.queryByText("Add the missing date.")).toBeNull();
     const submitLink = screen.getByRole("link", { name: "Submit" });
     expect(submitLink.getAttribute("href")).toBe("/intern/requirements/requirement-a");
+    expect(screen.getByRole("link", { name: "Download template" }).getAttribute("href"))
+      .toBe("/api/v1/files/template-file/download");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -177,16 +263,22 @@ describe("classroom requirement and accomplishment views", () => {
     render(<InternRequirementSubmission requirementId="requirement-a" />);
 
     const submissionTitle = await screen.findByRole("heading", { level: 1, name: "My submission" });
-    expect(submissionTitle.parentElement?.contains(screen.getByText("Revision needed"))).toBe(true);
+    expect(submissionTitle.parentElement?.parentElement?.contains(screen.getByText("Revision needed"))).toBe(true);
     expect(screen.queryByRole("heading", { level: 2, name: "My submission" })).toBeNull();
-    expect(screen.getByText(/Submitted:/)).toBeTruthy();
-    expect(screen.getByText(/Comment:/)).toBeTruthy();
-    expect(screen.getByText("Submitted File:")).toBeTruthy();
+    expect(screen.getByText(/^Submitted\s+Nov/)).toBeTruthy();
+    expect(screen.getByText("Your comment")).toBeTruthy();
+    expect(screen.getByText("Submitted File")).toBeTruthy();
+    expect(screen.getAllByText(/^(Template|Submitted File)$/).map((label) => label.textContent))
+      .toEqual(["Template", "Submitted File"]);
+    expect(screen.queryByText("Reviewed")).toBeNull();
+    expect(screen.queryByText("Accepted")).toBeNull();
+    expect(screen.getByRole("link", { name: "Download" }).getAttribute("href"))
+      .toBe("/api/v1/files/submitted-file/download");
     expect(screen.getByText("Instructor feedback")).toBeTruthy();
     expect(screen.getByLabelText("Comment")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "worksheet.pdf" }).getAttribute("href"))
-      .toBe("/api/v1/files/template-file/download");
-    fireEvent.click(screen.getByRole("button", { name: /submission\.pdf/ }));
+    expect(screen.getByRole("link", { name: "Open template" }).getAttribute("href"))
+      .toBe("/api/v1/files/template-file/download?inline=1");
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const filePreview = await screen.findByRole("dialog", { name: "File preview" });
     expect(within(filePreview).getByTitle("Document preview").getAttribute("src"))
       .toBe("/api/v1/files/submitted-file/download?inline=1");
@@ -225,10 +317,11 @@ describe("classroom requirement and accomplishment views", () => {
     render(<InternRequirementSubmission requirementId="requirement-a" />);
 
     const submissionTitle = await screen.findByRole("heading", { level: 1, name: "My submission" });
-    expect(submissionTitle.parentElement?.contains(screen.getByText("Accepted"))).toBe(true);
-    expect(screen.getByText(/Submitted:/)).toBeTruthy();
-    expect(screen.queryByText(/Comment:/)).toBeNull();
-    expect(screen.queryByText("Submitted File:")).toBeNull();
+    expect(submissionTitle.parentElement?.parentElement?.contains(screen.getByText("Accepted"))).toBe(true);
+    expect(screen.getByText(/^Submitted\s+Nov/)).toBeTruthy();
+    expect(screen.queryByText("Your comment")).toBeNull();
+    expect(screen.queryByText("Submitted File")).toBeNull();
+    expect(screen.queryByText("Reviewed")).toBeNull();
     expect(screen.queryByText("Your submission has been accepted.")).toBeNull();
     expect(screen.getByText("Instructor feedback")).toBeTruthy();
     expect(screen.getByText("Your work is complete.")).toBeTruthy();

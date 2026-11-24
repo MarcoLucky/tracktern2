@@ -155,7 +155,10 @@ export function InternRequirementSubmission({
     <section className="space-y-5">
       <ButtonLink href={returnHref} variant="secondary">Back to requirements</ButtonLink>
       <header className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <h1 className="ui-heading-1 min-w-0 break-words text-slate-950">My submission</h1>
+        <div className="min-w-0">
+          <h1 className="ui-heading-1 min-w-0 break-words text-slate-950">My submission</h1>
+          {latest && <p className="mt-1 text-slate-600">Submitted {formatDateTime(latest.submittedAt)}</p>}
+        </div>
         {latest && <StatusBadge variant={statusVariant(latest.status)}>{statusLabel(latest.status)}</StatusBadge>}
       </header>
 
@@ -173,28 +176,43 @@ export function InternRequirementSubmission({
           {submitError && <p role="alert" className="text-sm text-red-700">{submitError}</p>}
           {submitMessage && <Alert>{submitMessage}</Alert>}
           {detail.template && (
-            <p className="text-sm">
-              Template: <PrivateFileLink file={detail.template} />
-            </p>
+            <Card className="w-full max-w-xs space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Template</p>
+              <div className="flex min-w-0 items-center gap-2">
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-semibold text-slate-700">
+                  {detail.template.originalName.includes(".")
+                    ? detail.template.originalName.split(".").pop()?.toUpperCase() ?? "FILE"
+                    : "FILE"}
+                </span>
+                <p className="min-w-0 break-words text-sm font-medium text-slate-950 [overflow-wrap:anywhere]">
+                  {detail.template.originalName}
+                </p>
+              </div>
+              <PrivateFileLink
+                file={detail.template}
+                inline={detail.template.mimeType === "application/pdf" || detail.template.mimeType.startsWith("image/")}
+                className="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              >
+                Open template
+              </PrivateFileLink>
+            </Card>
           )}
 
-          <Card className="space-y-4">
+          <Card className="space-y-6">
             {latest ? (
               <>
-                <p className="text-sm text-slate-600">
-                  <span className="font-semibold text-slate-900">Submitted:</span> {formatDateTime(latest.submittedAt)}
-                </p>
-                {latest.comment && (
-                  <p className="whitespace-pre-wrap text-sm text-slate-700">
-                    <span className="font-semibold text-slate-900">Comment:</span> {latest.comment}
-                  </p>
-                )}
                 {latest.files.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-sm font-semibold text-slate-900">Submitted File:</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {latest.files.map((file) => <PrivateFilePreviewCard key={file.id} file={file} />)}
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Submitted File</p>
+                    <div className="space-y-2">
+                      {latest.files.map((file) => <PrivateFilePreviewCard key={file.id} file={file} layout="row" />)}
                     </div>
+                  </div>
+                )}
+                {latest.comment && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Your comment</p>
+                    <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-4 text-slate-700">{latest.comment}</p>
                   </div>
                 )}
                 {latest.feedback && (

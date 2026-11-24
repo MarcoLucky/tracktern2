@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatDate, formatDateTime } from "@/shared/date-format";
+import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/shared/controls";
 import { Button, ButtonLink } from "@/components/shared/button";
+import { PrivateFileLink } from "@/components/shared/FileUpload";
 import { PageTitle } from "@/components/shared/page-title";
 
 type Requirement = {
@@ -14,10 +16,13 @@ type Requirement = {
   deadlineAt: string;
   status: "OPEN" | "CLOSED" | "ARCHIVED";
   createdAt: string;
+  template: FileMetadataDto | null;
   latestSubmission: { status: "SUBMITTED" | "ACCEPTED" | "NEEDS_REVISION" } | null;
 };
 
 type RequirementListResponse = { requirements: Requirement[] };
+type RequirementFilter = "all" | "todo" | "submitted" | "accepted";
+type RequirementSort = "due-soonest" | "recently-posted";
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
@@ -31,7 +36,7 @@ function requirementCardStatus(
   if (latest) {
     if (latest.status === "ACCEPTED") return { label: "Accepted", variant: "success" as const };
     if (latest.status === "NEEDS_REVISION") return { label: "Revision needed", variant: "danger" as const };
-    return { label: "Submitted", variant: "warning" as const };
+    return { label: "Submitted · awaiting review", variant: "warning" as const };
   }
   if (status === "ARCHIVED") return { label: "Archived", variant: "neutral" as const };
   if (status === "CLOSED" || deadlinePassed) return { label: "Closed", variant: "neutral" as const };
@@ -42,6 +47,9 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
   const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<RequirementFilter>("all");
+  const [sortBy, setSortBy] = useState<RequirementSort>("due-soonest");
 
   const loadRequirements = useCallback(async () => {
     setLoadError("");
@@ -56,6 +64,33 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
   }, []);
 
   useEffect(() => { void loadRequirements(); }, [loadRequirements]);
+
+  const requirementCounts = {
+    all: requirements.length,
+    todo: requirements.filter(({ latestSubmission }) => !latestSubmission || latestSubmission.status === "NEEDS_REVISION").length,
+    submitted: requirements.filter(({ latestSubmission }) => latestSubmission?.status === "SUBMITTED").length,
+    accepted: requirements.filter(({ latestSubmission }) => latestSubmission?.status === "ACCEPTED").length,
+  };
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+  const visibleRequirements = requirements
+    .filter((requirement) => {
+      if (activeFilter === "todo") return !requirement.latestSubmission || requirement.latestSubmission.status === "NEEDS_REVISION";
+      if (activeFilter === "submitted") return requirement.latestSubmission?.status === "SUBMITTED";
+      if (activeFilter === "accepted") return requirement.latestSubmission?.status === "ACCEPTED";
+      return true;
+    })
+    .filter((requirement) => {
+      if (!normalizedSearch) return true;
+      return [
+        requirement.title,
+        requirement.instructions,
+        requirement.template?.originalName ?? "",
+      ].some((value) => value.toLocaleLowerCase().includes(normalizedSearch));
+    })
+    .sort((first, second) => sortBy === "due-soonest"
+      ? Date.parse(first.deadlineAt) - Date.parse(second.deadlineAt)
+        || Date.parse(second.createdAt) - Date.parse(first.createdAt)
+      : Date.parse(second.createdAt) - Date.parse(first.createdAt));
 
   return (
     <section>
@@ -75,7 +110,54 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
         <EmptyState title="No requirements available" description="Your Instructor has not posted any requirements for your active classroom." />
       ) : (
         <div className="space-y-4">
-          {requirements.map((requirement) => {
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <label className="sr-only" htmlFor="requirement-search">Search requirements</label>
+              <input
+                id="requirement-search"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search requirements"
+                className="block min-w-0 w-full flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm placeholder:text-slate-500 focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+              />
+              <div className="flex items-center gap-2 sm:shrink-0">
+                <label htmlFor="requirement-sort" className="shrink-0 text-sm text-slate-600">Sort by</label>
+                <select
+                  id="requirement-sort"
+                  value={sortBy}
+                  onChange={(event) => setSortBy(event.target.value as RequirementSort)}
+                  className="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                >
+                  <option value="due-soonest">Due soonest</option>
+                  <option value="recently-posted">Newest posted</option>
+                </select>
+              </div>
+            </div>
+            <div aria-label="Filter requirements" className="flex flex-wrap gap-2" role="group">
+              {([
+                ["all", "All"],
+                ["todo", "To do"],
+                ["submitted", "Submitted"],
+                ["accepted", "Accepted"],
+              ] as const).map(([filter, label]) => (
+                <Button
+                  key={filter}
+                  type="button"
+                  variant={activeFilter === filter ? "primary" : "secondary"}
+                  aria-pressed={activeFilter === filter}
+                  className="min-h-9 rounded-full px-3 py-1 text-xs shadow-none"
+                  onClick={() => setActiveFilter(filter)}
+                >
+                  {label} {requirementCounts[filter]}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {visibleRequirements.length === 0 ? (
+            <EmptyState title="No matching requirements" description="Try changing your search or status filter." />
+          ) : visibleRequirements.map((requirement) => {
             const latest = requirement.latestSubmission;
             const deadlinePassed = Date.now() > Date.parse(requirement.deadlineAt);
             const cardStatus = requirementCardStatus(requirement.status, latest, deadlinePassed);
@@ -97,13 +179,21 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
                   <p className="text-sm text-slate-600">Posted: {formatDate(requirement.createdAt)}</p>
                 </div>
                 <p className="line-clamp-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{requirement.instructions}</p>
-                <div className="flex items-center justify-between gap-3 xl:justify-start">
+                <div className="flex flex-wrap items-center gap-2">
                   <ButtonLink href={href} variant="secondary" className="shrink-0 whitespace-nowrap">
                     {canSubmit ? "Submit" : latest ? "View submission" : "View details"}
                   </ButtonLink>
-                  <span className="shrink-0 xl:hidden">
+                  <span className="ml-auto shrink-0 xl:hidden">
                     <StatusBadge variant={cardStatus.variant}>{cardStatus.label}</StatusBadge>
                   </span>
+                  {requirement.template && (
+                    <PrivateFileLink
+                      file={requirement.template}
+                      className="inline-flex min-h-10 max-w-full shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                    >
+                      Download template
+                    </PrivateFileLink>
+                  )}
                 </div>
               </Card>
             );

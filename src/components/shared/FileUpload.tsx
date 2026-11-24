@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEventHandler } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEventHandler, type ReactNode } from "react";
 import { apiRequest, ApiError } from "@/shared/api-client";
 import { FILE_POLICIES, type FileMetadataDto, type FilePurpose, type FileUploadIntentDto } from "@/shared/files";
 import { Button } from "./button";
@@ -62,16 +62,28 @@ function xhrUpload(
   return { promise, xhr };
 }
 
-export function PrivateFileLink({ file, inline = false, onClick }: { file: FileMetadataDto; inline?: boolean; onClick?: MouseEventHandler<HTMLAnchorElement> }) {
+export function PrivateFileLink({
+  file,
+  inline = false,
+  onClick,
+  className,
+  children,
+}: {
+  file: FileMetadataDto;
+  inline?: boolean;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+  className?: string;
+  children?: ReactNode;
+}) {
   const query = inline ? "?inline=1" : "";
   return (
     <a
-      className="block min-w-0 max-w-full break-words [overflow-wrap:anywhere] font-medium text-blue-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-700"
+      className={className ?? "block min-w-0 max-w-full break-words [overflow-wrap:anywhere] font-medium text-blue-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-700"}
       href={`/api/v1/files/${encodeURIComponent(file.id)}/download${query}`}
       download={inline ? undefined : file.originalName}
       onClick={onClick}
     >
-      {file.originalName}
+      {children ?? file.originalName}
     </a>
   );
 }
