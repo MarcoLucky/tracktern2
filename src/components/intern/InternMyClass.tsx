@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { classroomBackground } from "@/shared/classroom-background";
+import { formatDate } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, Input, StatusBadge } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
 import { AnnouncementFeed } from "@/components/shared/announcements";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
+import { InternRequirements } from "./InternRequirements";
 
 type MembershipClassroom = {
   id: string;
@@ -73,7 +76,7 @@ export function InternMyClass() {
   const [activeClassroomNotice, setActiveClassroomNotice] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState("");
-  const [joinMessage, setJoinMessage] = useState("");
+  const [joinMessage, setJoinMessage] = useAutoDismissMessage();
   const [viewingClassroom, setViewingClassroom] = useState<MembershipClassroom | null>(null);
   const [classroomDetail, setClassroomDetail] = useState<ClassroomDetail | null>(null);
   const [activeClassroomSection, setActiveClassroomSection] = useState<ClassroomSection>("dtr");
@@ -231,7 +234,7 @@ export function InternMyClass() {
                   <Input
                     label="Joined"
                     readOnly
-                    value={new Date(classroomDetail.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                    value={formatDate(classroomDetail.joinedAt)}
                   />
                 </div>
               </div>
@@ -241,6 +244,15 @@ export function InternMyClass() {
               <AnnouncementFeed classroomId={classroomDetail.id} />
             ) : (
               <EmptyState title="Announcements are unavailable" description="Announcements are shown only while you are actively enrolled in an active classroom." />
+            )
+          ) : classroomDetail && activeClassroomSection === "requirements" ? (
+            classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
+              <InternRequirements showPageTitle={false} />
+            ) : (
+              <EmptyState
+                title="Requirements are unavailable"
+                description="Requirement submissions are available only while you are actively enrolled in an active classroom."
+              />
             )
           ) : classroomDetail ? (
             <EmptyState
@@ -311,7 +323,7 @@ export function InternMyClass() {
 
                       <div className="mt-auto border-t border-slate-100 pt-4">
                         <p className="text-xs text-slate-500">
-                          Joined {new Date(classroom.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                          Joined {formatDate(classroom.joinedAt)}
                         </p>
                         <Button className="mt-3 w-full" type="button" variant="primary" onClick={() => void openClassroom(classroom)}>
                           View classroom

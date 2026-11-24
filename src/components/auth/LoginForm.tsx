@@ -8,13 +8,14 @@ import { googleOAuthErrors } from "@/components/auth/googleOAuthErrors";
 import type { AccountProfileDto, ApiSuccess, IdentityDto } from "@/shared/api";
 import { apiRequest } from "@/shared/api-client";
 import { useApiRequest } from "@/shared/use-api-request";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [registerRequired, setRegisterRequired] = useState(false);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useAutoDismissMessage();
   const request = useApiRequest<ApiSuccess<IdentityDto>>();
 
   useEffect(() => {

@@ -124,13 +124,33 @@ async function authorizeUploadParent(
 
   if (purpose === "REQUIREMENT_TEMPLATE") {
     requireRole(actor, "INSTRUCTOR");
+    const [classroom] = await database
+      .select({ id: classrooms.id, status: classrooms.status, archivedAt: classrooms.archivedAt })
+      .from(classrooms)
+      .where(and(eq(classrooms.id, parentId), eq(classrooms.instructorUserId, actor.userId)))
+      .limit(1);
+    if (classroom) {
+      if (classroom.status !== "ACTIVE" || classroom.archivedAt) {
+        throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
+      }
+      return parentId;
+    }
+
     const [record] = await database
-      .select({ classroomId: requirements.classroomId })
+      .select({
+        classroomId: requirements.classroomId,
+        classroomStatus: classrooms.status,
+        classroomArchivedAt: classrooms.archivedAt,
+      })
       .from(requirements)
+      .innerJoin(classrooms, eq(classrooms.id, requirements.classroomId))
       .where(eq(requirements.id, parentId))
       .limit(1);
     if (!record) notPermitted();
     await requireInstructorClassroom(environment.DB, actor, record.classroomId);
+    if (record.classroomStatus !== "ACTIVE" || record.classroomArchivedAt) {
+      throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
+    }
     return parentId;
   }
 
@@ -142,7 +162,7 @@ async function authorizeUploadParent(
       INNER JOIN classroom_memberships cm ON cm.classroom_id = r.classroom_id
       WHERE r.id = ? AND cm.intern_user_id = ? AND cm.status = 'ACTIVE'
         AND r.status = 'OPEN'
-        AND (r.deadline_at >= ? OR r.allow_late = 1)
+        AND r.deadline_at >= ?
       LIMIT 1
     `).bind(parentId, actor.userId, new Date().toISOString()).first<{ id: string }>();
     if (!record) notPermitted();
@@ -547,7 +567,9 @@ export async function downloadFile(
       "Content-Disposition": safeDisposition(asset.originalName, inline),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Content-Security-Policy": inline && asset.mimeType === "application/pdf"
+        ? "default-src 'none'; frame-ancestors 'self'"
+        : "default-src 'none'; sandbox",
       "Referrer-Policy": "no-referrer",
     },
   });
@@ -555,28 +577,31 @@ export async function downloadFile(
 
 async function hasReferences(environment: FileServiceEnvironment, fileId: string): Promise<boolean> {
   const result = await environment.DB.prepare(`
-    SELECT 1 AS used FROM intern_profiles WHERE profile_file_id = ?
-    UNION ALL SELECT 1 FROM instructor_profiles WHERE profile_file_id = ?
-    UNION ALL SELECT 1 FROM classrooms WHERE image_file_id = ?
-    UNION ALL SELECT 1 FROM requirements WHERE template_file_id = ?
-    UNION ALL SELECT 1 FROM requirement_submission_files WHERE file_id = ?
-    UNION ALL SELECT 1 FROM daily_report_version_files WHERE file_id = ?
-    UNION ALL SELECT 1 FROM weekly_accomplishment_reports WHERE generated_file_id = ?
-    UNION ALL SELECT 1 FROM announcement_files WHERE file_id = ?
-    LIMIT 1
-  `).bind(fileId, fileId, fileId, fileId, fileId, fileId, fileId, fileId).first();
-  return Boolean(result);
+    SELECT (
+      EXISTS (SELECT 1 FROM intern_profiles WHERE profile_file_id = ?)
+      OR EXISTS (SELECT 1 FROM instructor_profiles WHERE profile_file_id = ?)
+      OR EXISTS (SELECT 1 FROM classrooms WHERE image_file_id = ?)
+      OR EXISTS (SELECT 1 FROM requirements WHERE template_file_id = ?)
+      OR EXISTS (SELECT 1 FROM requirement_submission_files WHERE file_id = ?)
+      OR EXISTS (SELECT 1 FROM daily_report_version_files WHERE file_id = ?)
+      OR EXISTS (SELECT 1 FROM weekly_accomplishment_reports WHERE generated_file_id = ?)
+      OR EXISTS (SELECT 1 FROM announcement_files WHERE file_id = ?)
+    ) AS used
+  `).bind(fileId, fileId, fileId, fileId, fileId, fileId, fileId, fileId).first<{ used: number }>();
+  return result?.used === 1;
 }
 
 export async function deleteFile(
   actor: AuthenticatedActor,
   environment: FileServiceEnvironment,
   fileId: string,
+  options: { skipIfReferenced?: boolean } = {},
 ): Promise<void> {
   const db = createDatabase(environment.DB);
   const [asset] = await db.select().from(fileAssets).where(and(eq(fileAssets.id, fileId), eq(fileAssets.ownerUserId, actor.userId))).limit(1);
   if (!asset) genericNotFound();
   if (await hasReferences(environment, fileId)) {
+    if (options.skipIfReferenced) return;
     throw new RequestError(409, "FILE_IN_USE", "This file is attached to a saved record and cannot be removed here.");
   }
 
@@ -612,6 +637,7 @@ export async function deleteFile(
   if (!job) {
     const [stillExists] = await db.select({ id: fileAssets.id }).from(fileAssets).where(eq(fileAssets.id, fileId)).limit(1);
     if (!stillExists) return;
+    if (options.skipIfReferenced && await hasReferences(environment, fileId)) return;
     throw new RequestError(409, "FILE_IN_USE", "This file is attached to a saved record and cannot be removed here.");
   }
   await processDeletionJob(environment, job);

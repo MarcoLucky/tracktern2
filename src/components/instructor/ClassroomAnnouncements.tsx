@@ -8,6 +8,7 @@ import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { AnnouncementCard, type AnnouncementDto } from "@/components/shared/announcements";
 import { FileUpload } from "@/components/shared/FileUpload";
 import type { FileMetadataDto } from "@/shared/files";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type AnnouncementList = { classroomId: string; announcements: AnnouncementDto[] };
 type FormValues = { title: string; body: string };
@@ -27,7 +28,7 @@ export function ClassroomAnnouncements({ classroomId, classroomStatus }: {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [actionMessage, setActionMessage] = useState("");
+  const [actionMessage, setActionMessage] = useAutoDismissMessage();
   const [reloadKey, setReloadKey] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AnnouncementDto | null>(null);

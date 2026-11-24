@@ -8,7 +8,10 @@ import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table 
 import { Button } from "@/components/shared/button";
 import { ConfirmDialog } from "@/components/shared/dialog";
 import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
+import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
+import { ClassroomRequirements } from "@/components/instructor/ClassroomRequirements";
 import { COURSE_OPTIONS } from "@/shared/courses";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
 type Classroom = {
@@ -67,6 +70,7 @@ const sections = [
   { id: "dtr", label: "DTR" },
   { id: "dtr-corrections", label: "DTR Corrections" },
   { id: "requirements", label: "Requirements" },
+  { id: "accomplishment-reports", label: "Accomplishment Reports" },
   { id: "grades-evaluation", label: "Grades & Evaluation" },
   { id: "announcements", label: "Announcements" },
   { id: "settings", label: "Classroom Settings" },
@@ -94,9 +98,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [actionMessage, setActionMessage] = useState("");
+  const [actionMessage, setActionMessage] = useAutoDismissMessage();
   const [settingsError, setSettingsError] = useState("");
-  const [settingsMessage, setSettingsMessage] = useState("");
+  const [settingsMessage, setSettingsMessage] = useAutoDismissMessage();
   const [saving, setSaving] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -387,6 +391,10 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
             </div>
           ) : activeSection === "announcements" ? (
             <ClassroomAnnouncements classroomId={classroomId} classroomStatus={classroom.status} />
+          ) : activeSection === "requirements" ? (
+            <ClassroomRequirements classroomId={classroomId} classroomStatus={classroom.status} />
+          ) : activeSection === "accomplishment-reports" ? (
+            <ClassroomAccomplishments classroomId={classroomId} classroomStatus={classroom.status} />
           ) : (
             <EmptyState
               title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}

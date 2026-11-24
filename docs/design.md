@@ -77,6 +77,7 @@ Empty, Loading, and Error States
 - Every data-driven page must have a deliberate empty state with a helpful next action when appropriate.
 - Use loading skeletons or concise progress indicators for asynchronous content.
 - Explain errors in plain language and provide a retry action when safe.
+- Automatically dismiss non-blocking success or information messages for completed actions after 1.5 seconds. Keep errors, validation messages, and persistent instructions visible until resolved or dismissed.
 6. Responsive and Accessible Behavior
 - Design mobile-first and verify narrow, medium, and wide viewports.
 - Use the project's existing breakpoint system; do not add a second breakpoint convention.

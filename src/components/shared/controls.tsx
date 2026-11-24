@@ -150,11 +150,11 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 const badgeVariants = {
-  neutral: "bg-slate-100 text-slate-800 ring-slate-300",
-  info: "bg-blue-50 text-blue-800 ring-blue-200",
-  success: "bg-green-50 text-green-800 ring-green-200",
-  warning: "bg-amber-50 text-amber-900 ring-amber-200",
-  danger: "bg-red-50 text-red-800 ring-red-200",
+  neutral: "bg-slate-700 text-white ring-slate-700",
+  info: "bg-blue-700 text-white ring-blue-700",
+  success: "bg-green-700 text-white ring-green-700",
+  warning: "bg-amber-700 text-white ring-amber-700",
+  danger: "bg-red-700 text-white ring-red-700",
 };
 
 export function StatusBadge({ children, variant = "neutral" }: { children: ReactNode; variant?: keyof typeof badgeVariants }) {

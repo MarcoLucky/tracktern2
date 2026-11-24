@@ -9,6 +9,7 @@ import { ApiError, apiRequest } from "@/shared/api-client";
 import type { AccountProfileDto, FieldErrors } from "@/shared/api";
 import type { FileMetadataDto } from "@/shared/files";
 import { COURSE_OPTIONS } from "@/shared/courses";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 import { Button } from "./button";
 
 type AccountRole = "INTERN" | "INSTRUCTOR";
@@ -72,7 +73,8 @@ export function AccountSettings({ role }: { role: AccountRole }) {
   const [profileProblem, setProfileProblem] = useState<FormProblem | null>(null);
   const [emailProblem, setEmailProblem] = useState<FormProblem | null>(null);
   const [passwordProblem, setPasswordProblem] = useState<FormProblem | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useAutoDismissMessage();
+  const [noticeError, setNoticeError] = useState("");
   const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [newEmail, setNewEmail] = useState("");
@@ -117,6 +119,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
     setSaving(true);
     setProfileProblem(null);
     setNotice("");
+    setNoticeError("");
     const oldImageId = profile?.profileImage?.id;
     const common = {
       firstName: values.firstName,
@@ -151,7 +154,8 @@ export function AccountSettings({ role }: { role: AccountRole }) {
         try {
           await apiRequest(`/api/v1/files/${encodeURIComponent(oldImageId)}`, { method: "DELETE" });
         } catch {
-          setNotice("Your profile was saved, but the old photo could not be queued for removal.");
+          setNotice("");
+          setNoticeError("Your profile was saved, but the old photo could not be queued for removal.");
         }
       }
     } catch (error) {
@@ -166,6 +170,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
     setEmailBusy(true);
     setEmailProblem(null);
     setNotice("");
+    setNoticeError("");
     try {
       const { data } = await apiRequest<{ requested: true; pendingEmail: string }>("/api/v1/auth/email-change/request", {
         method: "POST",
@@ -223,6 +228,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
       </header>
 
       {notice && <Alert>{notice}</Alert>}
+      {noticeError && <Alert error>{noticeError}</Alert>}
       {profileProblem && <FormSummary message={profileProblem.message} requestId={profileProblem.requestId} />}
       {loading ? (
         <p role="status" className="text-sm text-slate-600">Loading your profile…</p>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
+import { formatDate } from "@/shared/date-format";
 import { Alert, Card, EmptyState, Pagination, StatusBadge } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
@@ -30,9 +31,7 @@ export function AnnouncementCard({ announcement, actions, view = "intern" }: {
 }) {
   const [detailOpen, setDetailOpen] = useState(false);
   const date = announcement.publishedAt ?? announcement.createdAt;
-  const formattedDate = date
-    ? new Date(date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-    : null;
+  const formattedDate = date ? formatDate(date) : null;
   const imageAttachments = announcement.attachments?.filter((file) => file.mimeType.startsWith("image/")) ?? [];
   const otherAttachments = announcement.attachments?.filter((file) => !file.mimeType.startsWith("image/")) ?? [];
 
