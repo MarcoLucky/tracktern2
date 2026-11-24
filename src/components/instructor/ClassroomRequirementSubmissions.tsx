@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatDate, formatDateTime, formatTime } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
-import { Alert, Card, EmptyState, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
+import { Alert, EmptyState, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
 import { Button, ButtonLink } from "@/components/shared/button";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { PrivateFilePreviewCard } from "@/components/shared/PrivateFilePreviewCard";
@@ -204,7 +204,7 @@ export function ClassroomRequirementSubmissions({
       ) : submissions.length === 0 ? (
         <EmptyState title="No submissions yet" description="Submissions from enrolled Interns will appear here." />
       ) : (
-        <Card className="space-y-4">
+        <div className="space-y-4">
           <div className="flex justify-end">
             {classroomActive && (
               <div className="flex flex-wrap gap-2">
@@ -274,7 +274,7 @@ export function ClassroomRequirementSubmissions({
             </tbody>
           </Table>
           <Pagination page={pagination.page} pageCount={pagination.totalPages} onPageChange={setPage} />
-        </Card>
+        </div>
       )}
 
       <Dialog

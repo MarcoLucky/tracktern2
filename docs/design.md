@@ -69,6 +69,7 @@ Tables and DTR Records
 - Use clear column headings and consistent alignment.
 - Align timestamps, hours, IDs, and numeric values consistently; use tabular numbers.
 - Provide pagination, filters, empty states, and loading feedback where the dataset requires them.
+- Do not wrap tables in Card or another white card container. Use the shared Table directly with its own scrollable bordered surface; keep section headings, actions, and pagination outside that table surface.
 - On small screens, use a deliberate scroll container or a readable row/card transformation.
 Status Badges
 - Use consistent semantic variants for Approved, Pending, Revision Needed, Rejected, Submitted, and Due Soon.

@@ -86,20 +86,25 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
 
             return (
               <Card key={requirement.id} className="space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="ui-heading-3 min-w-0 text-xl leading-6 break-words text-slate-950">{requirement.title}</h2>
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h2 className="ui-heading-3 min-w-0 flex-1 truncate text-xl leading-6 text-slate-950" title={requirement.title}>{requirement.title}</h2>
+                    <span className="hidden shrink-0 xl:inline-flex">
                       <StatusBadge variant={cardStatus.variant}>{cardStatus.label}</StatusBadge>
-                    </div>
-                    <p className="mt-1 text-sm font-semibold text-slate-950">Due: {formatDateTime(requirement.deadlineAt)}</p>
+                    </span>
                   </div>
+                  <p className="mt-1 text-sm font-semibold text-slate-950">Due: {formatDateTime(requirement.deadlineAt)}</p>
                   <p className="text-sm text-slate-600">Posted: {formatDate(requirement.createdAt)}</p>
                 </div>
                 <p className="line-clamp-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{requirement.instructions}</p>
-                <ButtonLink href={href} variant="secondary">
-                  {canSubmit ? "Submit" : latest ? "View submission" : "View details"}
-                </ButtonLink>
+                <div className="flex items-center justify-between gap-3 xl:justify-start">
+                  <ButtonLink href={href} variant="secondary" className="shrink-0 whitespace-nowrap">
+                    {canSubmit ? "Submit" : latest ? "View submission" : "View details"}
+                  </ButtonLink>
+                  <span className="shrink-0 xl:hidden">
+                    <StatusBadge variant={cardStatus.variant}>{cardStatus.label}</StatusBadge>
+                  </span>
+                </div>
               </Card>
             );
           })}

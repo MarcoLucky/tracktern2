@@ -5,7 +5,7 @@ import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatDate, formatDateTime } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
-import { Alert, Card, EmptyState, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
+import { Alert, EmptyState, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PrivateFileLink } from "@/components/shared/FileUpload";
@@ -179,7 +179,7 @@ export function ClassroomAccomplishments({
         <EmptyState title="No Accomplishment Reports yet" description="Submitted daily and weekly reports from enrolled Interns will appear here." />
       ) : (
         <>
-          <Card className="space-y-4">
+          <section className="space-y-4">
             <div>
               <h2 className="ui-heading-2 text-slate-950">Daily reports</h2>
               <p className="mt-1 text-sm text-slate-600">{pagination.dailyReports.total} report(s)</p>
@@ -248,9 +248,9 @@ export function ClassroomAccomplishments({
               </Table>
             )}
             <Pagination page={pagination.dailyReports.page} pageCount={pagination.dailyReports.totalPages} onPageChange={setDailyPage} />
-          </Card>
+          </section>
 
-          <Card className="space-y-4">
+          <section className="space-y-4">
             <div>
               <h2 className="ui-heading-2 text-slate-950">Weekly reports</h2>
               <p className="mt-1 text-sm text-slate-600">{pagination.weeklyReports.total} report(s)</p>
@@ -310,7 +310,7 @@ export function ClassroomAccomplishments({
               </Table>
             )}
             <Pagination page={pagination.weeklyReports.page} pageCount={pagination.weeklyReports.totalPages} onPageChange={setWeeklyPage} />
-          </Card>
+          </section>
         </>
       )}
 

@@ -115,9 +115,18 @@ describe("classroom requirement and accomplishment views", () => {
 
     const requirementTitle = await screen.findByText("Weekly evidence");
     expect(requirementTitle.className).toContain("text-xl");
-    expect(requirementTitle.parentElement?.contains(screen.getByText("Revision needed"))).toBe(true);
-    expect(screen.getByText("Due: Nov 25, 2026, 6:00 PM").className).toContain("font-semibold");
-    expect(screen.getByText("Posted: Nov 23, 2026")).toBeTruthy();
+    expect(requirementTitle.className).toContain("truncate");
+    const requirementStatuses = screen.getAllByText("Revision needed");
+    const desktopStatus = requirementStatuses.find((status) => status.parentElement?.className.includes("xl:inline-flex"));
+    const mobileStatus = requirementStatuses.find((status) => status.parentElement?.className.includes("xl:hidden"));
+    expect(requirementTitle.parentElement?.contains(desktopStatus ?? null)).toBe(true);
+    expect(mobileStatus?.parentElement?.className).toContain("xl:hidden");
+    expect(screen.getByRole("link", { name: "Submit" }).parentElement?.contains(mobileStatus ?? null)).toBe(true);
+    const dueDate = screen.getByText("Due: Nov 25, 2026, 6:00 PM");
+    const postedDate = screen.getByText("Posted: Nov 23, 2026");
+    expect(dueDate.className).toContain("font-semibold");
+    expect(dueDate.parentElement).toBe(postedDate.parentElement);
+    expect(dueDate.nextElementSibling).toBe(postedDate);
     expect(screen.getAllByText("Upload the completed PDF.")[0].className).toContain("line-clamp-4");
     expect(screen.queryByText(/^Open$/)).toBeNull();
     expect(screen.queryByText("Add the missing date.")).toBeNull();
@@ -437,6 +446,7 @@ describe("classroom requirement and accomplishment views", () => {
     expect(downloadAllButton.className).toContain("bg-blue-600");
     expect(downloadAllButton.parentElement?.parentElement?.className).toContain("justify-end");
     expect(screen.getByRole("button", { name: "Approve all" }).className).toContain("bg-green-600");
+    expect(screen.getByRole("table", { name: "Requirement submissions" }).closest(".ui-card")).toBeNull();
     expect(Array.from(screen.getAllByRole("columnheader"), (header) => header.textContent))
       .toEqual(["Intern", "Date", "Time submitted", "Status and feedback", "Reviewed at", "Actions"]);
     expect(screen.queryByText("12345")).toBeNull();
@@ -601,6 +611,7 @@ describe("classroom requirement and accomplishment views", () => {
     render(<ClassroomAccomplishments classroomId="class-a" classroomStatus="ACTIVE" />);
 
     expect(await screen.findByText("Completed assigned work.")).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Daily Accomplishment Reports" }).closest(".ui-card")).toBeNull();
     expect(screen.getByRole("link", { name: "evidence.pdf" }).getAttribute("href"))
       .toBe("/api/v1/files/daily-file/download");
     expect(screen.getByRole("button", { name: "Review" })).toBeTruthy();
