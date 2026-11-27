@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `attendance_records_one_incomplete_per_intern_unique` ON `attendance_records` (`intern_user_id`) WHERE "attendance_records"."time_out_at" IS NULL;

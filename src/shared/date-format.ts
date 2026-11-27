@@ -1,31 +1,52 @@
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Asia/Manila",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
+const DEFAULT_TIMEZONE = "Asia/Manila";
 
-const timeFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Asia/Manila",
-  hour: "numeric",
-  minute: "2-digit",
-  hourCycle: "h12",
-});
+function dateFormatter(timeZone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric", year: "numeric" });
+}
+
+function timeFormatter(timeZone: string, includeSeconds = false): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+    ...(includeSeconds ? { second: "2-digit" } : {}),
+    hourCycle: "h12",
+  });
+}
 
 function parseDate(value: string): Date {
-  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00+08:00` : value);
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : value);
 }
 
-export function formatDate(value: string): string {
-  return dateFormatter.format(parseDate(value));
+export function formatDate(value: string, timezone = DEFAULT_TIMEZONE): string {
+  const isLocalDate = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  return dateFormatter(isLocalDate ? "UTC" : timezone).format(parseDate(value));
 }
 
-export function formatTime(value: string): string {
-  return timeFormatter.format(new Date(value));
+export function formatTime(value: string, timezone = DEFAULT_TIMEZONE, includeSeconds = false): string {
+  return timeFormatter(timezone, includeSeconds).format(new Date(value));
 }
 
-export function formatDateTime(value: string | null, fallback = "Not submitted"): string {
+export function formatDateTime(value: string | null, fallback = "Not submitted", timezone = DEFAULT_TIMEZONE): string {
   if (!value) return fallback;
   const date = new Date(value);
-  return `${dateFormatter.format(date)}, ${timeFormatter.format(date)}`;
+  return `${dateFormatter(timezone).format(date)}, ${timeFormatter(timezone).format(date)}`;
+}
+
+export function formatDateTimeInput(value: string, timezone = DEFAULT_TIMEZONE): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (type: Intl.DateTimeFormatPartTypes) => {
+    const selected = parts.find((item) => item.type === type);
+    if (!selected) throw new Error(`The date formatter did not provide ${type}.`);
+    return selected.value;
+  };
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }

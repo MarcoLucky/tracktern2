@@ -1,0 +1,399 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AuthenticatedActor } from "../src/server/auth/session";
+import type { AttendanceEnvironment } from "../src/server/attendance/service";
+import {
+  listInstructorAttendance,
+  listInternAttendance,
+  recordInternAttendanceAction,
+  requestInternAttendanceCorrection,
+  reviewInstructorAttendanceCorrection,
+  undoInternAttendanceTimeIn,
+} from "../src/server/attendance/service";
+import { createLocalBindings } from "./helpers/local-d1";
+
+const createdAt = "2026-01-05T00:00:00.000Z";
+const internActor = actor("seed-intern-0001", "INTERN");
+const instructorActor = actor("seed-instructor-0001", "INSTRUCTOR");
+let database: D1Database;
+let dispose: (() => Promise<void>) | undefined;
+
+function actor(userId: string, role: "INTERN" | "INSTRUCTOR"): AuthenticatedActor {
+  return {
+    userId,
+    sessionId: `session-${userId}`,
+    jti: `jti-${userId}`,
+    sessionExpiresAt: "2099-01-01T00:00:00.000Z",
+    role,
+    identity: {
+      id: userId,
+      firstName: "Test",
+      lastName: role === "INTERN" ? "Intern" : "Instructor",
+      role,
+      ...(role === "INTERN" ? { internCode: "00001" } : {}),
+    },
+  };
+}
+
+function environment(): AttendanceEnvironment {
+  return { DB: database, APP_TIMEZONE: "Asia/Manila" };
+}
+
+async function attendanceCount(userId: string, date: string): Promise<number> {
+  const result = await database.prepare(`
+    SELECT COUNT(*) AS total FROM attendance_records WHERE intern_user_id = ? AND attendance_date = ?
+  `).bind(userId, date).first<{ total: number }>();
+  return Number(result?.total ?? 0);
+}
+
+describe("shared attendance service", () => {
+  beforeAll(async () => {
+    const platform = await createLocalBindings();
+    database = platform.env.DB;
+    dispose = platform.dispose;
+    await database.batch([
+      database.prepare(`
+        UPDATE users SET status = 'ACTIVE', email_verified_at = ?, updated_at = ?
+        WHERE id IN ('seed-intern-0001', 'seed-instructor-0001')
+      `).bind(createdAt, createdAt),
+      database.prepare("UPDATE classrooms SET status = 'ACTIVE', archived_at = NULL WHERE id = 'seed-classroom-0001'"),
+      database.prepare(`
+        UPDATE classroom_memberships SET status = 'ACTIVE', ended_at = NULL
+        WHERE id = 'seed-membership-0001'
+      `),
+      database.prepare(`
+        INSERT INTO users (
+          id, first_name, last_name, email, normalized_email, role, email_verified_at, status, created_at, updated_at
+        ) VALUES (
+          'attendance-intern-b', 'Second', 'Intern', 'attendance-b@example.invalid',
+          'attendance-b@example.invalid', 'INTERN', ?, 'ACTIVE', ?, ?
+        )
+      `).bind(createdAt, createdAt, createdAt),
+      database.prepare("INSERT INTO intern_profiles (user_id, intern_code) VALUES ('attendance-intern-b', '54321')"),
+      database.prepare(`
+        INSERT INTO classroom_memberships (id, classroom_id, intern_user_id, status, joined_at)
+        VALUES ('attendance-membership-b', 'seed-classroom-0001', 'attendance-intern-b', 'ACTIVE', ?)
+      `).bind(createdAt),
+    ]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  afterAll(async () => {
+    if (dispose) await dispose();
+  });
+
+  it("uses Worker timestamps and permits only one time-in and time-out per local date", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-23T01:00:00.000Z"));
+
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-time-in");
+    expect(opened).toMatchObject({
+      attendanceDate: "2026-11-23",
+      timeInAt: "2026-11-23T01:00:00.000Z",
+      timeOutAt: null,
+      renderedMinutes: null,
+      status: "OPEN",
+      timezone: "Asia/Manila",
+    });
+
+    vi.setSystemTime(new Date("2026-11-23T02:00:00.000Z"));
+    const closed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-time-out");
+    expect(closed).toMatchObject({
+      id: opened.id,
+      timeOutAt: "2026-11-23T02:00:00.000Z",
+      renderedMinutes: 60,
+      renderedHours: "1.00",
+      renderedDuration: "1 h 00 m",
+      status: "COMPLETE",
+    });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-duplicate-in"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_ACTION_NOT_ALLOWED" });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-duplicate-out"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_ACTION_NOT_ALLOWED" });
+
+    const history = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(history.attendance.renderedMinutes).toBe(540);
+    expect(history.attendance.todayRenderedMinutes).toBe(60);
+    expect(history.attendance.todayRenderedDuration).toBe("1 h 00 m");
+    expect(history.attendance.selectedMonth).toBe("2026-11");
+    expect(history.attendance.selectedMonthRenderedMinutes).toBeGreaterThanOrEqual(60);
+    expect(history.attendance.currentWeekCompletedDates).toContain("2026-11-23");
+    expect(history.attendance.activeSessionDuration).toBeNull();
+
+    vi.setSystemTime(new Date("2026-11-24T01:00:00.000Z"));
+    const nextDayHistory = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(nextDayHistory.attendance.lastRecord).toEqual({
+      attendanceDate: "2026-11-23",
+      timeOutAt: "2026-11-23T02:00:00.000Z",
+      timezone: "Asia/Manila",
+    });
+  }, 30_000);
+
+  it("allows only the owning Intern to undo a time-in within 30 seconds", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T01:00:00.000Z"));
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-undo-in");
+
+    await expect(undoInternAttendanceTimeIn(environment(), actor("attendance-intern-b", "INTERN"), "request-foreign-undo"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_UNDO_NOT_ALLOWED" });
+
+    vi.setSystemTime(new Date("2026-12-08T01:00:30.000Z"));
+    await undoInternAttendanceTimeIn(environment(), internActor, "request-valid-undo");
+    expect(await attendanceCount(internActor.userId, "2026-12-08")).toBe(0);
+    const undoAudit = await database.prepare(`
+      SELECT COUNT(*) AS total FROM audit_logs
+      WHERE entity_id = ? AND action = 'ATTENDANCE_TIME_IN_UNDONE'
+    `).bind(opened.id).first<{ total: number }>();
+    expect(Number(undoAudit?.total ?? 0)).toBe(1);
+
+    const retried = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-retry-after-undo");
+    vi.setSystemTime(new Date("2026-12-08T01:01:01.000Z"));
+    await expect(undoInternAttendanceTimeIn(environment(), internActor, "request-expired-undo"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_UNDO_EXPIRED" });
+    expect(await attendanceCount(internActor.userId, "2026-12-08")).toBe(1);
+    vi.setSystemTime(new Date("2026-12-08T01:01:31.000Z"));
+    await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-close-after-expired-undo");
+    expect(await attendanceCount(internActor.userId, "2026-12-08")).toBe(1);
+    expect(retried.id).not.toBe(opened.id);
+  }, 30_000);
+
+  it("allows correction requests for completed records and changes totals only after Instructor approval", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-27T01:00:00.000Z"));
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-correction-in");
+
+    vi.setSystemTime(new Date("2026-11-27T08:00:00.000Z"));
+    const completed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-correction-out");
+    const totalBeforeRequest = (await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 })).attendance.renderedMinutes;
+
+    vi.setSystemTime(new Date("2026-11-27T10:00:00.000Z"));
+    const pending = await requestInternAttendanceCorrection(
+      environment(),
+      internActor,
+      opened.id,
+      "2026-11-27T09:30",
+      "2026-11-27T17:00",
+      "My recorded start time needs correction.",
+      "request-completed-correction",
+    );
+    expect(pending).toMatchObject({
+      id: opened.id,
+      timeInAt: completed.timeInAt,
+      timeOutAt: completed.timeOutAt,
+      renderedMinutes: 420,
+      status: "COMPLETE",
+      correctionStatus: "PENDING",
+      correctionRequest: {
+        requestedTimeInAt: "2026-11-27T01:30:00.000Z",
+        requestedTimeOutAt: "2026-11-27T09:00:00.000Z",
+      },
+    });
+    expect((await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 })).attendance.renderedMinutes)
+      .toBe(totalBeforeRequest);
+
+    const rejected = await reviewInstructorAttendanceCorrection(
+      environment(),
+      instructorActor,
+      "seed-classroom-0001",
+      opened.id,
+      "REJECT",
+      undefined,
+      undefined,
+      "Please provide a corrected time.",
+      "reject-completed-correction",
+    );
+    expect(rejected).toMatchObject({
+      timeInAt: completed.timeInAt,
+      timeOutAt: completed.timeOutAt,
+      renderedMinutes: 420,
+      status: "COMPLETE",
+      correctionStatus: "REJECTED",
+    });
+    expect((await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 })).attendance.renderedMinutes)
+      .toBe(totalBeforeRequest);
+
+    await requestInternAttendanceCorrection(
+      environment(),
+      internActor,
+      opened.id,
+      "2026-11-27T09:30",
+      "2026-11-27T17:00",
+      "The correction details are now confirmed.",
+      "request-correction-after-rejection",
+    );
+    const approved = await reviewInstructorAttendanceCorrection(
+      environment(),
+      instructorActor,
+      "seed-classroom-0001",
+      opened.id,
+      "APPROVE",
+      "2026-11-27T09:30",
+      "2026-11-27T17:00",
+      "Approved after reviewing the correction.",
+      "approve-completed-correction",
+    );
+    expect(approved).toMatchObject({
+      timeInAt: "2026-11-27T01:30:00.000Z",
+      timeOutAt: "2026-11-27T09:00:00.000Z",
+      renderedMinutes: 450,
+      status: "COMPLETE",
+      correctionStatus: "APPROVED",
+    });
+    expect((await listInternAttendance(environment(), internActor, {
+      page: 1,
+      pageSize: 50,
+      month: "2026-11",
+    })).attendance.selectedMonthRenderedMinutes).toBeGreaterThan(0);
+    expect((await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 })).attendance.renderedMinutes)
+      .toBe(totalBeforeRequest + 30);
+  });
+
+  it("holds late time-outs for Instructor approval and keeps approved totals under eight hours", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-24T01:00:00.000Z"));
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-late-in");
+    const totalBeforeReview = (await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 }))
+      .attendance.renderedMinutes;
+
+    vi.setSystemTime(new Date("2026-11-24T09:00:01.000Z"));
+    const state = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(state.attendance.permittedAction).toBe("REQUEST_TIMEOUT_REVIEW");
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-late-out"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_REQUIRES_TIMEOUT_REVIEW" });
+
+    const pending = await requestInternAttendanceCorrection(
+      environment(),
+      internActor,
+      opened.id,
+      "2026-11-24T09:00",
+      "2026-11-24T16:00",
+      "I forgot to record my time out.",
+      "request-late-correction",
+    );
+    expect(pending).toMatchObject({
+      id: opened.id,
+      timeOutAt: null,
+      renderedMinutes: null,
+      status: "FLAGGED",
+      correctionStatus: "PENDING",
+    });
+    const historyBeforeApproval = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(historyBeforeApproval.attendance.renderedMinutes).toBe(totalBeforeReview);
+
+    vi.setSystemTime(new Date("2026-11-24T09:01:00.000Z"));
+    await expect(reviewInstructorAttendanceCorrection(
+      environment(),
+      actor("other-instructor", "INSTRUCTOR"),
+      "seed-classroom-0001",
+      opened.id,
+      "APPROVE",
+      "2026-11-24T09:00",
+      "2026-11-24T17:01",
+      "",
+      "request-invalid-review",
+    )).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await expect(reviewInstructorAttendanceCorrection(
+      environment(),
+      instructorActor,
+      "seed-classroom-0001",
+      opened.id,
+      "APPROVE",
+      "2026-11-24T09:00",
+      "2026-11-24T17:01",
+      "",
+      "request-over-limit-review",
+    )).rejects.toMatchObject({ status: 409, code: "ATTENDANCE_MAX_DURATION_EXCEEDED" });
+
+    const approved = await reviewInstructorAttendanceCorrection(
+      environment(),
+      instructorActor,
+      "seed-classroom-0001",
+      opened.id,
+      "APPROVE",
+      "2026-11-24T09:00",
+      "2026-11-24T16:00",
+      "Approved after review.",
+      "request-approved-review",
+    );
+    expect(approved).toMatchObject({
+      timeOutAt: "2026-11-24T08:00:00.000Z",
+      renderedMinutes: 420,
+      status: "COMPLETE",
+      correctionStatus: "APPROVED",
+    });
+    expect((await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 })).attendance.renderedMinutes)
+      .toBe(totalBeforeReview + 420);
+  });
+
+  it("flags a forgotten prior-day time-out and allows the next day's attendance", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-25T01:00:00.000Z"));
+    const priorDay = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-prior-day-in");
+
+    vi.setSystemTime(new Date("2026-11-26T01:00:00.000Z"));
+    const current = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(current.attendance.permittedAction).toBe("TIME_IN");
+    expect(current.attendance.currentAttendance).toBeNull();
+
+    const nextDay = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-next-day-in");
+    expect(nextDay.attendanceDate).toBe("2026-11-26");
+    const history = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(history.attendance.records.find((record) => record.id === priorDay.id)).toMatchObject({
+      status: "FLAGGED",
+      timeOutAt: null,
+      renderedMinutes: null,
+    });
+
+    const request = await requestInternAttendanceCorrection(
+      environment(),
+      internActor,
+      priorDay.id,
+      "2026-11-25T09:00",
+      "2026-11-25T16:00",
+      "I forgot to record my prior-day time out.",
+      "request-prior-day-correction",
+    );
+    expect(request.correctionStatus).toBe("PENDING");
+
+    vi.setSystemTime(new Date("2026-11-26T02:00:00.000Z"));
+    const closed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-next-day-out");
+    expect(closed).toMatchObject({ id: nextDay.id, renderedMinutes: 60, status: "COMPLETE" });
+  });
+
+  it("rejects weekend actions and prevents one Intern from modifying another Intern's record", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-28T02:00:00.000Z"));
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-weekend"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_WEEKEND" });
+    expect(await attendanceCount(internActor.userId, "2026-11-28")).toBe(0);
+
+    vi.setSystemTime(new Date("2026-11-30T01:00:00.000Z"));
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-owned-in");
+    await expect(recordInternAttendanceAction(
+      environment(),
+      actor("attendance-intern-b", "INTERN"),
+      "TIME_OUT",
+      "request-wrong-owner",
+    )).rejects.toMatchObject({ status: 409, code: "ATTENDANCE_ACTION_NOT_ALLOWED" });
+    expect(await attendanceCount(internActor.userId, "2026-11-30")).toBe(1);
+    expect(await attendanceCount("attendance-intern-b", "2026-11-30")).toBe(0);
+    expect(opened.status).toBe("OPEN");
+  });
+
+  it("limits Instructor history and correction reviews to the owning classroom", async () => {
+    const firstPage = await listInstructorAttendance(database, instructorActor, "seed-classroom-0001", {
+      page: 1,
+      pageSize: 2,
+    });
+    expect(firstPage.records).toHaveLength(2);
+    expect(firstPage.pagination.total).toBeGreaterThanOrEqual(5);
+    expect(firstPage.records.every((record) => record.intern.internCode === "00001")).toBe(true);
+
+    await expect(listInstructorAttendance(database, actor("other-instructor", "INSTRUCTOR"), "seed-classroom-0001", {
+      page: 1,
+      pageSize: 20,
+    })).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+});

@@ -1,6 +1,9 @@
 import { RequestError } from "@/server/http";
 
-export type ChallengePurpose = "REGISTRATION_VERIFICATION" | "PASSWORD_RESET" | "EMAIL_CHANGE";
+export type ChallengePurpose =
+  | "REGISTRATION_VERIFICATION"
+  | "PASSWORD_RESET"
+  | "EMAIL_CHANGE";
 export interface ChallengeEnvironment {
   DB: D1Database;
   OTP_HMAC_SECRET?: string;

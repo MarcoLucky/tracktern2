@@ -9,6 +9,7 @@ import { Button } from "@/components/shared/button";
 import { ConfirmDialog } from "@/components/shared/dialog";
 import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
 import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
+import { ClassroomAttendance } from "@/components/instructor/ClassroomAttendance";
 import { ClassroomRequirements } from "@/components/instructor/ClassroomRequirements";
 import { COURSE_OPTIONS } from "@/shared/courses";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
@@ -395,6 +396,8 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
             <ClassroomRequirements classroomId={classroomId} classroomStatus={classroom.status} />
           ) : activeSection === "accomplishment-reports" ? (
             <ClassroomAccomplishments classroomId={classroomId} classroomStatus={classroom.status} />
+          ) : activeSection === "dtr" ? (
+            <ClassroomAttendance classroomId={classroomId} />
           ) : (
             <EmptyState
               title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}

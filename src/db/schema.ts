@@ -204,10 +204,12 @@ export const attendanceRecords = sqliteTable("attendance_records", {
   uniqueIndex("attendance_records_intern_date_unique").on(table.internUserId, table.attendanceDate),
   uniqueIndex("attendance_records_membership_date_unique").on(table.membershipId, table.attendanceDate),
   uniqueIndex("attendance_records_id_membership_unique").on(table.id, table.membershipId),
+  uniqueIndex("attendance_records_one_incomplete_per_intern_unique").on(table.internUserId)
+    .where(sql`${table.timeOutAt} IS NULL AND ${table.status} = 'OPEN'`),
   index("attendance_records_time_out_idx").on(table.timeOutAt),
   check("attendance_records_date_check", sql`${table.attendanceDate} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${table.attendanceDate}, '+0 days') IS NOT NULL AND date(${table.attendanceDate}, '+0 days') = ${table.attendanceDate}`),
   check("attendance_records_status_check", sql`${table.status} IN ('OPEN', 'COMPLETE', 'FLAGGED')`),
-  check("attendance_records_duration_check", sql`julianday(${table.timeInAt}) IS NOT NULL AND ((${table.timeOutAt} IS NULL AND ${table.durationMinutes} IS NULL) OR (${table.timeOutAt} IS NOT NULL AND typeof(${table.durationMinutes}) = 'integer' AND ${table.durationMinutes} >= 0 AND julianday(${table.timeOutAt}) IS NOT NULL AND julianday(${table.timeOutAt}) >= julianday(${table.timeInAt})))`),
+  check("attendance_records_duration_check", sql`julianday(${table.timeInAt}) IS NOT NULL AND ((${table.timeOutAt} IS NULL AND ${table.durationMinutes} IS NULL) OR (${table.timeOutAt} IS NOT NULL AND typeof(${table.durationMinutes}) = 'integer' AND ${table.durationMinutes} >= 0 AND ${table.durationMinutes} <= 480 AND julianday(${table.timeOutAt}) IS NOT NULL AND julianday(${table.timeOutAt}) > julianday(${table.timeInAt}) AND julianday(${table.timeOutAt}) <= julianday(${table.timeInAt}, '+8 hours')))`),
   check("attendance_records_open_check", sql`(${table.status} <> 'OPEN' OR ${table.timeOutAt} IS NULL) AND (${table.status} <> 'COMPLETE' OR ${table.timeOutAt} IS NOT NULL)`),
 ]);
 
@@ -222,13 +224,13 @@ export const dtrCorrectionRequests = sqliteTable("dtr_correction_requests", {
   reviewedBy: text("reviewed_by").references(() => users.id),
   reviewedAt: text("reviewed_at"),
   originalTimeInSnapshot: text("original_time_in_snapshot").notNull(),
-  originalTimeOutSnapshot: text("original_time_out_snapshot").notNull(),
+  originalTimeOutSnapshot: text("original_time_out_snapshot"),
   createdAt: text("created_at").notNull(),
 }, (table) => [
   index("dtr_correction_requests_attendance_status_idx").on(table.attendanceId, table.status),
   uniqueIndex("dtr_correction_requests_one_pending_unique").on(table.attendanceId).where(sql`${table.status} = 'PENDING'`),
   check("dtr_correction_requests_status_check", sql`${table.status} IN ('PENDING', 'APPROVED', 'REJECTED')`),
-  check("dtr_correction_requests_time_check", sql`julianday(${table.requestedTimeIn}) IS NOT NULL AND julianday(${table.requestedTimeOut}) IS NOT NULL AND julianday(${table.originalTimeInSnapshot}) IS NOT NULL AND julianday(${table.originalTimeOutSnapshot}) IS NOT NULL AND julianday(${table.requestedTimeOut}) >= julianday(${table.requestedTimeIn}) AND julianday(${table.originalTimeOutSnapshot}) >= julianday(${table.originalTimeInSnapshot})`),
+  check("dtr_correction_requests_time_check", sql`julianday(${table.requestedTimeIn}) IS NOT NULL AND julianday(${table.requestedTimeOut}) IS NOT NULL AND julianday(${table.originalTimeInSnapshot}) IS NOT NULL AND julianday(${table.requestedTimeOut}) >= julianday(${table.requestedTimeIn}) AND (${table.originalTimeOutSnapshot} IS NULL OR (julianday(${table.originalTimeOutSnapshot}) IS NOT NULL AND julianday(${table.originalTimeOutSnapshot}) >= julianday(${table.originalTimeInSnapshot})))`),
 ]);
 
 export const announcements = sqliteTable("announcements", {

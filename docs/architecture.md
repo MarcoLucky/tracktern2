@@ -34,11 +34,15 @@ Attendance
 - Monday through Friday only. Enforce this on the server using the configured application timezone.
 - Server time is authoritative; never accept a client timestamp as the trusted attendance time.
 - Prevent duplicate active time-ins, time-outs without an active entry, invalid time ordering, and multiple open entries where the policy allows only one.
-- QDTR must use an approved identity-verification step. An Intern ID alone must not authorize attendance.
-- Corrections preserve the original record and capture the request, decision, reason, feedback, and actor.
+- Intern portal writes require an authenticated Intern session and active classroom membership. Public QDTR write endpoints remain disabled until an approved identity factor is available; an Intern ID alone must never authorize attendance.
+- Derive the attendance date from Worker time in `APP_TIMEZONE`; store UTC timestamps and the time-in timezone context. Permit one attendance record per Intern per campus-local date and reject Saturday/Sunday actions.
+- Permit an Intern to undo their own open portal time-in within 30 seconds; enforce the deadline server-side and audit the conditional removal, refusing records already linked to a correction or report.
+- A normal time-out must occur after time-in and within eight elapsed UTC hours. Calculate rendered duration on the server by flooring elapsed UTC time to whole minutes; D1 rejects durations or source intervals over eight hours.
+- If an Intern misses the eight-hour time-out window, flag the incomplete record without rendered hours and allow a later date's time-in. Interns may request corrections to any attendance record, including proposed time-in and time-out values with a reason; only the owning Instructor may approve or reject them. Pending requests do not change completed attendance or its rendered totals. An approved correction must retain the local attendance date and weekday rules, stay within eight elapsed hours, and is calculated from its UTC timestamps.
+- Store original time-in/time-out snapshots with each correction request and record the request, decision, reason, feedback, and actor. Permit only one pending correction per attendance record.
 Rendered Hours and Evaluation
 - Use one shared server-side calculation for rendered hours, remaining hours, progress, dashboards, and evaluation eligibility.
-- Define treatment of pending corrections, overnight shifts, rounding, and timezone boundaries consistently.
+- Apply approved corrections through the correction workflow without erasing original attendance values.
 - Instructor evaluation is permitted only after the Intern reaches the classroom's required rendered hours.
 Reports and Requirements
 - A daily accomplishment report must be linked to an eligible DTR date.

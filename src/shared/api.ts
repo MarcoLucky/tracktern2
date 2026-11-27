@@ -3,6 +3,9 @@ export type FieldErrors = Record<string, string>;
 export type AccountRole = "INTERN" | "INSTRUCTOR";
 export type AccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DISABLED";
 export type AttendanceStatus = "OPEN" | "COMPLETE" | "FLAGGED";
+export type AttendanceAction = "TIME_IN" | "TIME_OUT";
+export type PermittedAttendanceAction = AttendanceAction | "REQUEST_TIMEOUT_REVIEW" | "NONE";
+export type AttendanceCorrectionStatus = CorrectionStatus | "NONE";
 export type ReportStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "NEEDS_REVISION";
 export type WeeklyReportStatus = "GENERATED" | "SUBMITTED" | "APPROVED" | "NEEDS_REVISION";
 export type CorrectionStatus = "PENDING" | "APPROVED" | "REJECTED";
@@ -55,6 +58,56 @@ export interface PaginationMeta {
   pageSize: number;
   total: number;
   totalPages: number;
+}
+
+export interface AttendanceRecordDto {
+  id: string;
+  attendanceDate: string;
+  timeInAt: string;
+  timeOutAt: string | null;
+  renderedMinutes: number | null;
+  renderedHours: string | null;
+  renderedDuration: string | null;
+  timezone: string;
+  status: AttendanceStatus;
+  correctionStatus: AttendanceCorrectionStatus;
+  correctionRequest: {
+    id: string;
+    status: CorrectionStatus;
+    requestedTimeInAt: string;
+    requestedTimeOutAt: string;
+    reason: string;
+    createdAt: string;
+  } | null;
+  classroom: { id: string; name: string };
+}
+
+export interface InstructorAttendanceRecordDto extends Omit<AttendanceRecordDto, "correctionStatus" | "classroom"> {
+  intern: { id: string; firstName: string; lastName: string; internCode: string };
+}
+
+export interface InternAttendanceDto {
+  internFirstName: string;
+  serverTime: string;
+  timezone: string;
+  localDate: string;
+  isWeekday: boolean;
+  permittedAction: PermittedAttendanceAction;
+  activeMembership: { id: string; classroomId: string; classroomName: string } | null;
+  currentAttendance: AttendanceRecordDto | null;
+  lastRecord: { attendanceDate: string; timeOutAt: string; timezone: string } | null;
+  todayRenderedMinutes: number;
+  todayRenderedHours: string;
+  todayRenderedDuration: string;
+  currentMonthRenderedDuration: string;
+  currentWeekCompletedDates: string[];
+  selectedMonth: string;
+  selectedMonthRenderedMinutes: number;
+  selectedMonthRenderedHours: string;
+  activeSessionDuration: string | null;
+  renderedMinutes: number;
+  renderedHours: string;
+  records: AttendanceRecordDto[];
 }
 
 export type { FileMetadataDto } from "./files";

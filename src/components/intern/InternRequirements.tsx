@@ -175,8 +175,23 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
                       <StatusBadge variant={cardStatus.variant}>{cardStatus.label}</StatusBadge>
                     </span>
                   </div>
-                  <p className="mt-1 text-sm font-semibold text-slate-950">Due: {formatDateTime(requirement.deadlineAt)}</p>
-                  <p className="text-sm text-slate-600">Posted: {formatDate(requirement.createdAt)}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-5 text-slate-600">
+                    <span className="flex items-center gap-1.5 whitespace-nowrap">
+                      <svg aria-hidden="true" className="size-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7">
+                        <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                        <path strokeLinecap="round" d="M7.5 3v4M16.5 3v4M3.5 10h17" />
+                      </svg>
+                      <span><span className="font-medium text-slate-700">Due:</span> {formatDateTime(requirement.deadlineAt)}</span>
+                    </span>
+                    <span aria-hidden="true" className="hidden h-3.5 border-l border-slate-300 sm:block" />
+                    <span className="flex items-center gap-1.5 whitespace-nowrap">
+                      <svg aria-hidden="true" className="size-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7">
+                        <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                        <path strokeLinecap="round" d="M7.5 3v4M16.5 3v4M3.5 10h17" />
+                      </svg>
+                      <span><span className="font-medium text-slate-700">Posted:</span> {formatDate(requirement.createdAt)}</span>
+                    </span>
+                  </div>
                 </div>
                 <p className="line-clamp-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{requirement.instructions}</p>
                 <div className="flex flex-wrap items-center gap-2">

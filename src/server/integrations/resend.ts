@@ -27,7 +27,9 @@ const subjects: Record<ChallengePurpose, string> = {
 };
 
 function isPurpose(value: string): value is ChallengePurpose {
-  return value === "REGISTRATION_VERIFICATION" || value === "PASSWORD_RESET" || value === "EMAIL_CHANGE";
+  return value === "REGISTRATION_VERIFICATION"
+    || value === "PASSWORD_RESET"
+    || value === "EMAIL_CHANGE";
 }
 
 async function deliver(environment: DispatchEnvironment, row: OutboxRow): Promise<{ id: string | null; error: string | null }> {

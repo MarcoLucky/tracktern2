@@ -1,7 +1,12 @@
 TrackTern UI Design System
 This document defines the visual direction for TrackTern's public landing page and authenticated Intern/Instructor portals. Apply the system consistently, but prioritize clarity, accessibility, and data readability over decoration.
+
+Scope of the latest revision: Sections 10-13 are new and define a strict page layout system for an OJT (On-the-Job Training) monitoring product. Colors (Section 2), typography (Section 3), Cards, and Tables and DTR Records (Section 5) are unchanged and remain authoritative. The layout system positions cards and tables on the page; it never restyles them.
+
 1. Visual Direction
 Use a clean institutional technology aesthetic: Royal Blue for primary actions and emphasis, Crisp White for the main surface, and Deep Slate for text and dark contrast sections. Use neutral borders, restrained shadows, clear spacing, and simple cards. Avoid gradients, excessive decoration, and competing accent colors unless a feature has a genuine semantic need.
+Layout direction: TrackTern is a records-and-review tool, not a marketing site. Every authenticated page is built from the same ordered page regions (Section 10) and one of the named page blueprints (Section 11). Layout is decided by the blueprint, never improvised per page.
+
 2. Color Palette
 Role / Element	Hex	Usage
 Primary / Brand	#2563EB	Main CTAs, active navigation, progress fills, primary links
@@ -99,6 +104,7 @@ Instructor Portal
 - Prioritize classroom counts, currently timed-in Interns, and management actions.
 - Keep dense tables readable with filters and pagination.
 - Make destructive actions and evaluation eligibility rules explicit.
+For the exact region order of each page, follow the blueprints in Section 11.
 8. Consistency and Scope
 - Reuse existing design tokens and components before creating new ones.
 - Avoid page-specific colors, typography scales, or spacing values without a genuine requirement.
@@ -133,3 +139,165 @@ import { ConfirmDialog } from "@/components/shared/dialog";
 ```
 
 Use persistent field labels and expose validation through `error`; provide `retryHref` to `ErrorState` only when retrying is safe. `Button` supports primary, secondary, danger, and ghost variants plus a loading state. `Table` provides a horizontal scroll container for narrow screens; keep all important columns available.
+
+10. Page Layout System (Mandatory)
+Every authenticated Intern and Instructor page is assembled from the same ordered regions. Do not reorder them, skip a region that applies, or add decorative regions.
+
+10.1 Page shell
+- Persistent navigation plus a content area. Navigation is a sidebar on wide viewports and a top bar with a drawer on narrow viewports. Navigation items keep the same labels and order in both.
+- Content area background is Neutral Background (#F8FAFC). Page padding is 16px on narrow, 24px on medium, 32px on wide viewports.
+- Detail and form pages use a left-aligned container with a max-width of 1040px. List, dashboard, and table pages use the full content area, capped at 1280px. Never center page headers or content blocks inside the portals.
+
+10.2 Region order (top to bottom)
+1. Back link (child pages only)
+2. Page header
+3. Context tabs (pages that belong to a classroom)
+4. Summary strip (optional, maximum four figures)
+5. Toolbar (search, filters, sort, bulk actions)
+6. Primary content (table, list of cards, form, or detail layout)
+7. Content footer (record count and pagination)
+Vertical gap between regions is 24px. Gap inside a region is 8 to 16px.
+
+10.3 Back link
+- A text link with a left chevron, placed above the page header. It is not a bordered button.
+- The label names the destination ("Back to requirements", "Back to classrooms").
+- Minimum target height is 44px.
+
+10.4 Page header
+- One h1 per page, styled at Section heading (H2) size, 700 weight, left-aligned. The 48px Hero title is reserved for the public landing page.
+- A one-line description in Section description style sits below the title. It must add information, not repeat the title.
+- For entity pages (a classroom, a submission), place the status badge immediately after the title.
+- The single primary action for the page sits right-aligned on the title row. On narrow viewports it moves below the description and becomes full width.
+- A header contains at most one primary button.
+
+10.5 Context tabs (classroom pages)
+- Tabs are an underlined horizontal list directly under the page header, with a 1px divider (#E2E8F0) spanning the content width.
+- The active tab uses Primary text color, a 3px bottom border in #2563EB, 600 weight, and aria-current="page".
+- Inactive tabs use Secondary Text color. Tabs never collapse into a dropdown or a hamburger. On narrow viewports the list scrolls horizontally.
+- Classroom tab order is fixed: Interns, DTR, DTR Corrections, Requirements, Accomplishment Reports, Grades & Evaluation, Announcements, Classroom Settings.
+
+10.6 Summary strip
+- Up to four figures in a single row, built from the existing Card. Each shows a number (use tabular numbers) and a label.
+- Figures must be actionable counts for that page (for example Submitted, To review, Accepted). Do not add decorative metrics.
+- On narrow viewports the figures stay in one row when there are three or fewer, otherwise they wrap into two columns.
+
+10.7 Toolbar
+- Left side: search input with a persistent label (visually hidden label is allowed only for a search field that has a visible search icon and placeholder), then status filter chips.
+- Filter chips show their counts. Selected chip uses Primary Light background, Primary Border Tint outline, and Primary text. Chips are real toggle buttons with aria-pressed.
+- Right side: sort select with a visible label, then bulk actions.
+- On narrow viewports the search is full width and the chips scroll horizontally.
+- Default sort for anything with a deadline is soonest due date first. State the active sort.
+
+10.8 Action hierarchy
+- Each row, card, or record exposes one primary action, at most one secondary action, and an overflow menu for the rest.
+- The overflow menu is a single icon button with an accessible name that lists what it contains (for example "More actions: close or archive").
+- Destructive actions (archive, delete, close) are never always-visible colored buttons. They live in the overflow menu and always open a ConfirmDialog that states the consequence.
+- Bulk actions (for example Approve all) always open a ConfirmDialog that states how many records are affected.
+- Icon-only buttons are allowed only for overflow, close, and download, and each needs an accessible name and a tooltip. Primary meaning is never icon-only.
+- Do not use more than one filled primary button inside the same card or the same dialog footer.
+
+10.9 Dates, deadlines, and times
+- Show a relative deadline paired with the absolute time ("Due tomorrow, 3:04 PM"), using tabular numbers. Past deadlines read "Overdue" with the absolute time.
+- Use one format across every page: "Nov 25, 2026" for dates, 12-hour time with AM/PM, shown in the user's local timezone.
+- Due within 24 hours uses the Due Soon status with Warning color plus text. Never rely on color alone.
+
+10.10 Detail pages (for example, My submission)
+- Header with status badge, then a lifecycle strip, then a two-column body.
+- Lifecycle strip: ordered steps (Submitted, Reviewed, Accepted or Revision Needed), each with an icon and text. Completed steps use Success. A revision step uses Warning. Do not invent timestamps that the record does not have.
+- Two-column body: the main column (about two thirds) holds the record itself (file, comment, instructor feedback). The side column (about one third) holds reference information (template, details). On narrow viewports it is one column, main first, then side.
+
+10.11 File display
+- A file row shows a text file-type label (PDF, PNG, DOCX), the file name (allow wrapping at any character), file type and size, then Preview or Open and Download actions.
+- Before upload, show accepted file types and the size limit next to the upload control.
+
+10.12 Review flow (Instructor)
+- Opens in the native dialog from `dialog.tsx` on medium and wide viewports. On narrow viewports it becomes a bottom sheet: full width, anchored to the bottom, 12px radius on the top corners, with a visible close button.
+- Content order: Intern name and requirement name, submitted file(s), Intern comment, Instructor feedback field.
+- The feedback field has a persistent label and helper text that says when feedback is required. Feedback is required when requesting a revision, and its validation error appears next to the field.
+- Footer order, right aligned: Cancel (ghost), Request revision (secondary), Accept submission (primary). A Reject action, if it exists, uses the danger variant.
+- On narrow viewports Accept submission is full width on top, with Request revision and Cancel side by side below it.
+- The dialog traps focus, closes with Escape, and returns focus to the control that opened it.
+
+10.13 State placement
+- Empty states render inside the primary content region where the table or list would be, with one clear next action.
+- Loading skeletons mirror the final layout of the region they replace.
+- Errors appear next to the content that failed, with a retry action when safe.
+
+11. Page Blueprints (OJT Monitoring)
+Pick the blueprint that matches the page. Regions follow Section 10.2 order. If a region is not listed, it is not used.
+
+Intern Dashboard
+- Page header (greeting is not required; title is "Dashboard") → Summary strip (rendered hours, timed-in status, due-soon requirements) → Current DTR status with the Time In or Time Out action → Due-soon requirements list → Recent submissions list.
+
+Intern DTR
+- Page header with the Time In or Time Out primary action → Summary strip (hours rendered, hours remaining) → Toolbar (date range filter) → DTR Table → Content footer. The current timestamp and status stay visible at the top.
+
+Intern Requirements (list)
+- Page header → Toolbar (search, status chips: All, To do, Submitted, Accepted, sorted soonest due first) → Requirement cards → Content footer.
+- Each requirement card order: title and status badge, due line (relative plus absolute) and posted date, description clamped to two lines, actions (View submission or Submit file as primary, Download template as secondary).
+
+Intern Submission (detail)
+- Back link ("Back to requirements") → Page header with status badge → Lifecycle strip → Two-column body (file, comment, instructor feedback | template, details).
+
+Intern Accomplishment Reports
+- Page header with Submit Report as the primary action → Toolbar → Report list or Table → Content footer. Include a helpful empty state with a Submit Report action.
+
+Instructor Dashboard
+- Page header → Summary strip (classroom count, Interns, currently timed-in Interns, items needing review) → Currently timed-in Interns Table → Classrooms list.
+
+Instructor Classroom (shell for all tabs)
+- Back link ("Back to classrooms") → Page header (classroom name, Active classroom badge, term and school year as description) → Context tabs → The active tab's blueprint below.
+
+Instructor Requirements tab
+- Tab content header (section title and description, with Create requirement as the primary action) → Table (requirement, status, due, posted, submission review progress, actions with Review submissions as the primary action and the rest in overflow) → Content footer showing the record count.
+
+Instructor Submissions
+- Back link ("Back to requirements") → Page header (title, requirement name as description) → Summary strip (Submitted, To review, Accepted) → Toolbar (search, status chips, Download all, Approve all) → Table (Intern, submitted date and time, status, reviewed date and time, actions) → Content footer. Review opens the review flow in 10.12.
+
+Instructor Interns, DTR, and DTR Corrections tabs
+- Tab content header → Toolbar (search, status chips, date range where it applies) → Table → Content footer. DTR Corrections defaults to Pending review first.
+
+Instructor Grades & Evaluation tab
+- Tab content header → Summary strip (eligible, not yet eligible) → Table with an explicit eligibility column that states the rule in text → Content footer. Evaluation eligibility rules appear above the table as a short, persistent instruction.
+
+Instructor Announcements tab
+- Tab content header with a Post announcement primary action → Announcement list in reverse chronological order → Content footer.
+
+Instructor Classroom Settings tab
+- Single-column form, max-width 640px, grouped by headed sections (Details, Term, Access). Save Changes is the primary action in a sticky footer row. Danger zone (archive classroom) is the last section and uses ConfirmDialog.
+
+Forms and onboarding (sign in, register, join classroom)
+- Single column, max-width 480px, labels above fields, required marks, validation next to each field, one primary button. No decorative side panels.
+
+Public landing page
+- Follows Section 7 only. The layout system in Section 10 does not apply to it.
+
+12. Layout Anti-Patterns (Do Not)
+- Do not invent a new page layout. Use a blueprint from Section 11, or extend the closest blueprint and note the deviation in the PR description.
+- Do not center headers, titles, or content blocks inside the portals.
+- Do not use gradients, glass effects, glows, or decorative illustrations in the portals.
+- Do not add icons inside colored tiles as page decoration.
+- Do not add colored left or top stripes to cards or rows.
+- Do not use emoji in UI.
+- Do not place more than one primary button in a header, card, or dialog footer.
+- Do not use red or green buttons to express approve or reject outcomes. Use the button variants from Section 5. Status color belongs on badges.
+- Do not nest cards inside cards, and do not wrap tables in cards.
+- Do not replace tabs with a dropdown, and do not hide required table columns on narrow viewports.
+- Do not use placeholder text as a label.
+- Do not show marketing copy, slogans, or filler text in the portals.
+- Do not use spacing, widths, radii, or font sizes outside the scales in Sections 3 and 4.
+- Do not add dark full-width sections to the portals. The dark surface is for the landing page footer and selected contrast sections only.
+- Do not add charts or metrics that are not backed by real data fields.
+- Do not mix date or time formats between pages.
+- Do not use all caps except for the Eyebrow style.
+
+13. Build Procedure (Agent Checklist)
+Follow these steps in order for every page or feature.
+1. Name the page type and find its blueprint in Section 11.
+2. Build the page shell and fill the regions in the order given in Section 10.2.
+3. Use the shared primitives from Section 9 for every control, table, badge, and dialog. Create a new component only when no primitive fits.
+4. Set exactly one primary action for the page, and one primary action per record. Move everything else to secondary or overflow actions.
+5. Add empty, loading, and error states for each data region.
+6. Check narrow, medium, and wide viewports with the existing breakpoints. Confirm that no table column or action is hidden on narrow viewports.
+7. Verify keyboard order, visible focus, accessible names, 4.5:1 text contrast, and that status never relies on color alone.
+8. Confirm that no new color, font size, spacing value, or component style was introduced. If one was needed, state why.

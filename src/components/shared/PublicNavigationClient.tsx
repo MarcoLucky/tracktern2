@@ -11,7 +11,6 @@ export function PublicNavigationClient({ dashboardHref }: { dashboardHref: strin
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const links = [
     { label: "Home", href: "/" },
-    { label: "QDTR", href: "/qdtr" },
     { label: dashboardHref ? "Dashboard" : "Login", href: dashboardHref ?? "/login" },
     { label: "Start free", href: "/register" },
   ];
