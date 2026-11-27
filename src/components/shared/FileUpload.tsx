@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEventHandler, type ReactNode } from "react";
 import { apiRequest, ApiError } from "@/shared/api-client";
 import { FILE_POLICIES, type FileMetadataDto, type FilePurpose, type FileUploadIntentDto } from "@/shared/files";
 import { Button } from "./button";
@@ -62,15 +62,28 @@ function xhrUpload(
   return { promise, xhr };
 }
 
-export function PrivateFileLink({ file, inline = false }: { file: FileMetadataDto; inline?: boolean }) {
+export function PrivateFileLink({
+  file,
+  inline = false,
+  onClick,
+  className,
+  children,
+}: {
+  file: FileMetadataDto;
+  inline?: boolean;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+  className?: string;
+  children?: ReactNode;
+}) {
   const query = inline ? "?inline=1" : "";
   return (
     <a
-      className="font-medium text-blue-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-700"
+      className={className ?? "block min-w-0 max-w-full break-words [overflow-wrap:anywhere] font-medium text-blue-800 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-700"}
       href={`/api/v1/files/${encodeURIComponent(file.id)}/download${query}`}
       download={inline ? undefined : file.originalName}
+      onClick={onClick}
     >
-      {file.originalName}
+      {children ?? file.originalName}
     </a>
   );
 }
@@ -80,13 +93,23 @@ export function FileUpload({
   parentId,
   value,
   onChange,
+  showFileName = true,
+  showUploadedFiles = true,
+  replaceExisting = false,
   disabled = false,
+  deleteOnRemove = true,
+  onBusyChange,
 }: {
   purpose: FilePurpose;
   parentId?: string;
   value: FileMetadataDto[];
   onChange: (files: FileMetadataDto[]) => void;
+  showFileName?: boolean;
+  showUploadedFiles?: boolean;
+  replaceExisting?: boolean;
   disabled?: boolean;
+  deleteOnRemove?: boolean | ((file: FileMetadataDto) => boolean);
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const inputId = useId();
   const policy = FILE_POLICIES[purpose];
@@ -96,8 +119,12 @@ export function FileUpload({
   const controllers = useRef(new Map<string, AbortController>());
   const valueRef = useRef(value);
   valueRef.current = value;
-  const count = value.length + pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length;
+  const count = (replaceExisting ? 0 : value.length) + pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length;
   const full = count >= policy.maxFiles;
+
+  useEffect(() => {
+    onBusyChange?.(pending.some((item) => item.status === "queued" || item.status === "uploading" || item.status === "confirming"));
+  }, [onBusyChange, pending]);
 
   function updatePending(id: string, update: Partial<PendingFile>) {
     setPending((current) => current.map((item) => item.id === id ? { ...item, ...update } : item));
@@ -142,7 +169,7 @@ export function FileUpload({
         signal: controller.signal,
       });
       controllers.current.delete(item.id);
-      const next = [...valueRef.current, completed.data];
+      const next = replaceExisting ? [completed.data] : [...valueRef.current, completed.data];
       valueRef.current = next;
       onChange(next);
       setPending((current) => current.filter((pendingItem) => pendingItem.id !== item.id));
@@ -170,7 +197,8 @@ export function FileUpload({
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!selected.length) return;
-    const available = Math.max(0, policy.maxFiles - value.length - pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length);
+    const existingCount = replaceExisting ? 0 : value.length;
+    const available = Math.max(0, policy.maxFiles - existingCount - pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length);
     const additions: PendingFile[] = [];
     for (const file of selected.slice(0, available)) {
       if (file.size < 1 || file.size > policy.maxBytes) {
@@ -198,7 +226,8 @@ export function FileUpload({
   async function removeUploaded(file: FileMetadataDto) {
     try {
       setNotice(null);
-      await apiRequest(`/api/v1/files/${encodeURIComponent(file.id)}`, { method: "DELETE" });
+      const shouldDelete = typeof deleteOnRemove === "function" ? deleteOnRemove(file) : deleteOnRemove;
+      if (shouldDelete) await apiRequest(`/api/v1/files/${encodeURIComponent(file.id)}`, { method: "DELETE" });
       const next = valueRef.current.filter((current) => current.id !== file.id);
       valueRef.current = next;
       onChange(next);
@@ -208,7 +237,7 @@ export function FileUpload({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 w-full space-y-3">
       <div className="space-y-1.5">
         <label htmlFor={inputId} className="block text-sm font-medium text-slate-900">{policy.label}</label>
         <input
@@ -219,7 +248,7 @@ export function FileUpload({
           disabled={disabled || full}
           onChange={(event) => void handleSelection(event)}
           aria-describedby={`${inputId}-hint`}
-          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-800 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+          className="block min-w-0 w-full max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 file:mr-2 file:max-w-[45%] file:overflow-hidden file:rounded-md file:border-0 file:bg-blue-50 file:px-2 file:py-1.5 file:font-semibold file:text-blue-800 file:text-ellipsis focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100"
         />
         <p id={`${inputId}-hint`} className="text-sm text-slate-600">
           {policy.accept.split(",").filter((value) => value.startsWith(".")).join(", ")} · Up to {formatFileSize(policy.maxBytes)} per file · {value.length}/{policy.maxFiles} uploaded
@@ -228,15 +257,15 @@ export function FileUpload({
 
       {notice && <p role="alert" className="text-sm text-red-800">{notice}</p>}
 
-      {value.length > 0 && (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+      {showUploadedFiles && value.length > 0 && (
+        <ul className="min-w-0 divide-y divide-slate-200 rounded-lg border border-slate-200">
           {value.map((file) => (
-            <li key={file.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
-              <div className="min-w-0">
-                <PrivateFileLink file={file} />
-                <p className="mt-1 text-xs text-slate-600">{file.mimeType} · {formatFileSize(file.sizeBytes)} · Uploaded</p>
+            <li key={file.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-3 text-sm">
+              <div className="min-w-0 flex-1">
+                {showFileName && <PrivateFileLink file={file} />}
+                <p className="mt-1 break-words text-xs text-slate-600">{file.mimeType} · {formatFileSize(file.sizeBytes)} · Uploaded</p>
               </div>
-              <Button type="button" variant="ghost" disabled={disabled} onClick={() => void removeUploaded(file)}>Remove</Button>
+              <Button className="shrink-0" type="button" variant="ghost" disabled={disabled} onClick={() => void removeUploaded(file)}>Remove</Button>
             </li>
           ))}
         </ul>
@@ -245,10 +274,10 @@ export function FileUpload({
       {pending.length > 0 && (
         <ul className="space-y-2" aria-live="polite">
           {pending.map((item) => (
-            <li key={item.id} className="rounded-lg border border-slate-200 p-3">
+            <li key={item.id} className="min-w-0 rounded-lg border border-slate-200 p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="break-all text-sm font-medium text-slate-900">{item.file.name || "Uploaded file"}</p>
+                  {showFileName && <p className="break-all text-sm font-medium text-slate-900">{item.file.name || "Uploaded file"}</p>}
                 <p className={`mt-1 text-sm ${item.status === "error" ? "text-red-800" : "text-slate-600"}`}>
                     {item.message ?? (item.status === "uploading" ? `Uploading ${item.progress}%` : item.status === "confirming" ? "Confirming upload…" : item.status === "queued" ? "Preparing upload…" : "Upload cancelled.")}
                   </p>

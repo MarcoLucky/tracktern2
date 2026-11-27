@@ -1,6 +1,6 @@
-# Tracktern
+# TernSkool
 
-Tracktern is a Next.js App Router application scaffolded with vinext for Cloudflare Workers.
+TernSkool is a Next.js App Router application scaffolded with vinext for Cloudflare Workers.
 
 ## Project layout
 
@@ -45,7 +45,7 @@ Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, 
 
 ## API and security foundation
 
-The public route group provides the Ternify shell and branded not-found page. Shared controls and page states live in `src/components/shared/`. New public routes should use the `(public)` route group; protected layouts should remain separate and must authorize on the server before returning private data.
+The public route group provides the TernSkool shell and branded not-found page. Shared controls and page states live in `src/components/shared/`. New public routes should use the `(public)` route group; protected layouts should remain separate and must authorize on the server before returning private data.
 
 The Worker entry point in `src/worker.ts` adds security headers and a per-request ID. HTML uses a per-request CSP script nonce and is not shared-cached; API responses use `Cache-Control: no-store`. Cross-origin `/api/v1` requests are rejected. State-changing requests require a same-origin `Origin` (or, when absent, `Referer`) and the `X-Tracktern-Request: 1` header. Preflights accept only the same origin and the small documented method/header allowlist; no wildcard CORS is enabled.
 

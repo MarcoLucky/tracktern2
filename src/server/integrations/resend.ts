@@ -21,13 +21,15 @@ interface OutboxRow {
 }
 
 const subjects: Record<ChallengePurpose, string> = {
-  REGISTRATION_VERIFICATION: "Verify your Ternify email",
-  PASSWORD_RESET: "Your Ternify password reset code",
-  EMAIL_CHANGE: "Confirm your new Ternify email",
+  REGISTRATION_VERIFICATION: "Verify your TernSkool email",
+  PASSWORD_RESET: "Your TernSkool password reset code",
+  EMAIL_CHANGE: "Confirm your new TernSkool email",
 };
 
 function isPurpose(value: string): value is ChallengePurpose {
-  return value === "REGISTRATION_VERIFICATION" || value === "PASSWORD_RESET" || value === "EMAIL_CHANGE";
+  return value === "REGISTRATION_VERIFICATION"
+    || value === "PASSWORD_RESET"
+    || value === "EMAIL_CHANGE";
 }
 
 async function deliver(environment: DispatchEnvironment, row: OutboxRow): Promise<{ id: string | null; error: string | null }> {
@@ -41,8 +43,8 @@ async function deliver(environment: DispatchEnvironment, row: OutboxRow): Promis
     const code = await deriveCode(environment, row.id);
     text = `Your verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this email.`;
   } else if (row.template_key === "PASSWORD_CHANGED_NOTICE") {
-    subject = "Your Ternify password was changed";
-    text = "Your Ternify password was changed. If this was not you, contact your coordinator immediately.";
+    subject = "Your TernSkool password was changed";
+    text = "Your TernSkool password was changed. If this was not you, contact your coordinator immediately.";
   } else {
     return { id: null, error: "INVALID_TEMPLATE" };
   }

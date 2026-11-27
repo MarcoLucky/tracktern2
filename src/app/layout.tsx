@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { NavigationGuard } from "@/components/shared/NavigationGuard";
 import "./globals.css";
 
-const title = "Ternify | OJT Monitoring System";
-const description = "Ternify helps interns record attendance and submit reports, and helps instructors follow progress during on-the-job training.";
+const title = "TernSkool | OJT Monitoring System";
+const description = "TernSkool helps interns record attendance and submit reports, and helps instructors follow progress during on-the-job training.";
 
 export const metadata: Metadata = {
   title,
   description,
   icons: { icon: "/images/header.svg" },
-  openGraph: { title, description, siteName: "Ternify", type: "website" },
+  openGraph: { title, description, siteName: "TernSkool", type: "website" },
   twitter: { card: "summary", title, description },
 };
 

@@ -34,6 +34,7 @@ export const fileAssets = sqliteTable("file_assets", {
   id: text("id").primaryKey().notNull(),
   ownerUserId: text("owner_user_id").notNull().references(() => users.id),
   storageKey: text("storage_key").notNull(),
+  parentId: text("parent_id"),
   originalName: text("original_name").notNull(),
   mimeType: text("mime_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
@@ -66,7 +67,7 @@ export const fileUploadIntents = sqliteTable("file_upload_intents", {
   index("file_upload_intents_parent_purpose_status_idx").on(table.parentId, table.purpose, table.status),
   check("file_upload_intents_size_check", sql`${table.expectedSizeBytes} > 0`),
   check("file_upload_intents_status_check", sql`${table.status} IN ('OPEN', 'UPLOADING', 'UPLOADED', 'COMPLETED', 'EXPIRED')`),
-  check("file_upload_intents_purpose_check", sql`${table.purpose} IN ('PROFILE_IMAGE', 'CLASSROOM_IMAGE', 'REQUIREMENT_TEMPLATE', 'REQUIREMENT_SUBMISSION', 'DAILY_REPORT_ATTACHMENT')`),
+  check("file_upload_intents_purpose_check", sql`${table.purpose} IN ('PROFILE_IMAGE', 'CLASSROOM_IMAGE', 'REQUIREMENT_TEMPLATE', 'REQUIREMENT_SUBMISSION', 'DAILY_REPORT_ATTACHMENT', 'ANNOUNCEMENT_ATTACHMENT')`),
 ]);
 
 export const fileDeletionJobs = sqliteTable("file_deletion_jobs", {
@@ -152,6 +153,7 @@ export const classrooms = sqliteTable("classrooms", {
   instructorUserId: text("instructor_user_id").notNull().references(() => instructorProfiles.userId),
   name: text("name").notNull(),
   imageFileId: text("image_file_id").references(() => fileAssets.id),
+  course: text("course"),
   targetMinutes: integer("target_minutes").notNull(),
   semester: text("semester").notNull(),
   academicYear: text("academic_year").notNull(),
@@ -202,10 +204,12 @@ export const attendanceRecords = sqliteTable("attendance_records", {
   uniqueIndex("attendance_records_intern_date_unique").on(table.internUserId, table.attendanceDate),
   uniqueIndex("attendance_records_membership_date_unique").on(table.membershipId, table.attendanceDate),
   uniqueIndex("attendance_records_id_membership_unique").on(table.id, table.membershipId),
+  uniqueIndex("attendance_records_one_incomplete_per_intern_unique").on(table.internUserId)
+    .where(sql`${table.timeOutAt} IS NULL AND ${table.status} = 'OPEN'`),
   index("attendance_records_time_out_idx").on(table.timeOutAt),
   check("attendance_records_date_check", sql`${table.attendanceDate} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${table.attendanceDate}, '+0 days') IS NOT NULL AND date(${table.attendanceDate}, '+0 days') = ${table.attendanceDate}`),
   check("attendance_records_status_check", sql`${table.status} IN ('OPEN', 'COMPLETE', 'FLAGGED')`),
-  check("attendance_records_duration_check", sql`julianday(${table.timeInAt}) IS NOT NULL AND ((${table.timeOutAt} IS NULL AND ${table.durationMinutes} IS NULL) OR (${table.timeOutAt} IS NOT NULL AND typeof(${table.durationMinutes}) = 'integer' AND ${table.durationMinutes} >= 0 AND julianday(${table.timeOutAt}) IS NOT NULL AND julianday(${table.timeOutAt}) >= julianday(${table.timeInAt})))`),
+  check("attendance_records_duration_check", sql`julianday(${table.timeInAt}) IS NOT NULL AND ((${table.timeOutAt} IS NULL AND ${table.durationMinutes} IS NULL) OR (${table.timeOutAt} IS NOT NULL AND typeof(${table.durationMinutes}) = 'integer' AND ${table.durationMinutes} >= 0 AND ${table.durationMinutes} <= 480 AND julianday(${table.timeOutAt}) IS NOT NULL AND julianday(${table.timeOutAt}) > julianday(${table.timeInAt}) AND julianday(${table.timeOutAt}) <= julianday(${table.timeInAt}, '+8 hours')))`),
   check("attendance_records_open_check", sql`(${table.status} <> 'OPEN' OR ${table.timeOutAt} IS NULL) AND (${table.status} <> 'COMPLETE' OR ${table.timeOutAt} IS NOT NULL)`),
 ]);
 
@@ -220,13 +224,13 @@ export const dtrCorrectionRequests = sqliteTable("dtr_correction_requests", {
   reviewedBy: text("reviewed_by").references(() => users.id),
   reviewedAt: text("reviewed_at"),
   originalTimeInSnapshot: text("original_time_in_snapshot").notNull(),
-  originalTimeOutSnapshot: text("original_time_out_snapshot").notNull(),
+  originalTimeOutSnapshot: text("original_time_out_snapshot"),
   createdAt: text("created_at").notNull(),
 }, (table) => [
   index("dtr_correction_requests_attendance_status_idx").on(table.attendanceId, table.status),
   uniqueIndex("dtr_correction_requests_one_pending_unique").on(table.attendanceId).where(sql`${table.status} = 'PENDING'`),
   check("dtr_correction_requests_status_check", sql`${table.status} IN ('PENDING', 'APPROVED', 'REJECTED')`),
-  check("dtr_correction_requests_time_check", sql`julianday(${table.requestedTimeIn}) IS NOT NULL AND julianday(${table.requestedTimeOut}) IS NOT NULL AND julianday(${table.originalTimeInSnapshot}) IS NOT NULL AND julianday(${table.originalTimeOutSnapshot}) IS NOT NULL AND julianday(${table.requestedTimeOut}) >= julianday(${table.requestedTimeIn}) AND julianday(${table.originalTimeOutSnapshot}) >= julianday(${table.originalTimeInSnapshot})`),
+  check("dtr_correction_requests_time_check", sql`julianday(${table.requestedTimeIn}) IS NOT NULL AND julianday(${table.requestedTimeOut}) IS NOT NULL AND julianday(${table.originalTimeInSnapshot}) IS NOT NULL AND julianday(${table.requestedTimeOut}) >= julianday(${table.requestedTimeIn}) AND (${table.originalTimeOutSnapshot} IS NULL OR (julianday(${table.originalTimeOutSnapshot}) IS NOT NULL AND julianday(${table.originalTimeOutSnapshot}) >= julianday(${table.originalTimeInSnapshot})))`),
 ]);
 
 export const announcements = sqliteTable("announcements", {
@@ -241,6 +245,18 @@ export const announcements = sqliteTable("announcements", {
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
   index("announcements_class_published_idx").on(table.classroomId, table.publishedAt),
+  index("announcements_class_status_published_idx").on(table.classroomId, table.status, table.publishedAt),
+]);
+
+export const announcementFiles = sqliteTable("announcement_files", {
+  announcementId: text("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
+  fileId: text("file_id").notNull().references(() => fileAssets.id),
+  position: integer("position").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.announcementId, table.fileId] }),
+  uniqueIndex("announcement_files_position_unique").on(table.announcementId, table.position),
+  index("announcement_files_file_id_idx").on(table.fileId),
+  check("announcement_files_position_check", sql`${table.position} >= 0`),
 ]);
 
 export const requirements = sqliteTable("requirements", {

@@ -3,6 +3,7 @@ import { classroomMemberships, classrooms, fileAssets, internProfiles, users } f
 import { createDatabase } from "@/lib/db";
 import { RequestError } from "@/server/http";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
+import type { CourseName } from "@/shared/courses";
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const INVITE_CODE_LENGTH = 8;
@@ -12,6 +13,7 @@ const MAX_ROSTER_PAGE_SIZE = 50;
 
 export type CreateClassroomInput = {
   name: string;
+  course: CourseName;
   targetMinutes: number;
   semester: string;
   academicYear: string;
@@ -19,7 +21,7 @@ export type CreateClassroomInput = {
 
 export type UpdateClassroomInput = Partial<Pick<
   CreateClassroomInput,
-  "name" | "targetMinutes" | "semester" | "academicYear"
+  "name" | "course" | "targetMinutes" | "semester" | "academicYear"
 >>;
 
 export type RosterPagination = { page: number; pageSize: number; total: number; totalPages: number };
@@ -39,6 +41,7 @@ export async function listInstructorClassrooms(databaseBinding: D1Database, acto
     .select({
       id: classrooms.id,
       name: classrooms.name,
+      course: classrooms.course,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -94,6 +97,7 @@ export async function getInstructorClassroomDetail(
     .select({
       id: classrooms.id,
       name: classrooms.name,
+      course: classrooms.course,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -146,6 +150,7 @@ export async function updateInstructorClassroom(
   const [current] = await createDatabase(databaseBinding)
     .select({
       name: classrooms.name,
+      course: classrooms.course,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -170,6 +175,7 @@ export async function updateInstructorClassroom(
   };
 
   if (input.name !== undefined) addChange("name", "name", current.name, input.name.trim());
+  if (input.course !== undefined) addChange("course", "course", current.course, input.course);
   if (input.targetMinutes !== undefined) addChange("target_minutes", "targetMinutes", current.targetMinutes, input.targetMinutes);
   if (input.semester !== undefined) addChange("semester", "semester", current.semester, input.semester.trim());
   if (input.academicYear !== undefined) addChange("academic_year", "academicYear", current.academicYear, input.academicYear.trim());
@@ -325,14 +331,15 @@ export async function createInstructorClassroom(
     const [inserted] = await databaseBinding.batch([
       databaseBinding.prepare(`
         INSERT INTO classrooms (
-          id, instructor_user_id, name, target_minutes, semester,
+          id, instructor_user_id, name, course, target_minutes, semester,
           academic_year, invite_code, status, created_at, updated_at, archived_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, NULL)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, NULL)
         ON CONFLICT(invite_code) DO NOTHING
       `).bind(
         id,
         actor.userId,
         input.name,
+        input.course,
         input.targetMinutes,
         input.semester,
         input.academicYear,
@@ -348,7 +355,7 @@ export async function createInstructorClassroom(
         makeId(),
         actor.userId,
         id,
-        JSON.stringify({ name: input.name, semester: input.semester, academicYear: input.academicYear }),
+        JSON.stringify({ name: input.name, course: input.course, semester: input.semester, academicYear: input.academicYear }),
         now,
         id,
       ),
@@ -358,6 +365,7 @@ export async function createInstructorClassroom(
       return {
         id,
         name: input.name,
+        course: input.course,
         targetMinutes: input.targetMinutes,
         semester: input.semester,
         academicYear: input.academicYear,
@@ -377,6 +385,7 @@ export async function listInternClassrooms(databaseBinding: D1Database, actor: A
     .select({
       id: classrooms.id,
       name: classrooms.name,
+      course: classrooms.course,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -429,6 +438,7 @@ export async function getInternClassroomView(
     .select({
       id: classrooms.id,
       name: classrooms.name,
+      course: classrooms.course,
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
@@ -490,12 +500,17 @@ export async function joinClassroomByCode(
       WHERE classrooms.invite_code = ?
         AND classrooms.status = 'ACTIVE'
         AND classrooms.archived_at IS NULL
+        AND classrooms.course IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM intern_profiles
+          WHERE intern_profiles.user_id = ? AND intern_profiles.course = classrooms.course
+        )
         AND NOT EXISTS (
           SELECT 1 FROM classroom_memberships
           WHERE classroom_memberships.intern_user_id = ? AND classroom_memberships.status = 'ACTIVE'
         )
       ON CONFLICT DO NOTHING
-    `).bind(membershipId, actor.userId, joinedAt, code, actor.userId),
+    `).bind(membershipId, actor.userId, joinedAt, code, actor.userId, actor.userId),
   ]);
 
   if (inserted.meta.changes === 1) {
@@ -503,7 +518,7 @@ export async function joinClassroomByCode(
   }
 
   const [classroom] = await createDatabase(databaseBinding)
-    .select({ id: classrooms.id, status: classrooms.status, archivedAt: classrooms.archivedAt })
+    .select({ id: classrooms.id, status: classrooms.status, archivedAt: classrooms.archivedAt, course: classrooms.course })
     .from(classrooms)
     .where(eq(classrooms.inviteCode, code))
     .limit(1);
@@ -532,6 +547,21 @@ export async function joinClassroomByCode(
     .limit(1);
   if (active) {
     throw new RequestError(409, "ACTIVE_CLASSROOM_EXISTS", "You are already enrolled in another classroom. Ask that classroom's Instructor to end your membership before joining this one.");
+  }
+
+  if (!classroom.course) {
+    throw new RequestError(409, "CLASSROOM_COURSE_NOT_SET", "This classroom has no course assigned. Ask the Instructor to select a course before joining.");
+  }
+  const [internProfile] = await createDatabase(databaseBinding)
+    .select({ course: internProfiles.course })
+    .from(internProfiles)
+    .where(eq(internProfiles.userId, actor.userId))
+    .limit(1);
+  if (!internProfile?.course) {
+    throw new RequestError(409, "INTERN_COURSE_REQUIRED", "Select your course in account settings before joining a classroom.");
+  }
+  if (internProfile.course !== classroom.course) {
+    throw new RequestError(403, "CLASSROOM_COURSE_MISMATCH", "This classroom only accepts Interns with its selected course. Update your course in account settings or ask the Instructor to review the classroom course.");
   }
 
   throw new RequestError(409, "CLASSROOM_JOIN_CONFLICT", "This classroom could not be joined. Refresh and try again.");

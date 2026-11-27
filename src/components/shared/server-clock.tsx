@@ -1,13 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDate } from "@/shared/date-format";
 
-const dateFormatter = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  year: "numeric",
-  month: "short",
-  day: "2-digit",
-});
 const timeFormatter = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila",
   hour: "2-digit",
@@ -37,7 +32,7 @@ export function ServerClock({ serverTimestamp }: { serverTimestamp: number }) {
         {timeFormatter.format(date)}
       </time>
       <time dateTime={isoTimestamp} className="mt-1 block font-mono text-[10px] text-slate-600">
-        {dateFormatter.format(date)} · UTC+8 Manila
+        {formatDate(isoTimestamp)} · UTC+8 Manila
       </time>
     </div>
   );

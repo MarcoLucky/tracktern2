@@ -3,9 +3,11 @@ import { env } from "cloudflare:workers";
 import { resolveSession, requireActor } from "@/server/auth/session";
 import { handleApi, parseJson, success } from "@/server/http";
 import { createInstructorClassroom, listInstructorClassrooms } from "@/server/classrooms/service";
+import { COURSE_OPTIONS } from "@/shared/courses";
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  course: z.enum(COURSE_OPTIONS),
   targetHours: z.number().positive().refine(
     (hours) => {
       const minutes = hours * 60;

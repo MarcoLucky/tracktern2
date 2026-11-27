@@ -69,8 +69,12 @@ export function contentSecurityPolicy(nonce: string): string {
 export function secureResponse(response: Response, request: Request, requestId: string, nonce: string): Response {
   const headers = new Headers(response.headers);
   const url = new URL(request.url);
+  const isInlinePrivateFilePreview = /^\/api\/v1\/files\/[0-9a-f-]+\/download$/i.test(url.pathname)
+    && url.searchParams.get("inline") === "1"
+    && headers.get("content-disposition")?.toLowerCase().startsWith("inline;")
+    && (headers.get("content-type")?.startsWith("image/") || headers.get("content-type") === "application/pdf");
   if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
-  headers.set("X-Frame-Options", "DENY");
+  headers.set("X-Frame-Options", isInlinePrivateFilePreview ? "SAMEORIGIN" : "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");

@@ -150,11 +150,11 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 const badgeVariants = {
-  neutral: "bg-slate-100 text-slate-800 ring-slate-300",
-  info: "bg-blue-50 text-blue-800 ring-blue-200",
-  success: "bg-green-50 text-green-800 ring-green-200",
-  warning: "bg-amber-50 text-amber-900 ring-amber-200",
-  danger: "bg-red-50 text-red-800 ring-red-200",
+  neutral: "bg-slate-700 text-white ring-slate-700",
+  info: "bg-blue-700 text-white ring-blue-700",
+  success: "bg-green-700 text-white ring-green-700",
+  warning: "bg-amber-700 text-white ring-amber-700",
+  danger: "bg-red-700 text-white ring-red-700",
 };
 
 export function StatusBadge({ children, variant = "neutral" }: { children: ReactNode; variant?: keyof typeof badgeVariants }) {
@@ -175,15 +175,21 @@ export function FormSummary({ message, requestId }: { message: string; requestId
 
 export function Toast({ message, error = false }: { message: string; error?: boolean }) {
   return (
-    <div role={error ? "alert" : "status"} className={`fixed bottom-4 right-4 z-20 max-w-sm rounded-lg p-4 shadow-lg ${error ? "bg-red-800 text-white" : "bg-slate-950 text-white"}`}>
+    <div role={error ? "alert" : "status"} className={`fixed bottom-4 left-4 right-4 z-20 mx-auto w-auto max-w-sm break-words rounded-lg p-4 shadow-lg sm:left-auto ${error ? "bg-red-800 text-white" : "bg-slate-950 text-white"}`}>
       {message}
     </div>
   );
 }
 
 export function Table({ children, className, ...props }: HTMLAttributes<HTMLTableElement>) {
+  const label = props["aria-label"];
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200">
+    <div
+      aria-label={label ? `${label} (scrollable table)` : "Scrollable table"}
+      className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+      role="region"
+      tabIndex={0}
+    >
       <table {...props} className={`data-table min-w-full divide-y divide-slate-200 text-left text-sm ${className ?? ""}`}>
         {children}
       </table>

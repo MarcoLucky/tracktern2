@@ -68,7 +68,25 @@ describe("request boundary", () => {
     expect(secured.headers.get("x-request-id")).toBe("request-1");
     expect(secured.headers.get("cache-control")).toBe("no-store");
     expect(secureResponse(new Response(null, { headers: { "content-security-policy": "old" } }), new Request(url), "id", "n")
-      .headers.get("content-security-policy")).toContain("'nonce-n'");
+      .headers.get("content-security-policy")).toBe("old");
+    const inlinePreview = secureResponse(
+      new Response(null, {
+        headers: {
+          "content-disposition": "inline; filename=\"preview.pdf\"",
+          "content-type": "application/pdf",
+        },
+      }),
+      new Request("https://tracktern.example/api/v1/files/123e4567-e89b-12d3-a456-426614174000/download?inline=1"),
+      "preview-request",
+      "nonce",
+    );
+    expect(inlinePreview.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(secureResponse(
+      new Response(null, { headers: { "content-disposition": "inline; filename=\"preview.pdf\"", "content-type": "application/pdf" } }),
+      new Request("https://tracktern.example/api/v1/files/123e4567-e89b-12d3-a456-426614174000/download"),
+      "download-request",
+      "nonce",
+    ).headers.get("x-frame-options")).toBe("DENY");
     expect(secureResponse(new Response(), new Request("http://localhost/"), "id", "nonce").headers.has("strict-transport-security")).toBe(false);
   });
 

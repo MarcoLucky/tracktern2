@@ -1,5 +1,11 @@
-import { PageState } from "@/components/shared/page-state";
+import { AnnouncementFeed } from "@/components/shared/announcements";
+import { PageTitle } from "@/components/shared/page-title";
 
 export default function InternHome() {
-  return <PageState kind="success" title="You're logged in as an Intern" message="Your Intern account is signed in." />;
+  return (
+    <section>
+      <PageTitle title="Dashboard" description="Updates from your current classroom." />
+      <AnnouncementFeed heading="Classroom announcements" pageSize={5} showSeeMore />
+    </section>
+  );
 }

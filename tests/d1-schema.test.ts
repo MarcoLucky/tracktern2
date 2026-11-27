@@ -74,4 +74,46 @@ describe("D1 schema migrations", () => {
       )
     `).bind(createdAt, createdAt).run()).rejects.toThrow();
   });
+
+  it("allows only one incomplete attendance record per Intern", async () => {
+    const insertIncomplete = (id: string, date: string) => database.prepare(`
+      INSERT INTO attendance_records (
+        id, membership_id, intern_user_id, attendance_date, time_in_at, time_out_at,
+        duration_minutes, timezone, status, source, created_at, updated_at
+      ) VALUES (?, 'seed-membership-0001', 'seed-intern-0001', ?, ?, NULL, NULL, 'Asia/Manila', 'OPEN', 'TEST', ?, ?)
+    `).bind(id, date, `${date}T00:00:00.000Z`, createdAt, createdAt).run();
+    const insertFlagged = (id: string, date: string) => database.prepare(`
+      INSERT INTO attendance_records (
+        id, membership_id, intern_user_id, attendance_date, time_in_at, time_out_at,
+        duration_minutes, timezone, status, source, created_at, updated_at
+      ) VALUES (?, 'seed-membership-0001', 'seed-intern-0001', ?, ?, NULL, NULL, 'Asia/Manila', 'FLAGGED', 'TEST', ?, ?)
+    `).bind(id, date, `${date}T00:00:00.000Z`, createdAt, createdAt).run();
+    await insertIncomplete("open-attendance-one", "2026-01-06");
+    await insertFlagged("flagged-attendance-one", "2026-01-07");
+    await expect(insertIncomplete("open-attendance-two", "2026-01-08")).rejects.toThrow();
+  });
+
+  it("rejects attendance timestamps and rendered durations above eight hours", async () => {
+    await expect(database.prepare(`
+      INSERT INTO attendance_records (
+        id, membership_id, intern_user_id, attendance_date, time_in_at, time_out_at,
+        duration_minutes, timezone, status, source, created_at, updated_at
+      ) VALUES (
+        'over-eight-hours', 'seed-membership-0001', 'seed-intern-0001',
+        '2026-02-01', '2026-02-01T00:00:00.000Z', '2026-02-01T08:01:00.000Z',
+        481, 'Asia/Manila', 'COMPLETE', 'TEST', ?, ?
+      )
+    `).bind(createdAt, createdAt).run()).rejects.toThrow();
+
+    await expect(database.prepare(`
+      INSERT INTO attendance_records (
+        id, membership_id, intern_user_id, attendance_date, time_in_at, time_out_at,
+        duration_minutes, timezone, status, source, created_at, updated_at
+      ) VALUES (
+        'over-eight-hour-timestamp', 'seed-membership-0001', 'seed-intern-0001',
+        '2026-02-02', '2026-02-02T00:00:00.000Z', '2026-02-02T08:00:01.000Z',
+        480, 'Asia/Manila', 'COMPLETE', 'TEST', ?, ?
+      )
+    `).bind(createdAt, createdAt).run()).rejects.toThrow();
+  });
 });

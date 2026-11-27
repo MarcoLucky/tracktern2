@@ -49,8 +49,18 @@ Owning Instructor Review submissions.
 POST
 /api/v1/submissions/{submissionId}/
 review
-Owning Instructor Accept or request revision with
-feedback.
+Owning Instructor Accept a submitted version or request revision
+for a submitted or accepted version with feedback.
+POST
+/api/v1/instructor/requirements/{requirementId}/
+submissions/approve-all
+Owning Instructor Accept all pending submissions for the
+requirement, across all pages.
+GET
+/api/v1/instructor/requirements/{requirementId}/
+submissions/download-all
+Owning Instructor Stream a private ZIP containing the latest submitted files
+for each Intern.
 TRACKTERN / SYSTEM ARCHITECTURE DESIGN
 TRACKTERN | Technical blueprint | 15 November 2026 | Page 71
 METHOD + PATH ACCESS PURPOSE
@@ -183,6 +193,8 @@ validation, and accessibility text.
 must explain what is missing and how to create the first record.
  Use consistent status labels and visual colors for DTR, report, correction, and requirement statuses. Do not
 derive status from color alone; include text.
+ Use fully opaque semantic fills and contrasting text for all StatusBadge variants; avoid pale or translucent
+status backgrounds.
  Tables require loading, empty, error, pagination, and mobile overflow behavior.
 TRACKTERN / SYSTEM ARCHITECTURE DESIGN
 TRACKTERN | Technical blueprint | 15 November 2026 | Page 74
@@ -196,6 +208,8 @@ wrappers that target Route Handlers.
 the same page.
  Keep request/response DTOs separate from Drizzle schema/table types.
  Display timestamps in the configured campus timezone. Treat API timestamps as ISO 8601 with timezone.
+ Use the shared date formatter for user-visible dates across pages: `Nov 19, 2026`. For timestamps, keep
+the same date format and append the localized time.
  Use optimistic updates only for low-risk UI state. Attendance, report submission, correction approval, and
 grading require server confirmation.
 9.5 Empty-state specification by page

@@ -4,14 +4,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { Alert, Card, EmptyState, Input, Pagination, StatusBadge, Table } from "@/components/shared/controls";
+import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { ConfirmDialog } from "@/components/shared/dialog";
+import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
+import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
+import { ClassroomAttendance } from "@/components/instructor/ClassroomAttendance";
+import { ClassroomRequirements } from "@/components/instructor/ClassroomRequirements";
+import { COURSE_OPTIONS } from "@/shared/courses";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
 type Classroom = {
   id: string;
   name: string;
+  course: string | null;
   targetMinutes: number;
   semester: string;
   academicYear: string;
@@ -44,6 +51,7 @@ type RosterResponse = {
 
 type SettingsForm = {
   name: string;
+  course: string;
   targetHours: string;
   semester: string;
   academicYear: string;
@@ -51,6 +59,7 @@ type SettingsForm = {
 
 type SettingsUpdate = Partial<{
   name: string;
+  course: string;
   targetHours: number;
   semester: string;
   academicYear: string;
@@ -62,6 +71,7 @@ const sections = [
   { id: "dtr", label: "DTR" },
   { id: "dtr-corrections", label: "DTR Corrections" },
   { id: "requirements", label: "Requirements" },
+  { id: "accomplishment-reports", label: "Accomplishment Reports" },
   { id: "grades-evaluation", label: "Grades & Evaluation" },
   { id: "announcements", label: "Announcements" },
   { id: "settings", label: "Classroom Settings" },
@@ -70,6 +80,7 @@ const sections = [
 function formFor(classroom: Classroom): SettingsForm {
   return {
     name: classroom.name,
+    course: classroom.course ?? "",
     targetHours: String(classroom.targetMinutes / 60),
     semester: classroom.semester,
     academicYear: classroom.academicYear,
@@ -88,9 +99,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [actionMessage, setActionMessage] = useState("");
+  const [actionMessage, setActionMessage] = useAutoDismissMessage();
   const [settingsError, setSettingsError] = useState("");
-  const [settingsMessage, setSettingsMessage] = useState("");
+  const [settingsMessage, setSettingsMessage] = useAutoDismissMessage();
   const [saving, setSaving] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -163,6 +174,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
     const changes: SettingsUpdate = {};
     if (form.name.trim() !== classroom.name) changes.name = form.name.trim();
+    if (form.course !== (classroom.course ?? "")) changes.course = form.course;
     if (targetMinutes !== classroom.targetMinutes) changes.targetHours = targetHours;
     if (form.semester.trim() !== classroom.semester) changes.semester = form.semester.trim();
     if (form.academicYear.trim() !== classroom.academicYear) changes.academicYear = form.academicYear.trim();
@@ -252,7 +264,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         <>
           <header className="mb-6 space-y-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="ui-heading-1 text-slate-950">{classroom.name}</h1>
+              <h1 className="ui-heading-1 min-w-0 break-words text-slate-950">{classroom.name}</h1>
               <StatusBadge variant={classroom.status === "ACTIVE" ? "success" : "neutral"}>{classroom.status === "ACTIVE" ? "Active classroom" : "Archived classroom"}</StatusBadge>
             </div>
             <p className="ui-description text-slate-700">{classroom.semester} · {classroom.academicYear}</p>
@@ -300,9 +312,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                         <tr key={intern.membershipId}>
                           <td>
                             <p className="font-semibold text-slate-950">{intern.firstName} {intern.lastName}</p>
-                            {(intern.course || intern.companyName || intern.companyLocation) && (
+                            {(intern.companyName || intern.companyLocation) && (
                               <p className="mt-1 max-w-md text-xs text-slate-600">
-                                {[intern.course, intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
+                                {[intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
                               </p>
                             )}
                           </td>
@@ -337,6 +349,17 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                 {form && (
                   <form className="mt-4 space-y-4" onSubmit={collectSettings}>
                     <Input label="Classroom name" maxLength={120} required value={form.name} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+                    <Select
+                      label="Course"
+                      required
+                      value={form.course}
+                      disabled={classroom.status === "ARCHIVED"}
+                      hint="Only Interns with this course can join new memberships. Existing members remain enrolled if you change it."
+                      onChange={(event) => setForm({ ...form, course: event.target.value })}
+                    >
+                      <option value="">Select a course</option>
+                      {COURSE_OPTIONS.map((course) => <option key={course} value={course}>{course}</option>)}
+                    </Select>
                     <Input label="Target hours" type="number" min="0.01" step="any" required value={form.targetHours} disabled={classroom.status === "ARCHIVED" || classroom.targetHoursLocked} onChange={(event) => setForm({ ...form, targetHours: event.target.value })} />
                     {classroom.targetHoursLocked && <p className="text-sm text-slate-600">Target hours are locked because an evaluation exists. Existing evaluations and their history remain unchanged.</p>}
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -367,6 +390,14 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                 ) : <p className="mt-4 font-medium text-slate-700">This classroom is archived.</p>}
               </Card>
             </div>
+          ) : activeSection === "announcements" ? (
+            <ClassroomAnnouncements classroomId={classroomId} classroomStatus={classroom.status} />
+          ) : activeSection === "requirements" ? (
+            <ClassroomRequirements classroomId={classroomId} classroomStatus={classroom.status} />
+          ) : activeSection === "accomplishment-reports" ? (
+            <ClassroomAccomplishments classroomId={classroomId} classroomStatus={classroom.status} />
+          ) : activeSection === "dtr" ? (
+            <ClassroomAttendance classroomId={classroomId} />
           ) : (
             <EmptyState
               title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}

@@ -37,6 +37,8 @@ export default {
         || path === "/api/v1/auth/email-verification/resend"
         || path === "/api/v1/auth/password/forgot"
         || path === "/api/v1/auth/password/reset"
+        || path === "/api/v1/auth/email-change/request"
+        || path === "/api/v1/auth/password/change"
       )) {
         ctx.waitUntil(processOutbox(env).catch(() => {
           console.error(JSON.stringify({ event: "email_outbox_processing_failed", requestId: id }));

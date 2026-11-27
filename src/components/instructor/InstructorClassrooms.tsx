@@ -4,14 +4,16 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { classroomBackground } from "@/shared/classroom-background";
-import { Alert, Card, EmptyState, Input } from "@/components/shared/controls";
+import { Alert, Card, EmptyState, Input, Select } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
+import { COURSE_OPTIONS } from "@/shared/courses";
 
 type Classroom = {
   id: string;
   name: string;
+  course: string | null;
   targetMinutes: number;
   semester: string;
   academicYear: string;
@@ -99,6 +101,7 @@ export function InstructorClassrooms() {
         method: "POST",
         body: {
           name: String(form.get("name") ?? "").trim(),
+          course: String(form.get("course") ?? ""),
           targetHours,
           semester: String(form.get("semester") ?? "").trim(),
           academicYear: String(form.get("academicYear") ?? "").trim(),
@@ -187,6 +190,10 @@ export function InstructorClassrooms() {
                       <dd className="font-semibold text-slate-950">{displayTarget(classroom.targetMinutes)}</dd>
                     </div>
                     <div className="flex items-start gap-2">
+                      <dt className="shrink-0 font-semibold text-slate-700">Course:</dt>
+                      <dd className="font-medium text-slate-950">{classroom.course ?? "Not assigned"}</dd>
+                    </div>
+                    <div className="flex items-start gap-2">
                       <dt className="shrink-0 font-semibold text-slate-700">Academic Year:</dt>
                       <dd className="font-medium text-slate-950">{classroom.academicYear}</dd>
                     </div>
@@ -229,6 +236,10 @@ export function InstructorClassrooms() {
           <Input label="Target hours" name="targetHours" type="number" min="0" step="any" required error={fieldErrors.targetHours} hint="The target is stored as a whole number of minutes." />
           <Input label="Semester" name="semester" maxLength={60} placeholder="First Semester" required error={fieldErrors.semester} />
           <Input label="Academic year" name="academicYear" maxLength={20} placeholder="2026-2027" required error={fieldErrors.academicYear} />
+          <Select label="Course" name="course" required error={fieldErrors.course} hint="Only Interns with this course can join.">
+            <option value="">Select a course</option>
+            {COURSE_OPTIONS.map((course) => <option key={course} value={course}>{course}</option>)}
+          </Select>
           {formError && <p className="text-sm text-red-700" role="alert">{formError}</p>}
         </form>
       </Dialog>

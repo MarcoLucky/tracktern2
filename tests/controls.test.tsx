@@ -42,6 +42,26 @@ describe("shared controls", () => {
     expect(renderToStaticMarkup(<StatusBadge variant="warning">Pending review</StatusBadge>)).toContain("Pending review");
   });
 
+  it("uses solid, high-contrast fills for every status badge variant", () => {
+    const markup = renderToStaticMarkup(
+      <>
+        <StatusBadge>Neutral</StatusBadge>
+        <StatusBadge variant="info">Info</StatusBadge>
+        <StatusBadge variant="success">Success</StatusBadge>
+        <StatusBadge variant="warning">Warning</StatusBadge>
+        <StatusBadge variant="danger">Danger</StatusBadge>
+      </>,
+    );
+    expect(markup.match(/text-white/g)).toHaveLength(5);
+    expect(markup).toContain("bg-slate-700");
+    expect(markup).toContain("bg-blue-700");
+    expect(markup).toContain("bg-green-700");
+    expect(markup).toContain("bg-amber-700");
+    expect(markup).toContain("bg-red-700");
+    expect(markup).not.toContain("-50");
+    expect(markup).not.toContain("-100");
+  });
+
   it("provides responsive table and explicit empty, error, and loading states", () => {
     const markup = renderToStaticMarkup(
       <>

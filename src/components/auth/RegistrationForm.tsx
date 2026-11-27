@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button, FormSummary, Input, PasswordInput } from "@/components/shared/controls";
 import { AccountTypeSelector } from "@/components/auth/AccountTypeSelector";
+import { googleOAuthErrors } from "@/components/auth/googleOAuthErrors";
 import type {
   ApiSuccess,
   InstructorRegistrationResponse,
@@ -36,7 +37,13 @@ export function RegistrationForm() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [localConfirmError, setLocalConfirmError] = useState<string | null>(null);
+  const [oauthError, setOauthError] = useState<string | null>(null);
   const request = useApiRequest<ApiSuccess<RegistrationResult>>();
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    setOauthError(code ? googleOAuthErrors[code] ?? "Google registration could not be completed. Please try again." : null);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +71,7 @@ export function RegistrationForm() {
 
   return (
     <form className="mt-4 space-y-3" onSubmit={submit}>
+      {oauthError && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert">{oauthError}</div>}
       <AccountTypeSelector
         compact
         role={accountType}
@@ -142,6 +150,26 @@ export function RegistrationForm() {
       <Button className="w-full" loading={request.pending} type="submit">
         Create account
       </Button>
+      <div className="space-y-3">
+        <div className="flex items-center gap-3 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+          <span className="h-px flex-1 bg-slate-200" />
+          Or register with
+          <span className="h-px flex-1 bg-slate-200" />
+        </div>
+        {([
+          ["INTERN", "Register as Intern with Google"],
+          ["INSTRUCTOR", "Register as Instructor with Google"],
+        ] as const).map(([role, label]) => (
+          <a
+            key={role}
+            className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+            href={`/api/v1/auth/google?intent=register&role=${role}`}
+          >
+            <span aria-hidden="true" className="text-sm font-bold text-blue-600">G</span>
+            {label}
+          </a>
+        ))}
+      </div>
       <p className="ui-card-description text-center text-slate-600">
         Already have an account?{" "}
         <Link className="font-semibold text-blue-700 underline underline-offset-2" href="/login">Sign in</Link>

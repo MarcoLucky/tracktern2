@@ -9,7 +9,7 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex w-full max-w-[84rem] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:px-8">
-          <Link aria-label="Ternify home" href="/">
+          <Link aria-label="TernSkool home" href="/">
             <BrandLogo className="h-10 w-36 sm:w-40" priority />
           </Link>
           <PublicNavigation />
@@ -21,7 +21,7 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
       <PublicFooter>
         <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:px-8">
           <div>
-            <Link aria-label="Ternify home" className="inline-flex items-center" href="/">
+            <Link aria-label="TernSkool home" className="inline-flex items-center" href="/">
               <BrandLogo className="h-9 w-36" />
             </Link>
             <p className="ui-card-description mt-3 max-w-xs text-slate-600">
@@ -63,7 +63,7 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
         </div>
         <div className="border-t border-slate-200">
           <p className="mx-auto max-w-7xl px-4 py-4 font-mono text-[9px] text-slate-500 sm:px-6 lg:px-8">
-            © {new Date().getFullYear()} Ternify · OJT monitoring system
+            © {new Date().getFullYear()} TernSkool · OJT monitoring system
           </p>
         </div>
       </PublicFooter>

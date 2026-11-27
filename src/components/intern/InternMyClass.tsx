@@ -1,13 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { classroomBackground } from "@/shared/classroom-background";
+import { formatDate } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, Input, StatusBadge } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
+import { AnnouncementFeed } from "@/components/shared/announcements";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
+import { InternRequirements } from "./InternRequirements";
 
 type MembershipClassroom = {
   id: string;
@@ -31,6 +35,7 @@ const classroomSections = [
   { id: "dtr", label: "Daily Time Record" },
   { id: "accomplishment-reports", label: "Accomplishment Reports" },
   { id: "requirements", label: "Requirements" },
+  { id: "announcements", label: "Announcements" },
   { id: "progress", label: "Progress" },
   { id: "overview", label: "Overview" },
 ] as const;
@@ -68,14 +73,16 @@ export function InternMyClass() {
   const [loadError, setLoadError] = useState("");
   const [code, setCode] = useState("");
   const [joinDialogOpen, setJoinDialogOpen] = useState(false);
+  const [activeClassroomNotice, setActiveClassroomNotice] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState("");
-  const [joinMessage, setJoinMessage] = useState("");
+  const [joinMessage, setJoinMessage] = useAutoDismissMessage();
   const [viewingClassroom, setViewingClassroom] = useState<MembershipClassroom | null>(null);
   const [classroomDetail, setClassroomDetail] = useState<ClassroomDetail | null>(null);
-  const [activeClassroomSection, setActiveClassroomSection] = useState<ClassroomSection>("overview");
+  const [activeClassroomSection, setActiveClassroomSection] = useState<ClassroomSection>("dtr");
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const announcementRouteHandled = useRef(false);
 
   const refresh = useCallback(async () => {
     setLoadError("");
@@ -89,7 +96,47 @@ export function InternMyClass() {
     }
   }, []);
 
+  const openClassroom = useCallback(async (classroom: MembershipClassroom, section: ClassroomSection = "dtr") => {
+    setViewingClassroom(classroom);
+    setActiveClassroomSection(section);
+    setClassroomDetail(null);
+    setDetailError("");
+    setDetailLoading(true);
+    try {
+      const response = await apiRequest<ClassroomDetail>(`/api/v1/classrooms/${encodeURIComponent(classroom.id)}/intern-view`);
+      setClassroomDetail(response.data);
+    } catch (error) {
+      setDetailError(error instanceof ApiError ? error.message : "Unable to load classroom details. Please try again.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
   useEffect(() => { void refresh(); }, [refresh]);
+
+  function requestJoinClassroom() {
+    setJoinError("");
+    setJoinMessage("");
+    const activeClassroom = classrooms.find((classroom) => classroom.membershipStatus === "ACTIVE");
+    if (activeClassroom) {
+      setActiveClassroomNotice(`You already have an active classroom (${activeClassroom.name}). Ask its Instructor to end your membership before joining another classroom.`);
+      return;
+    }
+    setJoinDialogOpen(true);
+  }
+
+  useEffect(() => {
+    if (loading || loadError || announcementRouteHandled.current || typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("section") !== "announcements") return;
+
+    const activeClassroom = classrooms.find((classroom) =>
+      classroom.membershipStatus === "ACTIVE" && classroom.classroomStatus === "ACTIVE",
+    );
+    if (!activeClassroom) return;
+
+    announcementRouteHandled.current = true;
+    void openClassroom(activeClassroom, "announcements");
+  }, [classrooms, loadError, loading, openClassroom]);
 
   async function joinClassroom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -107,30 +154,19 @@ export function InternMyClass() {
       setLoading(true);
       await refresh();
     } catch (error) {
-      setJoinError(joinErrorMessage(error));
+      if (error instanceof ApiError && error.code === "ACTIVE_CLASSROOM_EXISTS") {
+        setJoinDialogOpen(false);
+        setActiveClassroomNotice(joinErrorMessage(error));
+      } else {
+        setJoinError(joinErrorMessage(error));
+      }
     } finally {
       setJoining(false);
     }
   }
 
-  async function openClassroom(classroom: MembershipClassroom) {
-    setViewingClassroom(classroom);
-    setActiveClassroomSection("overview");
-    setClassroomDetail(null);
-    setDetailError("");
-    setDetailLoading(true);
-    try {
-      const response = await apiRequest<ClassroomDetail>(`/api/v1/classrooms/${encodeURIComponent(classroom.id)}/intern-view`);
-      setClassroomDetail(response.data);
-    } catch (error) {
-      setDetailError(error instanceof ApiError ? error.message : "Unable to load classroom details. Please try again.");
-    } finally {
-      setDetailLoading(false);
-    }
-  }
-
   async function retryClassroomDetail() {
-    if (viewingClassroom) await openClassroom(viewingClassroom);
+    if (viewingClassroom) await openClassroom(viewingClassroom, activeClassroomSection);
   }
 
   function closeClassroomDetail() {
@@ -198,11 +234,26 @@ export function InternMyClass() {
                   <Input
                     label="Joined"
                     readOnly
-                    value={new Date(classroomDetail.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                    value={formatDate(classroomDetail.joinedAt)}
                   />
                 </div>
               </div>
             </Card>
+          ) : classroomDetail && activeClassroomSection === "announcements" ? (
+            classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
+              <AnnouncementFeed classroomId={classroomDetail.id} />
+            ) : (
+              <EmptyState title="Announcements are unavailable" description="Announcements are shown only while you are actively enrolled in an active classroom." />
+            )
+          ) : classroomDetail && activeClassroomSection === "requirements" ? (
+            classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
+              <InternRequirements showPageTitle={false} />
+            ) : (
+              <EmptyState
+                title="Requirements are unavailable"
+                description="Requirement submissions are available only while you are actively enrolled in an active classroom."
+              />
+            )
           ) : classroomDetail ? (
             <EmptyState
               title={`${classroomSections.find((item) => item.id === activeClassroomSection)?.label ?? "Classroom section"} is not available yet`}
@@ -214,7 +265,7 @@ export function InternMyClass() {
         <>
           <PageTitle title="My Class" description="Join a classroom with the invitation code shared by your Instructor." />
           <div className="mb-5 flex justify-end">
-            <Button type="button" onClick={() => { setJoinError(""); setJoinDialogOpen(true); }}>Join classroom</Button>
+            <Button type="button" disabled={loading} onClick={requestJoinClassroom}>Join classroom</Button>
           </div>
           {joinMessage && <div className="mb-5"><Alert>{joinMessage}</Alert></div>}
 
@@ -272,9 +323,9 @@ export function InternMyClass() {
 
                       <div className="mt-auto border-t border-slate-100 pt-4">
                         <p className="text-xs text-slate-500">
-                          Joined {new Date(classroom.joinedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                          Joined {formatDate(classroom.joinedAt)}
                         </p>
-                        <Button className="mt-3 w-full" type="button" variant="secondary" onClick={() => void openClassroom(classroom)}>
+                        <Button className="mt-3 w-full" type="button" variant="primary" onClick={() => void openClassroom(classroom)}>
                           View classroom
                         </Button>
                       </div>
@@ -312,6 +363,13 @@ export function InternMyClass() {
           {joinError && <p className="mt-3 text-sm text-red-700" role="alert">{joinError}</p>}
         </form>
       </Dialog>
+
+      <Dialog
+        open={activeClassroomNotice !== null}
+        title="You already have an active classroom"
+        description={activeClassroomNotice ?? undefined}
+        onClose={() => setActiveClassroomNotice(null)}
+      />
 
     </section>
   );

@@ -1,6 +1,9 @@
 import { RequestError } from "@/server/http";
 
-export type ChallengePurpose = "REGISTRATION_VERIFICATION" | "PASSWORD_RESET" | "EMAIL_CHANGE";
+export type ChallengePurpose =
+  | "REGISTRATION_VERIFICATION"
+  | "PASSWORD_RESET"
+  | "EMAIL_CHANGE";
 export interface ChallengeEnvironment {
   DB: D1Database;
   OTP_HMAC_SECRET?: string;
@@ -42,12 +45,19 @@ export async function registrationEmailKey(environment: ChallengeEnvironment, em
 
 export async function createChallenge(
   environment: ChallengeEnvironment,
-  options: { userId: string | null; email: string; purpose: ChallengePurpose; encryptedRecipient?: string },
+  options: {
+    userId: string | null;
+    email: string;
+    purpose: ChallengePurpose;
+    encryptedRecipient?: string;
+    supersedePendingEmailChanges?: boolean;
+  },
 ): Promise<{ created: boolean; challengeId?: string }> {
   const email = normalizeEmail(options.email);
   const now = new Date();
   const id = crypto.randomUUID();
   const createdAt = now.toISOString();
+  const operationId = crypto.randomUUID();
   const code = await deriveCode(environment, id);
   const hash = await codeHash(environment, id, options.purpose, email, code);
   const result = await environment.DB.batch([
@@ -68,6 +78,23 @@ export async function createChallenge(
       SELECT id, user_id, COALESCE(?, email), purpose, id, 'PENDING', 0, ?, ?, ?
       FROM email_challenges WHERE id = ? AND (user_id IS NOT NULL OR ? IS NOT NULL)
     `).bind(options.encryptedRecipient ?? null, createdAt, createdAt, createdAt, id, options.encryptedRecipient ?? null),
+    ...(options.supersedePendingEmailChanges && options.userId
+      ? [
+          environment.DB.prepare(`
+            UPDATE email_outbox SET status = 'CANCELLED', updated_at = ?
+            WHERE id IN (
+              SELECT id FROM email_challenges
+              WHERE user_id = ? AND purpose = 'EMAIL_CHANGE' AND consumed_at IS NULL AND id <> ?
+            ) AND status IN ('PENDING', 'FAILED', 'PROCESSING')
+              AND EXISTS (SELECT 1 FROM email_challenges WHERE id = ?)
+          `).bind(createdAt, options.userId, id, id),
+          environment.DB.prepare(`
+            UPDATE email_challenges SET consumed_at = ?, consumed_by = ?
+            WHERE user_id = ? AND purpose = 'EMAIL_CHANGE' AND consumed_at IS NULL AND id <> ?
+              AND EXISTS (SELECT 1 FROM email_challenges WHERE id = ?)
+          `).bind(createdAt, operationId, options.userId, id, id),
+        ]
+      : []),
   ]);
   return result[0].meta.changes === 1 ? { created: true, challengeId: id } : { created: false };
 }
@@ -95,10 +122,11 @@ export async function verifyChallenge(
     SELECT c.id, c.user_id, c.code_hmac, c.expires_at, c.attempts, c.max_attempts, c.consumed_at,
       EXISTS (SELECT 1 FROM users u WHERE u.id = c.user_id AND u.status = ?
         AND ((c.purpose = 'EMAIL_CHANGE' AND u.id = ?) OR (c.purpose != 'EMAIL_CHANGE' AND u.normalized_email = c.email))) AS valid_owner
-    FROM email_challenges c WHERE c.email = ? AND c.purpose = ?
+    FROM email_challenges c
+    WHERE c.email = ? AND c.purpose = ? AND (c.purpose != 'EMAIL_CHANGE' OR c.user_id = ?)
     ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).bind(options.purpose === "REGISTRATION_VERIFICATION" ? "PENDING_VERIFICATION" : "ACTIVE",
-    options.ownerUserId ?? null, email, options.purpose).first<ChallengeRow>();
+    options.ownerUserId ?? null, email, options.purpose, options.ownerUserId ?? null).first<ChallengeRow>();
   const supplied = await codeHash(environment, row?.id ?? "missing", options.purpose, email, options.code);
   let difference = 0;
   const expected = row?.code_hmac ?? "0".repeat(64);

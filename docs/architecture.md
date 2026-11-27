@@ -34,11 +34,15 @@ Attendance
 - Monday through Friday only. Enforce this on the server using the configured application timezone.
 - Server time is authoritative; never accept a client timestamp as the trusted attendance time.
 - Prevent duplicate active time-ins, time-outs without an active entry, invalid time ordering, and multiple open entries where the policy allows only one.
-- QDTR must use an approved identity-verification step. An Intern ID alone must not authorize attendance.
-- Corrections preserve the original record and capture the request, decision, reason, feedback, and actor.
+- Intern portal writes require an authenticated Intern session and active classroom membership. Public QDTR write endpoints remain disabled until an approved identity factor is available; an Intern ID alone must never authorize attendance.
+- Derive the attendance date from Worker time in `APP_TIMEZONE`; store UTC timestamps and the time-in timezone context. Permit one attendance record per Intern per campus-local date and reject Saturday/Sunday actions.
+- Permit an Intern to undo their own open portal time-in within 30 seconds; enforce the deadline server-side and audit the conditional removal, refusing records already linked to a correction or report.
+- A normal time-out must occur after time-in and within eight elapsed UTC hours. Calculate rendered duration on the server by flooring elapsed UTC time to whole minutes; D1 rejects durations or source intervals over eight hours.
+- If an Intern misses the eight-hour time-out window, flag the incomplete record without rendered hours and allow a later date's time-in. Interns may request corrections to any attendance record, including proposed time-in and time-out values with a reason; only the owning Instructor may approve or reject them. Pending requests do not change completed attendance or its rendered totals. An approved correction must retain the local attendance date and weekday rules, stay within eight elapsed hours, and is calculated from its UTC timestamps.
+- Store original time-in/time-out snapshots with each correction request and record the request, decision, reason, feedback, and actor. Permit only one pending correction per attendance record.
 Rendered Hours and Evaluation
 - Use one shared server-side calculation for rendered hours, remaining hours, progress, dashboards, and evaluation eligibility.
-- Define treatment of pending corrections, overnight shifts, rounding, and timezone boundaries consistently.
+- Apply approved corrections through the correction workflow without erasing original attendance values.
 - Instructor evaluation is permitted only after the Intern reaches the classroom's required rendered hours.
 Reports and Requirements
 - A daily accomplishment report must be linked to an eligible DTR date.
@@ -69,6 +73,14 @@ Reports and Requirements
 - Return appropriate HTTP status codes and a consistent error format.
 - Keep handlers focused. Extract shared logic only when there is real reuse or a clear readability benefit.
 - Do not place business rules only in UI components.
+
+Announcement endpoints
+- `GET` and `POST /api/v1/instructor/classrooms/{classroomId}/announcements` list classroom history and create announcements for the owning Instructor.
+- `PATCH /api/v1/instructor/classrooms/{classroomId}/announcements/{announcementId}` edits an active announcement; `POST` to the same resource's `/archive` path soft-archives it.
+- `GET /api/v1/intern/announcements` returns the authenticated Intern's active classroom feed. An optional `classroomId` scopes a classroom-page read and still requires an active membership in an active classroom.
+- Announcement titles are limited to 120 characters and bodies to 10,000 characters. Store and render both as plain text; React text rendering escapes markup.
+- Create and edit requests may include up to five `attachmentIds` uploaded for that classroom. Reuse the current 10 MB PDF/DOC/DOCX/JPEG/PNG/WebP file policy. Store file bytes in private R2, keep the classroom scope in D1, return attachment metadata with each announcement, and authorize Intern downloads only for active announcements in their active classroom.
+- Instructor mutations derive the author from the owned classroom and timestamp from the Worker clock. Create, edit, and archive each write an audit event in the same D1 batch. Archived items stay in Instructor history and are omitted from Intern feeds.
 8. Cloudflare/D1 Notes
 - Use the configured D1 binding; do not open a separate database connection from a browser or standalone service.
 - Use Drizzle schema definitions and migrations for schema changes.
@@ -79,7 +91,7 @@ Reports and Requirements
 9. Authentication API and configuration
 - `POST /api/v1/auth/login` verifies normalized email/password credentials, creates a D1 session, and sets the session cookie.
 - `GET /api/v1/auth/me` returns the current server-authoritative identity; `POST /api/v1/auth/refresh` rotates the token identifier while the session is valid; `POST /api/v1/auth/logout` revokes the D1 session and clears the cookie.
-- `GET /api/v1/auth/google?role=INTERN|INSTRUCTOR` starts Google Authorization Code + PKCE. The callback is `/api/v1/auth/google/callback`; configure this exact URL as an allowed redirect URI in Google Cloud.
+- `GET /api/v1/auth/google?intent=login` starts Google Authorization Code + PKCE sign-in and requires an existing Google-linked account. `GET /api/v1/auth/google?intent=register&role=INTERN|INSTRUCTOR` starts role-specific Google registration. The callback is `/api/v1/auth/google/callback`; configure this exact URL as an allowed redirect URI in Google Cloud.
 - Session JWT cookies persist across browser restarts for up to 30 days. The JWT is signed with HS256 and checked against an active D1 session on every protected request; rotation, logout, password reset, and account deactivation can revoke it. Cookies are HttpOnly, SameSite=Lax, and Secure outside local development.
 - Required secret: `AUTH_SECRET` (at least 32 characters). `SESSION_JWT_SECRET` is accepted only as a compatibility fallback; configure `AUTH_SECRET` for new deployments.
 - Set `JWT_ISSUER=tracktern` and `JWT_AUDIENCE=tracktern-web` in Worker vars; these are already present in `wrangler.jsonc`.

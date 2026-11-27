@@ -109,14 +109,14 @@ test("reduced-motion preference keeps the page and actions available", async ({ 
 
 test("landing page has page metadata and brand icon", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("Ternify | OJT Monitoring System");
+  await expect(page).toHaveTitle("TernSkool | OJT Monitoring System");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /record attendance and submit reports/);
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "Ternify | OJT Monitoring System");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "TernSkool | OJT Monitoring System");
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary");
-  await expect(page.getByRole("link", { name: "Ternify home" }).first()).toBeVisible();
-  await expect(page.getByRole("img", { name: "Ternify" }).first()).toHaveAttribute("src", /%2Fimages%2FLogo\.png/);
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/images/Logo.png");
-  const icon = await page.request.get("/images/Logo.png");
+  await expect(page.getByRole("link", { name: "TernSkool home" }).first()).toBeVisible();
+  await expect(page.getByRole("img", { name: "TernSkool" }).first()).toHaveAttribute("src", "/images/logo.svg");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/images/header.svg");
+  const icon = await page.request.get("/images/header.svg");
   expect(icon.ok()).toBe(true);
 });
 
@@ -130,11 +130,11 @@ test("dark primary buttons use white text and navbar links are larger", async ({
   }
 
   await page.goto("/login");
-  await expect(page.getByText("TERNIFY / AUTHENTICATION", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("TERNSKOOL / AUTHENTICATION", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Need help signing in? Contact your OJT coordinator or department advisor.", { exact: true })).toHaveCount(0);
 
   await page.goto("/register");
-  await expect(page.getByText("TERNIFY / REGISTRATION", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("TERNSKOOL / REGISTRATION", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Need help enrolling? Contact your OJT coordinator or department advisor.", { exact: true })).toHaveCount(0);
 
   const nav = page.getByRole("navigation", { name: "Public navigation" });

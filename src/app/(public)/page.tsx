@@ -269,7 +269,7 @@ export default function Home() {
               </div>
             </div>
             <p className="ui-card-description mt-4 text-slate-600">
-              Focus on your company assignment while Ternify keeps attendance, reports, and instructor feedback
+              Focus on your company assignment while TernSkool keeps attendance, reports, and instructor feedback
               organized in one place.
             </p>
             <ul className="mt-4 space-y-3">

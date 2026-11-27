@@ -6,6 +6,7 @@ import { Alert, Button, FormSummary, Input, PasswordInput } from "@/components/s
 import { apiRequest } from "@/shared/api-client";
 import { useApiRequest } from "@/shared/use-api-request";
 import type { ApiSuccess } from "@/shared/api";
+import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type Step = "request" | "code" | "password";
 
@@ -16,7 +17,7 @@ export function RecoveryFlow({ mode }: { mode: "verification" | "recovery" }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [localError, setLocalError] = useState("");
-  const [notice, setNotice] = useState(mode === "verification"
+  const [notice, setNotice] = useAutoDismissMessage(mode === "verification"
     ? "Enter the code from your verification email. If it has not arrived, request another code."
     : "");
   const [cooldown, setCooldown] = useState(0);

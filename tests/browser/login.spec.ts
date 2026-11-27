@@ -13,25 +13,19 @@ test("login redirects an unverified registration to verification", async ({ page
   await expect(page.getByLabel("Verification code")).toBeVisible();
 });
 
-test("login page matches the public layout and defaults Google sign-in to Intern", async ({ page }) => {
+test("login page matches the public layout and uses the Google login intent", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign In your Account" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Seamless Daily OJT Attendance/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Seamless Daily Internship Attendance/ })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
   await expect(page.getByRole("img", { name: "An Intern and Instructor reviewing progress together." }))
-    .toHaveAttribute("src", /%2Fimages%2Flogin-page\.jpg/);
+    .toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Intern" })).toBeChecked();
   await expect(page.getByLabel("Email Address")).toBeVisible();
   await expect(page.locator("#login-password")).toBeVisible();
 
   const googleLink = page.getByRole("link", { name: "Sign in with Google" });
-  await expect(googleLink).toHaveAttribute("href", "/api/v1/auth/google?role=INTERN");
-  await page.getByRole("radio", { name: "Intern" }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("radio", { name: "Instructor" })).toBeChecked();
-  await expect(googleLink).toHaveAttribute("href", "/api/v1/auth/google?role=INSTRUCTOR");
-  await expect(page.getByText(/This selection applies only to first-time Google registration/)).toHaveCount(0);
+  await expect(googleLink).toHaveAttribute("href", "/api/v1/auth/google?intent=login");
   await expect(page.getByText("Sessions last up to 12 hours.")).toHaveCount(0);
   await expect(page.getByText("Server-verified access")).toHaveCount(0);
 });
@@ -50,20 +44,15 @@ test("login password eye toggles password visibility", async ({ page }) => {
   await expect(password).toHaveAttribute("type", "password");
 });
 
-test("login is card-only on mobile and tablet while desktop retains the artwork layout", async ({ page }) => {
+test("login displays only its form card at all viewport sizes", async ({ page }) => {
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "Sign In your Account" })).toBeVisible();
     const artwork = page.getByRole("img", { name: "An Intern and Instructor reviewing progress together." });
-    const intro = page.getByRole("heading", { name: /Seamless Daily OJT Attendance/ });
-    if (width < 1024) {
-      await expect(artwork).toBeHidden();
-      await expect(intro).toBeHidden();
-    } else {
-      await expect(artwork).toBeVisible();
-      await expect(intro).toBeVisible();
-    }
+    const intro = page.getByRole("heading", { name: /Seamless Daily Internship Attendance/ });
+    await expect(artwork).toHaveCount(0);
+    await expect(intro).toHaveCount(0);
     await expect(page.getByLabel("Email Address")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
