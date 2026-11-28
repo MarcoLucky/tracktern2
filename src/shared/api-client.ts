@@ -1,4 +1,9 @@
-import type { ApiSuccess, FieldErrors, PaginationMeta } from "./api";
+import type {
+  ApiSuccess,
+  FieldErrors,
+  InstructorAttendanceSummaryDto,
+  PaginationMeta,
+} from "./api";
 
 export class ApiError extends Error {
   constructor(
@@ -42,6 +47,20 @@ function paginationMeta(value: unknown): PaginationMeta | null {
     return null;
   }
   return { page, pageSize, total, totalPages };
+}
+
+function instructorAttendanceSummaryMeta(value: unknown): InstructorAttendanceSummaryDto | null {
+  if (!isRecord(value)) return null;
+  const { totalInterns, todayTimeIn, todayTimeOut, onDutyNow } = value;
+  if (
+    typeof totalInterns !== "number" || !Number.isInteger(totalInterns) || totalInterns < 0 ||
+    typeof todayTimeIn !== "number" || !Number.isInteger(todayTimeIn) || todayTimeIn < 0 ||
+    typeof todayTimeOut !== "number" || !Number.isInteger(todayTimeOut) || todayTimeOut < 0 ||
+    typeof onDutyNow !== "number" || !Number.isInteger(onDutyNow) || onDutyNow < 0
+  ) {
+    return null;
+  }
+  return { totalInterns, todayTimeIn, todayTimeOut, onDutyNow };
 }
 
 const messages: Record<number, string> = {
@@ -93,13 +112,22 @@ export async function apiRequest<T>(
       if (!isRecord(body.meta)) {
         throw new ApiError("The server returned an unexpected response. Please try again.", response.status, id, {}, "INVALID_RESPONSE");
       }
+      const parsedMeta: NonNullable<ApiSuccess<T>["meta"]> = {};
       if (body.meta.pagination !== undefined) {
         const pagination = paginationMeta(body.meta.pagination);
         if (!pagination) {
           throw new ApiError("The server returned an unexpected response. Please try again.", response.status, id, {}, "INVALID_RESPONSE");
         }
-        meta = { pagination };
+        parsedMeta.pagination = pagination;
       }
+      if (body.meta.summary !== undefined) {
+        const summary = instructorAttendanceSummaryMeta(body.meta.summary);
+        if (!summary) {
+          throw new ApiError("The server returned an unexpected response. Please try again.", response.status, id, {}, "INVALID_RESPONSE");
+        }
+        parsedMeta.summary = summary;
+      }
+      if (Object.keys(parsedMeta).length > 0) meta = parsedMeta;
     }
     return { success: true, data: body.data as T, requestId: id, ...(meta ? { meta } : {}) };
   }

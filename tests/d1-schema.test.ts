@@ -46,6 +46,16 @@ describe("D1 schema migrations", () => {
     `).bind(createdAt).run()).rejects.toThrow();
   });
 
+  it("defaults membership weekend attendance off and rejects invalid stored flags", async () => {
+    const membership = await database.prepare(`
+      SELECT weekend_attendance_enabled FROM classroom_memberships WHERE id = 'seed-membership-0001'
+    `).first<{ weekend_attendance_enabled: number }>();
+    expect(membership?.weekend_attendance_enabled).toBe(0);
+    await expect(database.prepare(`
+      UPDATE classroom_memberships SET weekend_attendance_enabled = 2 WHERE id = 'seed-membership-0001'
+    `).run()).rejects.toThrow();
+  });
+
   it("rejects duplicate normalized emails and invalid account roles or statuses", async () => {
     await expect(insertUser("duplicate-email", "intern@example.invalid")).rejects.toThrow();
     await expect(insertUser("invalid-role", "invalid-role@example.invalid", "ADMIN")).rejects.toThrow();

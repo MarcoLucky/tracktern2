@@ -4,6 +4,7 @@ import type {
   AttendanceRecordDto,
   AttendanceStatus,
   InstructorAttendanceRecordDto,
+  InstructorAttendanceSummaryDto,
   InternAttendanceDto,
   PaginationMeta,
   PermittedAttendanceAction,
@@ -22,6 +23,7 @@ interface MembershipRow {
   id: string;
   classroom_id: string;
   classroom_name: string;
+  weekend_attendance_enabled: number;
 }
 
 interface AttendanceRow {
@@ -48,6 +50,7 @@ interface InstructorAttendanceRow extends AttendanceRow {
   intern_first_name: string;
   intern_last_name: string;
   intern_code: string;
+  intern_profile_image_id: string | null;
 }
 
 interface LocalClock {
@@ -59,7 +62,7 @@ interface AttendanceState {
   membership: MembershipRow | null;
   localClock: LocalClock;
   isWeekday: boolean;
-  actionWeekday: boolean;
+  actionBlockedReason: "WEEKEND_ATTENDANCE_DISABLED" | null;
   permittedAction: PermittedAttendanceAction;
   incompleteAttendance: AttendanceRow | null;
   todayAttendance: AttendanceRow | null;
@@ -94,6 +97,10 @@ function localClock(date: Date, timezone: string): LocalClock {
 
 function isWeekday(clock: LocalClock): boolean {
   return clock.weekday >= 1 && clock.weekday <= 5;
+}
+
+function attendanceDayAllowed(clock: LocalClock, membership: MembershipRow): boolean {
+  return isWeekday(clock) || membership.weekend_attendance_enabled === 1;
 }
 
 function nextLocalDate(date: string): string {
@@ -204,13 +211,14 @@ function toInstructorDto(row: InstructorAttendanceRow): InstructorAttendanceReco
       firstName: row.intern_first_name,
       lastName: row.intern_last_name,
       internCode: row.intern_code,
+      profileImageId: row.intern_profile_image_id,
     },
   };
 }
 
 async function findActiveMembership(database: D1Database, internUserId: string): Promise<MembershipRow | null> {
   return database.prepare(`
-    SELECT m.id, m.classroom_id, c.name AS classroom_name
+    SELECT m.id, m.classroom_id, c.name AS classroom_name, m.weekend_attendance_enabled
     FROM classroom_memberships m
     INNER JOIN classrooms c ON c.id = m.classroom_id
     WHERE m.intern_user_id = ? AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'
@@ -266,8 +274,11 @@ async function readAttendanceState(
     ? localClock(now, incompleteAttendance.timezone)
     : clock;
   let permittedAction: PermittedAttendanceAction = "NONE";
+  let actionBlockedReason: AttendanceState["actionBlockedReason"] = null;
+  const canTimeIn = membership ? attendanceDayAllowed(clock, membership) : false;
+  const canTimeOut = membership ? attendanceDayAllowed(actionClock, membership) : false;
 
-  if (membership && isWeekday(clock) && isWeekday(actionClock)) {
+  if (membership) {
     if (
       incompleteAttendance
       && incompleteAttendance.membership_id === membership.id
@@ -278,7 +289,8 @@ async function readAttendanceState(
         || actionClock.date === nextLocalDate(incompleteAttendance.attendance_date)
       )
     ) {
-      permittedAction = "TIME_OUT";
+      if (canTimeOut) permittedAction = "TIME_OUT";
+      else actionBlockedReason = "WEEKEND_ATTENDANCE_DISABLED";
     } else if (
       incompleteAttendance
       && incompleteAttendance.membership_id === membership.id
@@ -293,9 +305,11 @@ async function readAttendanceState(
       && incompleteAttendance.attendance_date < clock.date
       && !todayAttendance
     ) {
-      permittedAction = "TIME_IN";
+      if (canTimeIn) permittedAction = "TIME_IN";
+      else actionBlockedReason = "WEEKEND_ATTENDANCE_DISABLED";
     } else if (!incompleteAttendance && !todayAttendance) {
-      permittedAction = "TIME_IN";
+      if (canTimeIn) permittedAction = "TIME_IN";
+      else actionBlockedReason = "WEEKEND_ATTENDANCE_DISABLED";
     }
   }
 
@@ -303,7 +317,7 @@ async function readAttendanceState(
     membership,
     localClock: clock,
     isWeekday: isWeekday(clock),
-    actionWeekday: isWeekday(actionClock),
+    actionBlockedReason,
     permittedAction,
     incompleteAttendance,
     todayAttendance,
@@ -315,8 +329,12 @@ function requirePermittedAction(state: AttendanceState, action: AttendanceAction
   if (!state.membership) {
     throw new RequestError(409, "ACTIVE_MEMBERSHIP_REQUIRED", "An active classroom membership is required.");
   }
-  if (!state.actionWeekday) {
-    throw new RequestError(409, "ATTENDANCE_WEEKEND", "Attendance is available Monday through Friday in the campus timezone.");
+  if (state.actionBlockedReason) {
+    throw new RequestError(
+      409,
+      "ATTENDANCE_WEEKEND",
+      "Weekend attendance is disabled for this classroom membership.",
+    );
   }
   if (state.permittedAction !== action) {
     if (action === "TIME_OUT" && state.permittedAction === "REQUEST_TIMEOUT_REVIEW") {
@@ -397,6 +415,7 @@ function validateTimeout(
   timeInAt: string,
   timeOutAt: string,
   timezone: string,
+  allowWeekend = false,
 ): number {
   const timeInMilliseconds = Date.parse(timeInAt);
   const timeOutMilliseconds = Date.parse(timeOutAt);
@@ -413,8 +432,8 @@ function validateTimeout(
   if (endClock.date !== startDate && endClock.date !== nextLocalDate(startDate)) {
     throw new RequestError(409, "ATTENDANCE_ACTION_NOT_ALLOWED", "The requested time-out must be on the same or following campus-local date.");
   }
-  if (!isWeekday(startClock) || !isWeekday(endClock)) {
-    throw new RequestError(409, "ATTENDANCE_WEEKEND", "Attendance is available Monday through Friday in the campus timezone.");
+  if (!allowWeekend && (!isWeekday(startClock) || !isWeekday(endClock))) {
+    throw new RequestError(409, "ATTENDANCE_WEEKEND", "Weekend attendance is disabled for this classroom membership.");
   }
   return Math.floor(elapsedMilliseconds / 60_000);
 }
@@ -479,6 +498,7 @@ async function recordAttendanceAction(
         FROM classroom_memberships m
         INNER JOIN classrooms c ON c.id = m.classroom_id
         WHERE m.id = ? AND m.intern_user_id = ? AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'
+          AND (? = 1 OR m.weekend_attendance_enabled = 1)
           AND NOT EXISTS (
             SELECT 1 FROM attendance_records WHERE intern_user_id = ? AND attendance_date = ?
           )
@@ -496,6 +516,7 @@ async function recordAttendanceAction(
         nowIso,
         membership.id,
         actor.userId,
+        isWeekday(state.localClock) ? 1 : 0,
         actor.userId,
         state.localClock.date,
         actor.userId,
@@ -536,7 +557,12 @@ async function recordAttendanceAction(
   ) {
     throw new RequestError(409, "ATTENDANCE_ACTION_NOT_ALLOWED", "The open attendance record is outside its permitted time-out window.");
   }
-  const durationMinutes = validateTimeout(open.time_in_at, nowIso, open.timezone);
+  const durationMinutes = validateTimeout(
+    open.time_in_at,
+    nowIso,
+    open.timezone,
+    membership.weekend_attendance_enabled === 1,
+  );
   const result = await environment.DB.batch([
     environment.DB.prepare(`
       UPDATE attendance_records
@@ -549,6 +575,7 @@ async function recordAttendanceAction(
           INNER JOIN classrooms c ON c.id = m.classroom_id
           WHERE m.id = attendance_records.membership_id AND m.intern_user_id = ?
             AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'
+            AND (? = 1 OR m.weekend_attendance_enabled = 1)
         )
     `).bind(
       nowIso,
@@ -560,6 +587,7 @@ async function recordAttendanceAction(
       nowIso,
       nowIso,
       actor.userId,
+      isWeekday(timeoutClock) ? 1 : 0,
     ),
     environment.DB.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
@@ -683,9 +711,6 @@ export async function requestInternAttendanceCorrection(
   }
   const now = new Date();
   const nowIso = now.toISOString();
-  if (!isWeekday(localClock(now, timezoneFor(environment)))) {
-    throw new RequestError(409, "ATTENDANCE_WEEKEND", "Attendance is available Monday through Friday in the campus timezone.");
-  }
   const row = await findAttendance(environment.DB, "a.id = ? AND a.intern_user_id = ?", [attendanceId, actor.userId]);
   if (!row || !["OPEN", "FLAGGED", "COMPLETE"].includes(row.status)) {
     throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
@@ -701,7 +726,7 @@ export async function requestInternAttendanceCorrection(
   if (Date.parse(requestedTimeInAt) > now.getTime() || Date.parse(requestedTimeOutAt) > now.getTime()) {
     throw new RequestError(400, "INVALID_CORRECTION_TIME", "Corrected attendance times cannot be in the future.");
   }
-  validateTimeout(requestedTimeInAt, requestedTimeOutAt, row.timezone);
+  validateTimeout(requestedTimeInAt, requestedTimeOutAt, row.timezone, true);
 
   const correctionId = crypto.randomUUID();
   const result = await environment.DB.batch([
@@ -764,15 +789,14 @@ export async function reviewInstructorAttendanceCorrection(
   classroomId: string,
   attendanceId: string,
   decision: "APPROVE" | "REJECT",
-  approvedTimeInLocal: string | undefined,
-  approvedTimeOutLocal: string | undefined,
   feedback: string,
   requestId: string,
 ): Promise<AttendanceRecordDto> {
   requireRole(actor, "INSTRUCTOR");
   const review = await environment.DB.prepare(`
     SELECT a.id, a.intern_user_id, a.attendance_date, a.time_in_at, a.time_out_at, a.timezone,
-      r.id AS correction_id, r.original_time_in_snapshot, r.original_time_out_snapshot
+      r.id AS correction_id, r.original_time_in_snapshot, r.original_time_out_snapshot,
+      r.requested_time_in, r.requested_time_out
     FROM attendance_records a
     INNER JOIN classroom_memberships m ON m.id = a.membership_id
     INNER JOIN classrooms c ON c.id = m.classroom_id
@@ -791,6 +815,8 @@ export async function reviewInstructorAttendanceCorrection(
     correction_id: string;
     original_time_in_snapshot: string;
     original_time_out_snapshot: string | null;
+    requested_time_in: string;
+    requested_time_out: string;
   }>();
   if (!review) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
 
@@ -842,21 +868,15 @@ export async function reviewInstructorAttendanceCorrection(
     }
     return readAttendanceById(environment.DB, attendanceId);
   }
-  if (!approvedTimeOutLocal) {
-    throw new RequestError(400, "INVALID_CORRECTION_TIME", "Choose an approved time-in and time-out.");
-  }
-  if (!approvedTimeInLocal) {
-    throw new RequestError(400, "INVALID_CORRECTION_TIME", "Choose an approved time-in and time-out.");
-  }
-  const approvedTimeInAt = localDateTimeToIso(approvedTimeInLocal, review.timezone);
-  const approvedTimeOutAt = localDateTimeToIso(approvedTimeOutLocal, review.timezone);
+  const approvedTimeInAt = review.requested_time_in;
+  const approvedTimeOutAt = review.requested_time_out;
   if (localClock(new Date(approvedTimeInAt), review.timezone).date !== review.attendance_date) {
     throw new RequestError(409, "ATTENDANCE_DATE_CHANGE_NOT_ALLOWED", "A correction must keep the original attendance date.");
   }
   if (Date.parse(approvedTimeInAt) > Date.parse(nowIso) || Date.parse(approvedTimeOutAt) > Date.parse(nowIso)) {
     throw new RequestError(400, "INVALID_CORRECTION_TIME", "Corrected attendance times cannot be in the future.");
   }
-  const durationMinutes = validateTimeout(approvedTimeInAt, approvedTimeOutAt, review.timezone);
+  const durationMinutes = validateTimeout(approvedTimeInAt, approvedTimeOutAt, review.timezone, true);
   const result = await environment.DB.batch([
     environment.DB.prepare(`
       UPDATE attendance_records
@@ -933,7 +953,7 @@ export async function listInternAttendance(
   const selectedMonth = filters.month ?? state.localClock.date.slice(0, 7);
   const currentMonth = state.localClock.date.slice(0, 7);
   const weekStart = mondayOfWeek(state.localClock.date);
-  const weekEnd = addLocalDays(weekStart, 4);
+  const weekEnd = addLocalDays(weekStart, 6);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth)) {
     throw new RequestError(400, "INVALID_MONTH_FILTER", "Choose a valid attendance month.");
   }
@@ -1023,8 +1043,14 @@ export async function listInternAttendance(
       localDate: state.localClock.date,
       isWeekday: state.isWeekday,
       permittedAction: state.permittedAction,
+      actionBlockedReason: state.actionBlockedReason,
       activeMembership: state.membership
-        ? { id: state.membership.id, classroomId: state.membership.classroom_id, classroomName: state.membership.classroom_name }
+        ? {
+          id: state.membership.id,
+          classroomId: state.membership.classroom_id,
+          classroomName: state.membership.classroom_name,
+          weekendAttendanceEnabled: state.membership.weekend_attendance_enabled === 1,
+        }
         : null,
       currentAttendance: state.currentAttendance ? toAttendanceDto(state.currentAttendance) : null,
       lastRecord: lastRecordRow
@@ -1067,8 +1093,14 @@ export async function listInstructorAttendance(
     dateTo?: string;
     search?: string;
     status?: AttendanceStatus;
+    correctionsOnly?: boolean;
   },
-): Promise<{ records: InstructorAttendanceRecordDto[]; pagination: PaginationMeta }> {
+  timezone: string,
+): Promise<{
+  records: InstructorAttendanceRecordDto[];
+  pagination: PaginationMeta;
+  summary: InstructorAttendanceSummaryDto;
+}> {
   requireRole(actor, "INSTRUCTOR");
   const ownedClassroom = await database.prepare(`
     SELECT id FROM classrooms WHERE id = ? AND instructor_user_id = ?
@@ -1089,6 +1121,9 @@ export async function listInstructorAttendance(
     where.push("a.status = ?");
     values.push(filters.status);
   }
+  if (filters.correctionsOnly) {
+    where.push("r.id IS NOT NULL");
+  }
   if (filters.search) {
     where.push("(instr(lower(u.first_name || ' ' || u.last_name), lower(?)) > 0 OR instr(lower(p.intern_code), lower(?)) > 0)");
     values.push(filters.search, filters.search);
@@ -1107,7 +1142,8 @@ export async function listInstructorAttendance(
     WHERE c.id = ? AND c.instructor_user_id = ? AND ${whereSql}
   `;
   const boundValues = [classroomId, actor.userId, ...values];
-  const [countRow, recordsResult] = await Promise.all([
+  const today = localClock(new Date(), timezone).date;
+  const [countRow, recordsResult, summaryRow] = await Promise.all([
     database.prepare(`SELECT COUNT(*) AS total ${from}`)
       .bind(...boundValues)
       .first<{ total: number }>(),
@@ -1116,15 +1152,33 @@ export async function listInstructorAttendance(
         a.time_out_at, a.duration_minutes, a.timezone, a.status,
         c.id AS classroom_id, c.name AS classroom_name,
         u.first_name AS intern_first_name, u.last_name AS intern_last_name, p.intern_code,
+        p.profile_file_id AS intern_profile_image_id,
         r.status AS correction_status, r.id AS correction_id,
         r.requested_time_in AS correction_requested_time_in,
         r.requested_time_out AS correction_requested_time_out, r.reason AS correction_reason,
         r.created_at AS correction_created_at
       ${from}
-      ORDER BY a.attendance_date DESC, a.time_in_at DESC, a.id DESC
+      ORDER BY ${filters.correctionsOnly ? "CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, " : ""}
+        a.attendance_date DESC, a.time_in_at DESC, a.id DESC
       LIMIT ? OFFSET ?
     `).bind(...boundValues, filters.pageSize, (filters.page - 1) * filters.pageSize)
       .all<InstructorAttendanceRow>(),
+    database.prepare(`
+      SELECT COUNT(DISTINCT m.id) AS total_interns,
+        COUNT(a.id) AS today_time_in,
+        SUM(CASE WHEN a.time_out_at IS NOT NULL THEN 1 ELSE 0 END) AS today_time_out,
+        SUM(CASE WHEN a.id IS NOT NULL AND a.time_out_at IS NULL THEN 1 ELSE 0 END) AS on_duty_now
+      FROM classroom_memberships m
+      LEFT JOIN attendance_records a
+        ON a.membership_id = m.id AND a.attendance_date = ?
+      WHERE m.classroom_id = ? AND m.status = 'ACTIVE'
+    `).bind(today, classroomId)
+      .first<{
+        total_interns: number;
+        today_time_in: number;
+        today_time_out: number | null;
+        on_duty_now: number | null;
+      }>(),
   ]);
   const total = Number(countRow?.total ?? 0);
   return {
@@ -1134,6 +1188,12 @@ export async function listInstructorAttendance(
       pageSize: filters.pageSize,
       total,
       totalPages: Math.ceil(total / filters.pageSize),
+    },
+    summary: {
+      totalInterns: Number(summaryRow?.total_interns ?? 0),
+      todayTimeIn: Number(summaryRow?.today_time_in ?? 0),
+      todayTimeOut: Number(summaryRow?.today_time_out ?? 0),
+      onDutyNow: Number(summaryRow?.on_duty_now ?? 0),
     },
   };
 }

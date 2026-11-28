@@ -178,12 +178,14 @@ export const classroomMemberships = sqliteTable("classroom_memberships", {
   status: text("status").notNull(),
   joinedAt: text("joined_at").notNull(),
   endedAt: text("ended_at"),
+  weekendAttendanceEnabled: integer("weekend_attendance_enabled", { mode: "boolean" }).notNull().default(false),
 }, (table) => [
   uniqueIndex("classroom_memberships_class_intern_unique").on(table.classroomId, table.internUserId),
   uniqueIndex("classroom_memberships_id_intern_unique").on(table.id, table.internUserId),
   uniqueIndex("classroom_memberships_one_active_unique").on(table.internUserId).where(sql`${table.status} = 'ACTIVE'`),
   index("classroom_memberships_intern_status_idx").on(table.internUserId, table.status),
   check("classroom_memberships_status_check", sql`${table.status} IN ('ACTIVE', 'COMPLETED', 'LEFT')`),
+  check("classroom_memberships_weekend_attendance_check", sql`${table.weekendAttendanceEnabled} IN (0, 1)`),
 ]);
 
 export const attendanceRecords = sqliteTable("attendance_records", {

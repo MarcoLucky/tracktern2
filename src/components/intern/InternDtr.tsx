@@ -90,7 +90,7 @@ function greetingFor(value: string, timezone: string): string {
 function errorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof ApiError)) return fallback;
   if (error.code === "RATE_LIMITED") return "Please wait before submitting another attendance action.";
-  if (error.code === "ATTENDANCE_WEEKEND") return "Attendance actions are unavailable on weekends in the campus timezone.";
+  if (error.code === "ATTENDANCE_WEEKEND") return "Weekend attendance is disabled for this classroom.";
   if (error.code === "ACTIVE_MEMBERSHIP_REQUIRED") return "An active classroom membership is required to record attendance.";
   if (error.code === "ATTENDANCE_REQUIRES_TIMEOUT_REVIEW") return "This time-out is overdue. Submit a request for Instructor approval instead.";
   if (error.code === "ATTENDANCE_UNDO_EXPIRED") return "The 30-second time-in undo period has ended.";
@@ -252,12 +252,16 @@ export function InternDtr() {
     : 0;
   const undoAvailable = undoSecondsRemaining > 0;
   const weekStart = attendance ? mondayOfWeek(attendance.localDate) : "";
+  const weekLabels = attendance?.activeMembership?.weekendAttendanceEnabled
+    ? ["M", "T", "W", "T", "F", "Sa", "Su"]
+    : ["M", "T", "W", "T", "F"];
   const weekDays = attendance
-    ? ["M", "T", "W", "T", "F"].map((label, index) => ({
+    ? weekLabels.map((label, index) => ({
       label,
       date: addCalendarDays(weekStart, index),
     }))
     : [];
+  const completedWeekDays = weekDays.filter((day) => attendance?.currentWeekCompletedDates.includes(day.date)).length;
   const cardStatus = sessionAttendance?.status === "OPEN"
     ? { label: "Timed in", variant: "success" as const }
     : sessionAttendance?.status === "COMPLETE"
@@ -298,6 +302,15 @@ export function InternDtr() {
                   <span className="text-xs text-slate-600">No active classroom</span>
                 )}
               </div>
+
+              {attendance.activeMembership && (
+                <p className="relative z-10 mt-2 text-center text-xs text-slate-600">
+                  Weekend attendance:{" "}
+                  <span className="font-semibold text-slate-800">
+                    {attendance.activeMembership.weekendAttendanceEnabled ? "Enabled" : "Disabled"}
+                  </span>
+                </p>
+              )}
 
               <div className="relative z-10 mt-4 text-center">
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-600">Current Time</p>
@@ -347,8 +360,10 @@ export function InternDtr() {
                 {permittedAction === "NONE" && !attendance.activeMembership && (
                   <p className="text-center text-sm text-slate-600">Join an active classroom before recording attendance.</p>
                 )}
-                {permittedAction === "NONE" && attendance.activeMembership && !attendance.isWeekday && (
-                  <p className="text-center text-sm text-amber-800">Attendance actions are unavailable on weekends in the campus timezone.</p>
+                {attendance.actionBlockedReason === "WEEKEND_ATTENDANCE_DISABLED" && (
+                  <p role="status" className="text-center text-sm text-amber-800">
+                   
+                  </p>
                 )}
                 {permittedAction === "REQUEST_TIMEOUT_REVIEW" && (
                   <p className="text-center text-sm text-amber-800">This time-out needs Instructor approval. Request a correction from your attendance log.</p>
@@ -372,9 +387,9 @@ export function InternDtr() {
               <div className="relative z-10 mt-auto border-t border-slate-200/80 pt-3">
                 <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                   <span>This week</span>
-                  <span>{attendance.currentWeekCompletedDates.length} of 5 days</span>
+                  <span>{completedWeekDays} of {weekDays.length} days</span>
                 </div>
-                <div className="grid grid-cols-5 gap-2">
+                <div className={`grid ${weekDays.length === 5 ? "grid-cols-5" : "grid-cols-7"} gap-2`}>
                   {weekDays.map((day) => {
                     const complete = attendance.currentWeekCompletedDates.includes(day.date);
                     const today = day.date === attendance.localDate;

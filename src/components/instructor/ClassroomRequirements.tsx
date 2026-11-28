@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatDate, formatDateTime } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
-import { Alert, EmptyState, Input, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
+import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Textarea } from "@/components/shared/controls";
 import { Button, ButtonLink } from "@/components/shared/button";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { FileUpload } from "@/components/shared/FileUpload";
@@ -28,6 +28,7 @@ type PaginationData = { page: number; pageSize: number; total: number; totalPage
 type RequirementListResponse = { classroomId: string; requirements: Requirement[] };
 
 const PAGE_SIZE = 20;
+const FETCH_PAGE_SIZE = 50;
 
 function manilaInput(value?: string): string {
   const date = value ? new Date(value) : new Date();
@@ -114,8 +115,12 @@ export function ClassroomRequirements({
   classroomStatus: "ACTIVE" | "ARCHIVED";
 }) {
   const [requirements, setRequirements] = useState<Requirement[]>([]);
-  const [requirementsPagination, setRequirementsPagination] = useState<PaginationData>({ page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 });
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [appliedStatusFilter, setAppliedStatusFilter] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -136,11 +141,15 @@ export function ClassroomRequirements({
   const loadRequirements = useCallback(async () => {
     setLoadError("");
     try {
-      const response = await apiRequest<RequirementListResponse>(
-        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/requirements?page=${page}&pageSize=${PAGE_SIZE}`,
-      );
-      setRequirements(response.data.requirements);
-      setRequirementsPagination(response.meta?.pagination ?? { page, pageSize: PAGE_SIZE, total: response.data.requirements.length, totalPages: 1 });
+      const baseUrl = `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/requirements`;
+      const response = await apiRequest<RequirementListResponse>(`${baseUrl}?page=1&pageSize=${FETCH_PAGE_SIZE}`);
+      const pagination = response.meta?.pagination as PaginationData | undefined;
+      const rest = pagination && pagination.totalPages > 1
+        ? await Promise.all(Array.from({ length: pagination.totalPages - 1 }, (_, index) =>
+          apiRequest<RequirementListResponse>(`${baseUrl}?page=${index + 2}&pageSize=${FETCH_PAGE_SIZE}`),
+        ))
+        : [];
+      setRequirements([...response.data.requirements, ...rest.flatMap((result) => result.data.requirements)]);
     } catch (error) {
       setLoadError(errorMessage(error, "Unable to load requirements. Please try again."));
     } finally {
@@ -261,18 +270,66 @@ export function ClassroomRequirements({
   }
 
   const busy = saving || uploadingTemplate;
+  const filteredRequirements = useMemo(() => {
+    const query = appliedSearch.trim().toLocaleLowerCase();
+    return requirements.filter((requirement) => {
+      if (appliedStatusFilter && requirement.status !== appliedStatusFilter) return false;
+      if (!query) return true;
+      return [requirement.title, requirement.instructions, requirement.template?.originalName ?? ""]
+        .some((value) => value.toLocaleLowerCase().includes(query));
+    });
+  }, [appliedSearch, appliedStatusFilter, requirements]);
+  const pageCount = Math.ceil(filteredRequirements.length / PAGE_SIZE);
+  const visibleRequirements = filteredRequirements.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const counts = useMemo(() => ({
+    total: requirements.length,
+    open: requirements.filter((item) => item.status === "OPEN").length,
+    closed: requirements.filter((item) => item.status === "CLOSED").length,
+    archived: requirements.filter((item) => item.status === "ARCHIVED").length,
+  }), [requirements]);
+
+  function commitFilters() {
+    setAppliedSearch(search.trim());
+    setAppliedStatusFilter(statusFilter);
+    setPage(1);
+    setFiltersOpen(false);
+  }
+
+  function openFilters() {
+    setSearch(appliedSearch);
+    setStatusFilter(appliedStatusFilter);
+    setFiltersOpen(true);
+  }
+
+  function discardFilters() {
+    setSearch(appliedSearch);
+    setStatusFilter(appliedStatusFilter);
+    setFiltersOpen(false);
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("");
+    setAppliedSearch("");
+    setAppliedStatusFilter("");
+    setPage(1);
+    setFiltersOpen(false);
+  }
+
+  const appliedFilterCount = Number(Boolean(appliedSearch)) + Number(Boolean(appliedStatusFilter));
 
   return (
     <section className="space-y-5">
       {actionError && <Alert error>{actionError}</Alert>}
       {actionMessage && <Alert>{actionMessage}</Alert>}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h2 className="ui-heading-2 text-slate-950">Requirements</h2>
           <p className="mt-1 text-sm text-slate-600">Post classroom work and review Intern submissions.</p>
         </div>
-        <Button type="button" disabled={classroomStatus !== "ACTIVE"} onClick={openCreateDialog}>
+        <Button className="w-full sm:w-auto" type="button" disabled={classroomStatus !== "ACTIVE"} onClick={openCreateDialog}>
           Create requirement
         </Button>
       </div>
@@ -289,27 +346,90 @@ export function ClassroomRequirements({
         <EmptyState title="No requirements yet" description="Create the first classroom requirement for enrolled Interns." />
       ) : (
         <>
-          <Table aria-label="Classroom requirements">
-            <thead>
-              <tr>
-                <th scope="col">Title</th>
-                <th scope="col">Posted</th>
-                <th scope="col">Due Date</th>
-                <th scope="col">Status</th>
-                <th scope="col" className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requirements.map((requirement) => (
-                <tr key={requirement.id}>
-                  <td className="max-w-xs font-semibold text-slate-950">
-                    <span className="break-words">{requirement.title}</span>
-                  </td>
-                  <td className="whitespace-nowrap">{formatDate(requirement.createdAt)}</td>
-                  <td className="whitespace-nowrap">{formatDateTime(requirement.deadlineAt)}</td>
-                  <td><StatusBadge variant={statusVariant(requirement.status)}>{statusLabel(requirement.status)}</StatusBadge></td>
-                  <td>
-                    <div className="flex justify-end gap-1">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {([ ["Total requirements", counts.total], ["Open", counts.open], ["Closed", counts.closed], ["Archived", counts.archived] ] as const).map(([label, value]) => (
+              <Card key={label} className="flex min-h-20 min-w-0 items-center border-slate-200 p-3 sm:p-4">
+                <div className="min-w-0">
+                  <p className="break-words text-xs text-slate-600">{label}</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-slate-950">{value}</p>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.6fr)_auto]" onSubmit={(event) => { event.preventDefault(); setPage(1); }}>
+            <Input label="Search requirements" placeholder="Search title or instructions" value={search} onChange={(event) => { setSearch(event.target.value); setAppliedSearch(event.target.value.trim()); setPage(1); }} />
+            <Select label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setAppliedStatusFilter(event.target.value); setPage(1); }}>
+              <option value="">All statuses</option>
+              <option value="OPEN">Open</option>
+              <option value="CLOSED">Closed</option>
+              <option value="ARCHIVED">Archived</option>
+            </Select>
+            <Button type="button" variant="ghost" onClick={clearFilters}>Clear filters</Button>
+          </form>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
+            <p className="text-sm text-slate-600" aria-live="polite">
+              {appliedFilterCount ? `${appliedFilterCount} filter${appliedFilterCount === 1 ? "" : "s"} applied` : "No filters applied"}
+            </p>
+            <Button type="button" variant="primary" className="min-h-11" onClick={openFilters}>
+              <span className="flex items-center gap-2">
+                <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+                  <path d="M4 6h16M7 12h10m-7 6h4" />
+                </svg>
+                Filters
+              </span>
+            </Button>
+          </div>
+          <Dialog
+            open={filtersOpen}
+            title="Filter requirements"
+            description="Choose filters and save to refresh the list."
+            className="max-sm:mb-0 max-sm:mt-auto max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none"
+            onClose={discardFilters}
+            actions={
+              <>
+                <Button type="button" variant="secondary" onClick={discardFilters}>Cancel</Button>
+                <Button type="button" variant="primary" onClick={commitFilters}>Save Filters</Button>
+              </>
+            }
+          >
+            <div className="space-y-4">
+              <Input label="Search requirements" placeholder="Search title or instructions" value={search} onChange={(event) => setSearch(event.target.value)} />
+              <Select label="Status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                <option value="">All statuses</option>
+                <option value="OPEN">Open</option>
+                <option value="CLOSED">Closed</option>
+                <option value="ARCHIVED">Archived</option>
+              </Select>
+              <Button type="button" variant="ghost" onClick={() => { setSearch(""); setStatusFilter(""); }}>
+                Clear filters
+              </Button>
+            </div>
+          </Dialog>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+            <span>{filteredRequirements.length} {filteredRequirements.length === 1 ? "requirement" : "requirements"}</span>
+          </div>
+          {visibleRequirements.length === 0 ? (
+            <EmptyState title="No matching requirements" description="Try a different search or status filter." />
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {visibleRequirements.map((requirement) => (
+                <Card key={requirement.id} className="flex h-full flex-col gap-4 border-slate-200 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-semibold text-slate-950">{requirement.title}</h3>
+                      <p className="mt-1 text-xs text-slate-600">Posted {formatDate(requirement.createdAt)}</p>
+                    </div>
+                    <StatusBadge variant={statusVariant(requirement.status)}>{statusLabel(requirement.status)}</StatusBadge>
+                  </div>
+                  <div className="grid gap-2 text-sm sm:grid-cols-2">
+                    <div><p className="text-xs text-slate-600">Due date</p><p className="font-medium text-slate-900">{formatDateTime(requirement.deadlineAt)}</p></div>
+                    {requirement.template && <div className="truncate"><p className="text-xs text-slate-600">Template</p><p className="truncate font-medium text-slate-900" title={requirement.template.originalName}>{requirement.template.originalName}</p></div>}
+                  </div>
+                  <p className="line-clamp-2 whitespace-pre-wrap text-sm text-slate-700">{requirement.instructions}</p>
+                  <div className="mt-auto hidden flex-wrap justify-end gap-1 border-t border-slate-100 pt-3 lg:flex">
                       <ButtonLink
                         variant="ghost"
                         className="size-12 p-2"
@@ -353,13 +473,35 @@ export function ClassroomRequirements({
                           </Button>
                         </>
                       )}
-                    </div>
-                  </td>
-                </tr>
+                  </div>
+                  <div className="mt-auto grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 lg:hidden">
+                    <ButtonLink
+                      variant="secondary"
+                      className="min-h-11"
+                      href={`/instructor/classrooms/${encodeURIComponent(classroomId)}/requirements/${encodeURIComponent(requirement.id)}/submissions`}
+                    >
+                      View submissions
+                    </ButtonLink>
+                    {classroomStatus === "ACTIVE" && requirement.status !== "ARCHIVED" && (
+                      <>
+                        <Button type="button" variant="secondary" className="min-h-11" onClick={() => openEditDialog(requirement)}>Edit</Button>
+                        <Button
+                          type="button"
+                          variant={requirement.status === "OPEN" ? "success" : "neutral"}
+                          className="min-h-11"
+                          onClick={() => { setActionError(""); setRequirementToChangeStatus(requirement); }}
+                        >
+                          {requirement.status === "OPEN" ? "Close" : "Reopen"}
+                        </Button>
+                        <Button type="button" variant="danger" className="min-h-11" onClick={() => setRequirementToArchive(requirement)}>Archive</Button>
+                      </>
+                    )}
+                  </div>
+                </Card>
               ))}
-            </tbody>
-          </Table>
-          <Pagination page={requirementsPagination.page} pageCount={requirementsPagination.totalPages} onPageChange={setPage} />
+            </div>
+          )}
+          <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />
         </>
       )}
 
