@@ -16,6 +16,7 @@ const querySchema = z.object({
   dateTo: dateSchema.optional(),
   search: z.string().trim().max(100).optional(),
   status: z.enum(["OPEN", "COMPLETE", "FLAGGED"]).optional(),
+  correctionsOnly: z.literal("true").optional(),
 }).strict().superRefine((query, context) => {
   if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {
     context.addIssue({ code: "custom", path: ["dateTo"], message: "End date must be on or after start date." });
@@ -32,8 +33,12 @@ export async function GET(request: Request, context: { params: Promise<{ classro
       env.DB,
       actor,
       parsedPath.data.classroomId,
-      query,
+      { ...query, correctionsOnly: query.correctionsOnly === "true" },
+      env.APP_TIMEZONE,
     );
-    return success(request, result.records, 200, { pagination: result.pagination });
+    return success(request, result.records, 200, {
+      pagination: result.pagination,
+      summary: result.summary,
+    });
   });
 }

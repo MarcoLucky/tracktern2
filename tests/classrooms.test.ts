@@ -3,6 +3,7 @@ import { createLocalBindings } from "./helpers/local-d1";
 import type { AuthenticatedActor } from "../src/server/auth/session";
 import {
   createInstructorClassroom,
+  addInstructorClassroomIntern,
   updateInstructorClassroom,
   unenrollInstructorIntern,
   getInstructorClassroomRoster,
@@ -10,6 +11,7 @@ import {
   joinClassroomByCode,
   listInstructorClassrooms,
   listInternClassrooms,
+  updateInstructorMembershipWeekendAttendance,
 } from "../src/server/classrooms/service";
 import { COURSE_OPTIONS } from "../src/shared/courses";
 
@@ -20,6 +22,7 @@ const instructorA = actor("test-instructor-a", "INSTRUCTOR");
 const instructorB = actor("test-instructor-b", "INSTRUCTOR");
 const internA = actor("test-intern-a", "INTERN");
 const internB = actor("test-intern-b", "INTERN");
+const internC = actor("test-intern-c", "INTERN");
 let database: D1Database;
 let dispose: (() => Promise<void>) | undefined;
 
@@ -42,7 +45,9 @@ async function insertUser(userId: string, role: "INTERN" | "INSTRUCTOR", email: 
     ) VALUES (?, 'Test', ?, ?, ?, ?, 'ACTIVE', ?, ?)
   `).bind(userId, role === "INTERN" ? "Intern" : "Instructor", email, email, role, createdAt, createdAt).run();
   if (role === "INTERN") {
-    const internCode = userId === "test-intern-a" ? "11111" : userId === "test-intern-b" ? "22222" : "33333";
+    const internCode = userId === "test-intern-a" ? "11111"
+      : userId === "test-intern-b" ? "22222"
+        : userId === "test-intern-c" ? "44444" : "33333";
     await database.prepare("INSERT INTO intern_profiles (user_id, intern_code, course) VALUES (?, ?, ?)")
       .bind(userId, internCode, course)
       .run();
@@ -69,6 +74,7 @@ describe("classroom lifecycle and membership", () => {
     await insertUser("test-instructor-b", "INSTRUCTOR", "instructor-b@example.invalid");
     await insertUser("test-intern-a", "INTERN", "intern-a@example.invalid");
     await insertUser("test-intern-b", "INTERN", "intern-b@example.invalid", courseB);
+    await insertUser("test-intern-c", "INTERN", "intern-c@example.invalid");
     await insertUser("test-intern-missing-course", "INTERN", "intern-missing-course@example.invalid", null);
     await insertClassroom("class-a-1", instructorA.userId, "CLASSA01");
     await insertClassroom("class-a-2", instructorA.userId, "CLASSA02");
@@ -135,6 +141,47 @@ describe("classroom lifecycle and membership", () => {
       .rejects.toMatchObject({ status: 409, code: "CLASSROOM_COURSE_NOT_SET" });
   });
 
+  it("adds an active course-matched Intern by ID with owner authorization and audit", async () => {
+    const added = await addInstructorClassroomIntern(
+      database,
+      instructorA,
+      "class-a-1",
+      "44444",
+      "manual-intern-add",
+    );
+    expect(added).toMatchObject({
+      classroomId: "class-a-1",
+      intern: { id: internC.userId, internCode: "44444" },
+    });
+
+    const roster = await getInstructorClassroomRoster(database, instructorA, "class-a-1", "Asia/Manila");
+    expect(roster.interns).toEqual(expect.arrayContaining([
+      expect.objectContaining({ membershipId: added.membershipId, internCode: "44444", status: "ACTIVE" }),
+    ]));
+    const audit = await database.prepare(`
+      SELECT actor_user_id, action, metadata FROM audit_logs WHERE entity_id = ?
+    `).bind(added.membershipId).first<{ actor_user_id: string; action: string; metadata: string }>();
+    expect(audit).toMatchObject({
+      actor_user_id: instructorA.userId,
+      action: "CLASSROOM_INTERN_ADDED",
+    });
+    expect(JSON.parse(audit?.metadata ?? "{}")).toMatchObject({
+      classroomId: "class-a-1",
+      internCode: "44444",
+      addedByInstructor: true,
+      requestId: "manual-intern-add",
+    });
+
+    await expect(addInstructorClassroomIntern(database, instructorA, "class-a-1", "44444"))
+      .rejects.toMatchObject({ status: 409, code: "ALREADY_JOINED" });
+    await expect(addInstructorClassroomIntern(database, instructorB, "class-a-1", "22222"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await expect(addInstructorClassroomIntern(database, instructorA, "class-a-1", "22222"))
+      .rejects.toMatchObject({ status: 403, code: "CLASSROOM_COURSE_MISMATCH" });
+    await expect(addInstructorClassroomIntern(database, internA, "class-a-1", "44444"))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+  });
+
   it("allows changing a classroom course without removing existing memberships", async () => {
     const result = await updateInstructorClassroom(database, instructorA, "class-a-1", { course: courseB });
     expect(result.course).toBe(courseB);
@@ -160,12 +207,116 @@ describe("classroom lifecycle and membership", () => {
   });
 
   it("scopes Instructor rosters and Intern classroom views to the authenticated membership", async () => {
-    await joinClassroomByCode(database, internB, "CLASSB01");
-    const roster = await getInstructorClassroomRoster(database, instructorB, "class-b-1");
+    const joined = await joinClassroomByCode(database, internB, "CLASSB01");
+    const roster = await getInstructorClassroomRoster(database, instructorB, "class-b-1", "Asia/Manila");
     expect(roster.interns).toHaveLength(1);
-    expect(roster.interns[0].internCode).toBe("22222");
-    await expect(getInstructorClassroomRoster(database, instructorA, "class-b-1"))
+    expect(roster.interns[0]).toMatchObject({
+      internCode: "22222",
+      weekendAttendanceEnabled: false,
+      hasOpenWeekendAttendance: false,
+    });
+    await expect(getInstructorClassroomRoster(database, instructorA, "class-b-1", "Asia/Manila"))
       .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+
+    await expect(updateInstructorMembershipWeekendAttendance(
+      database,
+      instructorA,
+      "class-b-1",
+      joined.membershipId,
+      true,
+    )).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await expect(updateInstructorMembershipWeekendAttendance(
+      database,
+      internB,
+      "class-b-1",
+      joined.membershipId,
+      true,
+    )).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    const enabled = await updateInstructorMembershipWeekendAttendance(
+      database,
+      instructorB,
+      "class-b-1",
+      joined.membershipId,
+      true,
+      "enable-weekend",
+    );
+    expect(enabled).toMatchObject({ membershipId: joined.membershipId, weekendAttendanceEnabled: true });
+    const enableAudit = await database.prepare(`
+      SELECT actor_user_id, action, metadata FROM audit_logs WHERE entity_id = ?
+      ORDER BY created_at DESC LIMIT 1
+    `).bind(joined.membershipId).first<{ actor_user_id: string; action: string; metadata: string }>();
+    expect(enableAudit).toMatchObject({
+      actor_user_id: instructorB.userId,
+      action: "CLASSROOM_WEEKEND_ATTENDANCE_UPDATED",
+    });
+    expect(JSON.parse(enableAudit?.metadata ?? "{}")).toMatchObject({
+      classroomId: "class-b-1",
+      previousWeekendAttendanceEnabled: false,
+      weekendAttendanceEnabled: true,
+      requestId: "enable-weekend",
+    });
+    expect((await getInstructorClassroomRoster(database, instructorB, "class-b-1", "Asia/Manila")).interns[0].weekendAttendanceEnabled)
+      .toBe(true);
+
+    await database.prepare(`
+      INSERT INTO attendance_records (
+        id, membership_id, intern_user_id, attendance_date, time_in_at, time_out_at,
+        duration_minutes, timezone, status, source, created_at, updated_at
+      ) VALUES (?, ?, ?, '2026-11-28', '2026-11-28T01:00:00.000Z', NULL,
+        NULL, 'Asia/Manila', 'OPEN', 'INTERN_PORTAL', ?, ?)
+    `).bind("open-weekend-record", joined.membershipId, internB.userId, createdAt, createdAt).run();
+    expect((await getInstructorClassroomRoster(database, instructorB, "class-b-1", "Asia/Manila")).interns[0].hasOpenWeekendAttendance)
+      .toBe(true);
+    await expect(updateInstructorMembershipWeekendAttendance(
+      database,
+      instructorB,
+      "class-b-1",
+      joined.membershipId,
+      false,
+    )).rejects.toMatchObject({ status: 409, code: "ATTENDANCE_WEEKEND_RECORD_OPEN" });
+    const stillEnabled = await database.prepare(`
+      SELECT weekend_attendance_enabled FROM classroom_memberships WHERE id = ?
+    `).bind(joined.membershipId).first<{ weekend_attendance_enabled: number }>();
+    expect(stillEnabled?.weekend_attendance_enabled).toBe(1);
+
+    await database.prepare(`
+      UPDATE attendance_records SET time_out_at = '2026-11-28T02:00:00.000Z',
+        duration_minutes = 60, status = 'COMPLETE' WHERE id = 'open-weekend-record'
+    `).run();
+    await updateInstructorMembershipWeekendAttendance(
+      database,
+      instructorB,
+      "class-b-1",
+      joined.membershipId,
+      false,
+      "disable-weekend",
+    );
+    const preservedRecord = await database.prepare(`
+      SELECT status, time_in_at, time_out_at, duration_minutes
+      FROM attendance_records WHERE id = 'open-weekend-record'
+    `).first<{ status: string; time_in_at: string; time_out_at: string; duration_minutes: number }>();
+    expect(preservedRecord).toMatchObject({
+      status: "COMPLETE",
+      time_in_at: "2026-11-28T01:00:00.000Z",
+      time_out_at: "2026-11-28T02:00:00.000Z",
+      duration_minutes: 60,
+    });
+    const disabledRoster = await getInstructorClassroomRoster(database, instructorB, "class-b-1", "Asia/Manila");
+    expect(disabledRoster.interns[0]).toMatchObject({
+      weekendAttendanceEnabled: false,
+      hasOpenWeekendAttendance: false,
+    });
+    const disableAudit = await database.prepare(`
+      SELECT actor_user_id, metadata FROM audit_logs
+      WHERE entity_id = ? AND action = 'CLASSROOM_WEEKEND_ATTENDANCE_UPDATED'
+      ORDER BY rowid DESC LIMIT 1
+    `).bind(joined.membershipId).first<{ actor_user_id: string; metadata: string }>();
+    expect(disableAudit?.actor_user_id).toBe(instructorB.userId);
+    expect(JSON.parse(disableAudit?.metadata ?? "{}")).toMatchObject({
+      previousWeekendAttendanceEnabled: true,
+      weekendAttendanceEnabled: false,
+      requestId: "disable-weekend",
+    });
 
     await expect(getInternClassroomView(database, internB, "class-a-1"))
       .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });

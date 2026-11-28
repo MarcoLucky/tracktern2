@@ -11,14 +11,8 @@ const pathSchema = z.object({
 }).strict();
 const bodySchema = z.object({
   decision: z.enum(["APPROVE", "REJECT"]),
-  approvedTimeInLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).optional(),
-  approvedTimeOutLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).optional(),
   feedback: z.string().trim().max(1_000).optional().default(""),
-}).strict().superRefine((body, context) => {
-  if (body.decision === "APPROVE" && (!body.approvedTimeInLocal || !body.approvedTimeOutLocal)) {
-    context.addIssue({ code: "custom", path: ["approvedTimeInLocal"], message: "Choose approved time-in and time-out values." });
-  }
-});
+}).strict();
 
 export async function POST(
   request: Request,
@@ -36,8 +30,6 @@ export async function POST(
       parsedPath.data.classroomId,
       parsedPath.data.attendanceId,
       input.decision,
-      input.approvedTimeInLocal,
-      input.approvedTimeOutLocal,
       input.feedback,
       requestId(request),
     );

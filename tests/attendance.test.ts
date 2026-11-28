@@ -9,6 +9,7 @@ import {
   reviewInstructorAttendanceCorrection,
   undoInternAttendanceTimeIn,
 } from "../src/server/attendance/service";
+import { updateInstructorMembershipWeekendAttendance } from "../src/server/classrooms/service";
 import { createLocalBindings } from "./helpers/local-d1";
 
 const createdAt = "2026-01-05T00:00:00.000Z";
@@ -199,8 +200,6 @@ describe("shared attendance service", () => {
       "seed-classroom-0001",
       opened.id,
       "REJECT",
-      undefined,
-      undefined,
       "Please provide a corrected time.",
       "reject-completed-correction",
     );
@@ -229,8 +228,6 @@ describe("shared attendance service", () => {
       "seed-classroom-0001",
       opened.id,
       "APPROVE",
-      "2026-11-27T09:30",
-      "2026-11-27T17:00",
       "Approved after reviewing the correction.",
       "approve-completed-correction",
     );
@@ -289,22 +286,26 @@ describe("shared attendance service", () => {
       "seed-classroom-0001",
       opened.id,
       "APPROVE",
-      "2026-11-24T09:00",
-      "2026-11-24T17:01",
       "",
       "request-invalid-review",
     )).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await database.prepare(`
+      UPDATE dtr_correction_requests SET requested_time_out = '2026-11-24T09:01:00.000Z'
+      WHERE attendance_id = ? AND status = 'PENDING'
+    `).bind(opened.id).run();
     await expect(reviewInstructorAttendanceCorrection(
       environment(),
       instructorActor,
       "seed-classroom-0001",
       opened.id,
       "APPROVE",
-      "2026-11-24T09:00",
-      "2026-11-24T17:01",
       "",
       "request-over-limit-review",
     )).rejects.toMatchObject({ status: 409, code: "ATTENDANCE_MAX_DURATION_EXCEEDED" });
+    await database.prepare(`
+      UPDATE dtr_correction_requests SET requested_time_out = '2026-11-24T08:00:00.000Z'
+      WHERE attendance_id = ? AND status = 'PENDING'
+    `).bind(opened.id).run();
 
     const approved = await reviewInstructorAttendanceCorrection(
       environment(),
@@ -312,8 +313,6 @@ describe("shared attendance service", () => {
       "seed-classroom-0001",
       opened.id,
       "APPROVE",
-      "2026-11-24T09:00",
-      "2026-11-24T16:00",
       "Approved after review.",
       "request-approved-review",
     );
@@ -362,12 +361,84 @@ describe("shared attendance service", () => {
     expect(closed).toMatchObject({ id: nextDay.id, renderedMinutes: 60, status: "COMPLETE" });
   });
 
-  it("rejects weekend actions and prevents one Intern from modifying another Intern's record", async () => {
+  it("rechecks disabled weekend policy on time-out after a weekday time-in", async () => {
+    vi.useFakeTimers();
+    const anotherIntern = actor("attendance-intern-b", "INTERN");
+    vi.setSystemTime(new Date("2026-11-27T15:00:00.000Z"));
+    const opened = await recordInternAttendanceAction(environment(), anotherIntern, "TIME_IN", "request-friday-in");
+
+    vi.setSystemTime(new Date("2026-11-27T17:00:00.000Z"));
+    const state = await listInternAttendance(environment(), anotherIntern, { page: 1, pageSize: 50 });
+    expect(state.attendance.localDate).toBe("2026-11-28");
+    expect(state.attendance.actionBlockedReason).toBe("WEEKEND_ATTENDANCE_DISABLED");
+    await expect(recordInternAttendanceAction(environment(), anotherIntern, "TIME_OUT", "request-saturday-out"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_WEEKEND" });
+
+    vi.setSystemTime(new Date("2026-11-27T15:30:00.000Z"));
+    const closed = await recordInternAttendanceAction(environment(), anotherIntern, "TIME_OUT", "request-friday-out");
+    expect(closed).toMatchObject({ id: opened.id, renderedMinutes: 30, status: "COMPLETE" });
+  });
+
+  it("applies membership weekend policy on Saturday and Sunday without changing saved history", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-28T02:00:00.000Z"));
+    const disabled = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(disabled.attendance.activeMembership?.weekendAttendanceEnabled).toBe(false);
+    expect(disabled.attendance.actionBlockedReason).toBe("WEEKEND_ATTENDANCE_DISABLED");
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-weekend"))
       .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_WEEKEND" });
     expect(await attendanceCount(internActor.userId, "2026-11-28")).toBe(0);
+
+    await updateInstructorMembershipWeekendAttendance(
+      database,
+      instructorActor,
+      "seed-classroom-0001",
+      "seed-membership-0001",
+      true,
+      "enable-weekend-attendance",
+    );
+    const allowedSaturday = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(allowedSaturday.attendance.permittedAction).toBe("TIME_IN");
+    const saturdayOpened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-saturday-in");
+    vi.setSystemTime(new Date("2026-11-28T03:00:00.000Z"));
+    const saturdayClosed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-saturday-out");
+    expect(saturdayClosed).toMatchObject({ id: saturdayOpened.id, renderedMinutes: 60, status: "COMPLETE" });
+
+    vi.setSystemTime(new Date("2026-11-29T02:00:00.000Z"));
+    const allowedSunday = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(allowedSunday.attendance.permittedAction).toBe("TIME_IN");
+    const sundayOpened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-sunday-in");
+    vi.setSystemTime(new Date("2026-11-29T03:00:00.000Z"));
+    const sundayClosed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "request-sunday-out");
+    expect(sundayClosed).toMatchObject({ id: sundayOpened.id, renderedMinutes: 60, status: "COMPLETE" });
+
+    const historyBeforeDisable = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
+    expect(historyBeforeDisable.attendance.currentWeekCompletedDates).toEqual(
+      expect.arrayContaining(["2026-11-28", "2026-11-29"]),
+    );
+    await updateInstructorMembershipWeekendAttendance(
+      database,
+      instructorActor,
+      "seed-classroom-0001",
+      "seed-membership-0001",
+      false,
+      "disable-weekend-attendance",
+    );
+    const historyAfterDisable = await listInternAttendance(environment(), internActor, {
+      page: 1,
+      pageSize: 50,
+      month: "2026-11",
+    });
+    expect(historyAfterDisable.attendance.records).toEqual(expect.arrayContaining([
+      expect.objectContaining({ attendanceDate: "2026-11-28", renderedMinutes: 60 }),
+      expect.objectContaining({ attendanceDate: "2026-11-29", renderedMinutes: 60 }),
+    ]));
+    vi.setSystemTime(new Date("2026-12-05T02:00:00.000Z"));
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-disabled-saturday"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_WEEKEND" });
+    vi.setSystemTime(new Date("2026-12-06T02:00:00.000Z"));
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-disabled-sunday"))
+      .rejects.toMatchObject({ status: 409, code: "ATTENDANCE_WEEKEND" });
 
     vi.setSystemTime(new Date("2026-11-30T01:00:00.000Z"));
     const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "request-owned-in");
@@ -386,14 +457,28 @@ describe("shared attendance service", () => {
     const firstPage = await listInstructorAttendance(database, instructorActor, "seed-classroom-0001", {
       page: 1,
       pageSize: 2,
-    });
+    }, "Asia/Manila");
     expect(firstPage.records).toHaveLength(2);
     expect(firstPage.pagination.total).toBeGreaterThanOrEqual(5);
     expect(firstPage.records.every((record) => record.intern.internCode === "00001")).toBe(true);
+    expect(firstPage.summary.totalInterns).toBeGreaterThan(0);
 
     await expect(listInstructorAttendance(database, actor("other-instructor", "INSTRUCTOR"), "seed-classroom-0001", {
       page: 1,
       pageSize: 20,
-    })).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    }, "Asia/Manila")).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+
+  it("returns only records with correction requests in the Instructor correction queue", async () => {
+    const corrections = await listInstructorAttendance(database, instructorActor, "seed-classroom-0001", {
+      page: 1,
+      pageSize: 20,
+      search: "00001",
+      correctionsOnly: true,
+    }, "Asia/Manila");
+
+    expect(corrections.pagination.total).toBeGreaterThan(0);
+    expect(corrections.records.length).toBeGreaterThan(0);
+    expect(corrections.records.every((record) => record.correctionRequest !== null)).toBe(true);
   });
 });

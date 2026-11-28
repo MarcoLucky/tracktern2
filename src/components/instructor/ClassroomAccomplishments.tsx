@@ -162,6 +162,34 @@ export function ClassroomAccomplishments({
     }
   }
 
+  function openDailyReview(report: DailyReport) {
+    setReviewTarget({
+      id: report.id,
+      kind: "daily",
+      internName: `${report.intern.firstName} ${report.intern.lastName}`,
+      submittedAt: report.submittedAt,
+      title: report.title,
+      activities: report.activities,
+      files: report.files,
+    });
+    setFeedback("");
+    setReviewError("");
+  }
+
+  function openWeeklyReview(report: WeeklyReport) {
+    setReviewTarget({
+      id: report.id,
+      kind: "weekly",
+      internName: `${report.intern.firstName} ${report.intern.lastName}`,
+      submittedAt: report.submittedAt,
+      weekStart: report.weekStart,
+      weekEnd: report.weekEnd,
+      file: report.file,
+    });
+    setFeedback("");
+    setReviewError("");
+  }
+
   const hasReports = dailyReports.length > 0 || weeklyReports.length > 0;
 
   return (
@@ -187,6 +215,7 @@ export function ClassroomAccomplishments({
             {dailyReports.length === 0 ? (
               <p className="text-sm text-slate-600">No daily reports on this page.</p>
             ) : (
+              <>
               <Table aria-label="Daily Accomplishment Reports">
                 <thead>
                   <tr>
@@ -226,19 +255,7 @@ export function ClassroomAccomplishments({
                         </td>
                         <td>
                           {report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
-                            <Button type="button" variant="secondary" onClick={() => {
-                              setReviewTarget({
-                                id: report.id,
-                                kind: "daily",
-                                internName: `${report.intern.firstName} ${report.intern.lastName}`,
-                                submittedAt: report.submittedAt,
-                                title: report.title,
-                                activities: report.activities,
-                                files: report.files,
-                              });
-                              setFeedback("");
-                              setReviewError("");
-                            }}>Review</Button>
+                            <Button type="button" variant="secondary" onClick={() => openDailyReview(report)}>Review</Button>
                           ) : <span className="text-sm text-slate-500">No action</span>}
                         </td>
                       </tr>
@@ -246,6 +263,7 @@ export function ClassroomAccomplishments({
                   })}
                 </tbody>
               </Table>
+              </>
             )}
             <Pagination page={pagination.dailyReports.page} pageCount={pagination.dailyReports.totalPages} onPageChange={setDailyPage} />
           </section>
@@ -258,6 +276,7 @@ export function ClassroomAccomplishments({
             {weeklyReports.length === 0 ? (
               <p className="text-sm text-slate-600">No weekly reports on this page.</p>
             ) : (
+              <>
               <Table aria-label="Weekly Accomplishment Reports">
                 <thead>
                   <tr>
@@ -288,19 +307,7 @@ export function ClassroomAccomplishments({
                         </td>
                         <td>
                           {report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
-                            <Button type="button" variant="secondary" onClick={() => {
-                              setReviewTarget({
-                                id: report.id,
-                                kind: "weekly",
-                                internName: `${report.intern.firstName} ${report.intern.lastName}`,
-                                submittedAt: report.submittedAt,
-                                weekStart: report.weekStart,
-                                weekEnd: report.weekEnd,
-                                file: report.file,
-                              });
-                              setFeedback("");
-                              setReviewError("");
-                            }}>Review</Button>
+                            <Button type="button" variant="secondary" onClick={() => openWeeklyReview(report)}>Review</Button>
                           ) : <span className="text-sm text-slate-500">No action</span>}
                         </td>
                       </tr>
@@ -308,6 +315,7 @@ export function ClassroomAccomplishments({
                   })}
                 </tbody>
               </Table>
+              </>
             )}
             <Pagination page={pagination.weeklyReports.page} pageCount={pagination.weeklyReports.totalPages} onPageChange={setWeeklyPage} />
           </section>

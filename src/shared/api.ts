@@ -83,7 +83,14 @@ export interface AttendanceRecordDto {
 }
 
 export interface InstructorAttendanceRecordDto extends Omit<AttendanceRecordDto, "correctionStatus" | "classroom"> {
-  intern: { id: string; firstName: string; lastName: string; internCode: string };
+  intern: { id: string; firstName: string; lastName: string; internCode: string; profileImageId: string | null };
+}
+
+export interface InstructorAttendanceSummaryDto {
+  totalInterns: number;
+  todayTimeIn: number;
+  todayTimeOut: number;
+  onDutyNow: number;
 }
 
 export interface InternAttendanceDto {
@@ -93,7 +100,13 @@ export interface InternAttendanceDto {
   localDate: string;
   isWeekday: boolean;
   permittedAction: PermittedAttendanceAction;
-  activeMembership: { id: string; classroomId: string; classroomName: string } | null;
+  actionBlockedReason: "WEEKEND_ATTENDANCE_DISABLED" | null;
+  activeMembership: {
+    id: string;
+    classroomId: string;
+    classroomName: string;
+    weekendAttendanceEnabled: boolean;
+  } | null;
   currentAttendance: AttendanceRecordDto | null;
   lastRecord: { attendanceDate: string; timeOutAt: string; timezone: string } | null;
   todayRenderedMinutes: number;
@@ -116,7 +129,7 @@ export type ApiSuccess<T> = {
   success: true;
   data: T;
   requestId: string;
-  meta?: { pagination?: PaginationMeta };
+  meta?: { pagination?: PaginationMeta; summary?: InstructorAttendanceSummaryDto };
 };
 export type ApiFailure = {
   success: false;

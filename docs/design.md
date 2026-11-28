@@ -1,303 +1,90 @@
-TrackTern UI Design System
-This document defines the visual direction for TrackTern's public landing page and authenticated Intern/Instructor portals. Apply the system consistently, but prioritize clarity, accessibility, and data readability over decoration.
+TrackTern — Page-Specific UI/UX Layout Guidelines
+Version 1.8 — Selective layout revision aligned with Architecture Reference v1.8 (top summary cardview clarification)
+1. Scope and precedence
+This document defines selective page composition and interaction improvements, not a universal page template or a new visual theme. Only change a page or component when its explicit specification below calls for it. Pages not listed for a layout change must retain their existing layout. Do not automatically apply the dashboard or management-table pattern to every route. Preserve the repository's existing color palette, Inter typography, cardview appearance, border radius, shadows, borders, button variants, spacing tokens, status styles and navigation branding. The supplied file named design.md contained the sequential workflow, not the original visual specification; exact visual tokens must be recovered from existing components/styles or the original design specification before implementation. Do not replace them with mockup colors. The architecture and existing verified API contracts govern functionality. This document does not authorize new endpoints, roles, features or database changes. Pair 13 is reported complete; extend existing screens rather than rebuilding them. Planned features appear only when their corresponding backend and frontend tasks are ready.
 
-Scope of the latest revision: Sections 10-13 are new and define a strict page layout system for an OJT (On-the-Job Training) monitoring product. Colors (Section 2), typography (Section 3), Cards, and Tables and DTR Records (Section 5) are unchanged and remain authoritative. The layout system positions cards and tables on the page; it never restyles them.
+Responsive revision: preserve each page's existing desktop layout at widths of 1024 CSS pixels and above. Below 1024 pixels, keep attendance, roster and review records as tables inside the existing horizontally scrollable Table surface; do not replace them with record cards. Replace supported filter fields with one blue, right-aligned Filters button and keep the applied-filter count/summary to its left. The Instructor Requirements list remains in its existing card layout; its desktop filter form is hidden below 1024 pixels. Do not move, add or remove desktop sections as part of this responsive work. The Interns and Instructor DTR tab headings have no leading decorative icon. Summary cardviews have no decorative icons; preserve existing desktop action controls.
+2. Design principles
+Terminology: In this project, “KPIs” means the compact summary cardviews near the top of selected pages (for example, Total Interns, Today's Time In, Today's Time Out, On Duty Now, or Rendered Hours). They are visual summaries of relevant information, not a requirement for business analytics, charts, trends, percentage changes, or a separate analytics feature. Summary cardviews may show counts, hours, or a concise current state. They are distinct from classroom cards, requirement item cards, attendance action cards, mobile record cards and settings cards.
+- Design for the user's next action: Interns record attendance, submit work and check progress; Instructors monitor, review and manage their own classrooms.
+- Use existing reusable components; no gradients, decorative illustrations, emojis, colored icon backgrounds, oversized hero panels, excessive badges or unnecessary nested cards. Use consistent monochrome outline icons, with text labels for important actions. Existing semantic status colors may remain; never rely on color alone.
+- Use top summary cardviews only on the explicitly selected pages and when they summarize useful, authorized data. No filler metrics, duplicated counts or fabricated values. Distinguish current-day metrics from filtered-period metrics; unavailable is not zero.
+- Preserve existing cardview design. Cards are for independent entities, summaries, forms or mobile records; tables are for comparison and management. Avoid wrapping every heading or control in a card.
+- Keep primary action visible, secondary actions quieter, and destructive actions separated and confirmed. Do not add controls merely because a mockup depicts them.
+3. Shared page structure
+3.1 Portal shell
+Reuse role-aware sidebar, top header, profile identity and logout. Desktop sidebar stays in its existing position; content uses remaining width. On smaller screens use existing responsive navigation or a labeled menu drawer. Highlight the current route; within a classroom highlight its active tab, without duplicating classroom-only links in the global navigation. Keep page title and concise description left aligned; primary page action right aligned on desktop and below title when space is limited. Maintain consistent content gutters and section spacing using existing tokens.
+3.2 Component selection — no universal layout
+The page-specific specifications in Sections 4 and 5 are the authority for choosing components. Use the following rules only for the components selected on that page:
+- Top summary cardviews: dashboards, attendance monitoring and progress where meaningful totals are available. Do not add top summary cardviews to every list or repeat counts that already appear in tabs or result labels.
+- Cardviews: independent classroom/requirement items, attendance action panels, and genuinely useful grouped content. Do not turn every list into cards on desktop or wrap every form/heading in a new card.
+- Tables: management/review queues and attendance history where users compare records. Do not introduce tables for single records, forms, settings or announcement feeds merely for consistency.
+- Filters: use for searchable record/task lists that benefit from narrowing results. Do not add filters to short fixed lists, editors, settings, detail pages or dashboards just to follow a template. Preserve existing supported filter controls.
+- Page headers, actions, summary sections and results should follow the order specified for each page, not a mandatory shared sequence. No blank top summary cardview row, empty toolbar or decorative placeholder section.
+- Forms, public/authentication screens, single-record reviews and editors retain their existing layouts; only implement the controls explicitly required by the relevant architecture/workflow task. Classroom header/tabs stay consistent within the classroom, not across unrelated pages.
+3.3 Top summary cardviews and other cards
+For selected pages, place the summary cardview row directly below the relevant page or tab title/description and above the filters and main records. In the Intern DTR, keep the attendance action card first because Time In/Out is the primary task; place the summary cardviews in the upper attendance section before history filters and records. Do not introduce a summary row on pages explicitly marked as not needing one. Use existing card primitive with consistent heights within each row. Desktop: typically 3–4 columns where content fits, according to the page-specific layout. Tablet and mobile: exactly two equal-width summary cardviews per row (two-column grid). This is mandatory at all supported tablet/mobile widths, including narrow phones. Wrap long labels and values, use compact existing spacing tokens, allow card height to grow and keep both cards in each row equal in height. Do not change the existing card appearance, truncate essential values, use a horizontal carousel or collapse the summary grid to one column. With an odd number of cards, the last card occupies one column and the remaining slot stays empty; never add a filler card or stretch the last card across both columns. A set of four summary cards therefore forms a 2 × 2 grid; a set of three forms a 2 + 1 grid. Other compact card grids explicitly selected for a page may also use two columns on tablet/mobile when their content remains readable. Full-width task cards, detailed record cards, attendance action panels, settings, forms, maps and filter dialogs are not KPI cardviews and retain their page-specific responsive layouts. Use label, prominent value, optional period/context; icons optional and monochrome. Do not duplicate the same count as both a summary cardview and a status tab unless the card adds distinct information. Do not turn summary cardviews into new filter controls by default. On tablet/mobile, keep summary cardviews visible and place supported list filters in the filter popup. Task cards show title/status first, metadata second, instructions or summary third, actions last. Long descriptions may expand without losing access to full text. Keep card actions aligned and avoid making nested interactive elements conflict.
+3.4 Responsive filters (only on pages with actual filters)
+Desktop: for pages explicitly requiring filters or already providing them, show only the relevant supported fields in an aligned toolbar or wrapping grid. Do not add search, date range, status or sort by default. Include Apply Filters and Clear where explicit Apply is already part of the page's filtering interaction. Apply Filters always uses the existing primary blue button variant. Preserve existing live-filter behavior and desktop controls where they are already in use. Use existing filter controls; only show fields supported by the actual data contract. Keep result count near results. Search by name/ID or title as appropriate; preserve leading zeroes in IDs.
 
-1. Visual Direction
-Use a clean institutional technology aesthetic: Royal Blue for primary actions and emphasis, Crisp White for the main surface, and Deep Slate for text and dark contrast sections. Use neutral borders, restrained shadows, clear spacing, and simple cards. Avoid gradients, excessive decoration, and competing accent colors unless a feature has a genuine semantic need.
-Layout direction: TrackTern is a records-and-review tool, not a marketing site. Every authenticated page is built from the same ordered page regions (Section 10) and one of the named page blueprints (Section 11). Layout is decided by the blueprint, never improvised per page.
+Tablet and mobile: where a filter toolbar exists, replace the entire filter toolbar (including search, date, status and sort where applicable) with one primary-blue filter button labeled Filters, right-aligned, and show applied-filter count or compact summary to its left. Tapping opens a popup cardview using the existing dialog/card style, with the same fields as desktop in a vertical layout. On mobile use a viewport-safe dialog or bottom sheet with scrollable body and reachable footer. Provide Clear, Cancel/Close and Save Filters. Edits are draft-only until Save Filters; saving applies all fields together, closes the popup, refreshes results and resets pagination to page one. Clear resets draft fields; Save commits the reset. Cancel, Escape and dismissal discard unsaved changes. Reopening shows applied values. Validate date order before saving; preserve applied values on fetch errors. Return focus to trigger on close. Month selectors used to choose a PDF/report period are task controls, not list filters, and may remain visible.
+3.5 Tables and responsive record cards (selected record lists only)
+Desktop tables: use existing table/card container, readable header, consistent row padding, left-aligned text, aligned numeric/time columns, explicit status labels and a compact action column. Sort indicators only for supported sorting. Show name and ID together where useful; retain all required fields. Keep pagination and result count below table; disable unavailable previous/next. Never show invented totals. Preserve filters when navigating to detail and back where feasible.
 
-2. Color Palette
-Role / Element	Hex	Usage
-Primary / Brand	#2563EB	Main CTAs, active navigation, progress fills, primary links
-Primary Hover / Active	#1D4ED8	Button hover/pressed states and active links
-Primary Light	#EFF6FF	Subtle blue surfaces, icon backgrounds, selected chips
-Primary Border Tint	#BFDBFE	Selected outlines, informational pills
-Main Background	#FFFFFF	Main page and card surfaces
-Neutral Background	#F8FAFC	Page background, alternate sections, table headers
-Dark Section	#0A0F1D	Footer, hero contrast section, registration banner
-Deep Slate	#0F172A	Main headings, primary text, dark cards
-Secondary Text	#475569	Descriptions, labels, supporting copy
-Muted Text	#64748B	Metadata, timestamps, helper text
-Border / Divider	#E2E8F0	Card outlines, table dividers, input borders
-Success	#16A34A	Approved/verified states; pair with a light success surface such as #DCFCE7
-Warning	#D97706	Due soon, pending, and attention states
-Danger	#DC2626	Rejected states, destructive actions, validation errors
-
-
-Use semantic colors consistently. Do not communicate a status through color alone; include readable text or an icon with an accessible label.
-3. Typography
-Use Inter as the primary sans-serif font. Use tabular lining numbers for times, attendance totals, IDs, percentages, and KPI values so columns remain easy to scan.
-Hierarchy	Size	Line Height	Weight	Use
-Hero title (H1)	48px / text-5xl	1.15–1.2	800	Public landing hero headline
-Section heading (H2)	30–36px / text-3xl–`text-4xl`	1.25	700	Major page and section headings
-Subsection (H3)	20–24px / text-xl–`text-2xl`	1.3	700	Card groups and content sections
-Card title (H4)	15–16px / text-base	1.4	600	Card, table, and component titles
-KPI number	36–44px / text-4xl	1.1	800	Hours, progress, counts, percentages
-Eyebrow / overline	11–12px / text-xs	1.0	700	Uppercase metadata labels with wider tracking
+Tablet: keep table if readable; otherwise use contained horizontal scrolling for genuinely comparative tables. Mobile: for the record lists explicitly designated for responsive cards below, use existing cardview style for records, with name/title and status on top, labeled date/time/value pairs below and actions at bottom or in a labeled overflow menu. Instructor attendance, roster and review tables, plus Intern DTR history, remain tables with contained horizontal scrolling instead of cards. Do not omit correction, eligibility or other essential fields. For other lists keep the existing usable responsive representation. No page-wide horizontal overflow. Use horizontal scrolling only for intrinsically wide content such as printable previews or comparative tables, with clear affordance.
+3.6 Interaction and accessibility
+Use existing responsive breakpoints; test at 360, 390, 768, 1024 and 1440 CSS pixels (test widths, not replacement tokens). Use visible labels, keyboard focus, accessible names for icon-only actions, readable contrast, and approximately 44px touch targets where feasible. Dialogs trap focus and restore it; confirmations explain consequences. Show loading skeletons matching layout, distinct no-data and no-filter-results states, retryable errors and permission/archived states. Preserve content during refresh when safe. Disable duplicate submissions while pending; announce success/errors and refresh authoritative state. Do not claim success before server response. Keep dates in campus timezone and durations from canonical server minutes; do not expose private data outside role scope.
+4. Instructor portal — page specifications
+These are targeted layout decisions, not a requirement that each tab contain all component types. No top summary cardviews means do not introduce a summary cardview row for that view. No new filters means preserve any supported controls already present without expanding them as part of this revision.
+Page / tab	Specific layout and content	Filters and actions
+Dashboard (FE-19)	Top summary cardviews: active classrooms and available authorized counts; currently timed-in Interns table (five per page); classroom cards where useful. On mobile, use compact attendance record cards if the table cannot fit.	Existing classroom navigation; no new global filter toolbar or invented attendance totals.
+My Classrooms (FE-07)	Classroom cardviews with name, term, status, target hours and invitation code where authorized. No top summary cardview row or table conversion.	Create Classroom; preserve existing search/status controls if present; open classroom, archive/rotate code only where implemented.
+Interns tab (FE-08, 13-R1/R2, 18)	Title → compact top summary cardviews for total enrolled interns and weekend-enabled interns (only when available) → roster controls → roster table → pagination. Table: name/avatar, five-digit ID, canonical progress when available, Weekend Attendance, locations when enabled, actions. Below 1024 px: keep the roster table and allow horizontal scrolling.	Search name/ID; weekend status filter when useful and supported. Per-member switch, location detail/reset, Unenroll if existing; no invented Add Interns flow.
+DTR tab (FE-13)	Title → attendance top summary cardviews for Total Interns, Today's Time In, Today's Time Out and On Duty Now, when supported by authorized data → filters → records table → pagination. Table: intern/name ID, date, time in/out, hours, status, correction. Below 1024 px: keep the table horizontally scrollable.	Existing search, from/to dates, status, Apply/Clear; detail/export only if existing and authorized.
+DTR Corrections (FE-15)	Review queue table with intern, date, original/proposed times, reason summary, status. Keep the table horizontally scrollable below 1024 px. No top summary cardview row.	Search/date/status if needed and supported; review, approve/reject with feedback; confirm decision.
+Requirements (FE-12)	Preserve the existing desktop title, summary cardviews, filters and requirement cards. Below 1024 px, retain the requirement card layout and show only the shared Filters button outside its popup.	Search/status if already supported; use Apply/Clear only where they are part of the existing desktop interaction. View, edit, close/reopen and archive according to existing contracts.
+Requirement submissions (FE-12)	Requirement header and deadline → submission table with intern, submitted time, version/status and review action. Keep the table horizontally scrollable below 1024 px. No top summary cardview row.	Search/status where needed and supported; authorized download, review, existing bulk actions only.
+Accomplishment Reports (FE-16/17)	Daily/weekly views using existing navigation; review table of intern, date/week, report title/status and review action. Keep the tables horizontally scrollable below 1024 px. No top summary cardview row.	Search, date/week, status if needed and supported; review, download, approve/revision according to contract.
+Grades & Evaluation (FE-20)	Roster table with intern, rendered/required hours, eligibility, grade/release status. Mobile: evaluation record cards. No top summary cardview row.	Search/eligibility if needed and supported; evaluate only when server permits; release according to existing rules.
+Announcements (FE-09)	Preserve existing feed/management layout; use announcement cards for independent posts if already the established representation. No top summary cardview row or forced table.	Create/edit/archive, authorized downloads; no new filters by default.
+Classroom Settings (FE-08, 13-R2, 17-T)	Preserve existing settings layout; add location and document-format sections using existing components only when the corresponding features are implemented. No top summary cardview row, global filter toolbar or new table requirement.	Section-specific save, code rotation, location slot management, format editor, archive confirmation.
 
 
-Content Type	Size	Line Height	Weight / Color	Use
-Hero description	18–20px	1.6	400 / #475569	Lead text below landing headline
-Section description	15–16px	1.5–1.6	400 / #475569	Supporting section copy
-Card description	13–14px	1.5	400 / #64748B	Feature and information cards
-Table / log text	12–13px	1.4	500 / #0F172A	DTR values, timestamps, compact records
-Microcopy	11–12px	1.3	500 / #64748B	Hints, captions, metadata
+Keep unchanged: Classroom creation, classroom detail shell (header and tabs), requirement create/edit, individual requirement submission review, correction review detail, individual accomplishment report review, evaluation form/detail, document-format editor layout outside its specific feature task, and Account Settings. These views do not receive generic top summary cardviews, list filters or management tables. Their existing functionality and form/detail layouts remain governed by the architecture and workflow.
+4.1 Instructor DTR and roster details
+Keep DTR filter toolbar immediately above results, not separated by large whitespace. Display timestamps consistently, show missing time-out as a dash with explicit status, and distinguish incomplete from complete. Do not round or recompute hours in the browser. Today’s top summary cardviews, if present, remain clearly labeled and independent of history filters. On mobile/tablet preserve the DTR and correction tables in the shared horizontal-scroll surface. Roster Weekend Attendance switch shows Enabled/Disabled text and per-row pending/error state; refresh after save and confirm disabling if an open weekend record exists. Keep the switch and label together in the Weekend Attendance table cell. Location detail shows authorized saved slots, company name, map/radius and reset confirmation; no continuous tracking or raw live coordinates. Do not add an Instructor attendance mutation action outside the correction workflow.
+4.2 Classroom locations and document formats
+Locations card: enforcement toggle, explanatory text, active slot count, Add Location, and slot rows/cards with label, radius (1–3 km), active state, edit/deactivate. Default OFF; cannot enable without active slots. Slot labels are not shared company coordinates. Reset of a specific Intern pin belongs in the roster detail, not global settings. Preserve historical evidence.
+
+Document Formats card: two independent entries, Monthly DTR and Weekly Accomplishment, with draft/published state and Create/Edit. Editor uses printable page canvas, restrained toolbar (text, heading, size, bold/italic/underline, alignment, logo, tables, rows/columns, Insert Field), block move/remove, basic undo, save draft, preview, publish confirmation and unsaved-change warning. On small screens wrap toolbar and contain printable preview scrolling; provide accessible field selection. Use only architecture allow-listed fields and private assets. Preview and final output use same renderer; no unrestricted Word clone.
+5. Intern portal — page specifications
+Page	Specific layout and content	Filters and actions
+Dashboard (FE-19)	Canonical target/rendered/remaining progress top summary cardviews; attendance shortcut/status; due-soon requirements, recent DTR/reports and announcements in compact sections/cards. No management table requirement.	Links to actual task pages; no new global filters or fake metrics.
+My Class (FE-07/08)	Joined classroom information and announcements using existing class card/detail layout; no top summary cardview row, management table or new filters.	Join using classroom code; existing authorized navigation.
+My Class > Locations (FE-13-R2)	Policy explanation, configured/available slot count as contextual text, slot cards with company name, map/radius and locked state. No top summary cardview grid, table or filters.	Select pin or Use Current Location, confirm permanent save; contact instructor for reset; no edit/delete of locked pins.
+Daily Time Record (FE-13/18)	Attendance action card and today's summary → meaningful rendered-hours/session top summary cardviews without repeated information → history table on desktop, tablet and mobile, horizontally scrollable on narrow screens.	Time In/Out, confirmation, undo, existing month/history filter, correction request, authorized monthly download. No added date/status filters unless independently needed and supported.
+DTR correction history (FE-15)	Existing history list/status and Instructor feedback; retain the table and allow horizontal scrolling on narrow screens. No top summary cardview row or new filters by default.	View decision; submit eligible request through existing form; no direct attendance edit.
+Requirements (FE-12)	Desktop: compact All/To Do/Submitted/Accepted status tabs with counts based on actual contract → search/sort → task cardviews with title, deadline, posted date, instructions and status. No separate top summary cardviews or management table.	Existing search/sort/status; on tablet/mobile place these list filters in the shared filter popup; template download if present; submit/view submission; revision or feedback only when permitted.
+Accomplishment Reports (FE-16/17)	Daily calendar with explicit No DTR, DTR Only, Submitted, Approved, Revision Needed states; selected-day summary; weekly report section. No generic top summary cardview row or table.	Month/week selection, open eligible day, edit/submit daily report, generate/preview/download weekly PDF, separate Submit action. Calendar/week selection is not a generic list filter.
+Progress (FE-18/20)	Target/rendered/remaining top summary cardviews, accessible progress indicator, attendance history table/cards where provided, released grade/remarks when available.	Existing month/history filters; Download Monthly DTR PDF; no format editing or added filter fields by default.
 
 
-For compact UI, preserve legibility. Do not shrink essential form labels, table values, or error messages just to fit more content.
-4. Layout and Spacing
-- Use a consistent spacing scale based on 4px increments: 4, 8, 12, 16, 24, 32, 48, and 64px.
-- Keep content widths readable; use a centered max-width container for public pages and a practical full-width layout for dashboards and data tables.
-- Use consistent page padding and align headings, cards, filters, and tables to the same content grid.
-- Prefer white cards with a 1px neutral border and restrained shadow only when elevation helps establish hierarchy.
-- Use moderate corner radii consistently (for example, 8–12px for cards and inputs, and pill radii only for badges/chips).
-- Keep dashboard KPI cards compact and visually consistent.
-- Ensure wide tables have a usable responsive treatment; do not silently hide important attendance or submission fields on mobile.
-5. Component Rules
-Buttons
-- Primary actions use #2563EB with white text; hover uses #1D4ED8.
-- Secondary actions use a white or neutral surface with a visible #E2E8F0 border.
-- Destructive actions use the danger semantic color and should be visually distinct from ordinary actions.
-- Provide hover, focus-visible, disabled, and loading states.
-- Use clear action labels such as Time In, Submit Report, or Save Changes.
-Cards
-- Use cards to group related information, not to wrap every small element.
-- Keep card title, content, and actions in a predictable order.
-- Avoid excessive card nesting and unnecessary decorative icons.
-Forms
-- Always show persistent labels; placeholders are examples, not substitutes for labels.
-- Display validation messages next to the relevant field.
-- Mark required fields and explain file limits before upload.
-- Preserve entered values after recoverable validation errors.
-Tables and DTR Records
-- Use clear column headings and consistent alignment.
-- Align timestamps, hours, IDs, and numeric values consistently; use tabular numbers.
-- Provide pagination, filters, empty states, and loading feedback where the dataset requires them.
-- Do not wrap tables in Card or another white card container. Use the shared Table directly with its own scrollable bordered surface; keep section headings, actions, and pagination outside that table surface.
-- On small screens, use a deliberate scroll container or a readable row/card transformation.
-Status Badges
-- Use consistent semantic variants for Approved, Pending, Revision Needed, Rejected, Submitted, and Due Soon.
-- Pair color with text. Do not invent a new color for each module.
-Empty, Loading, and Error States
-- Every data-driven page must have a deliberate empty state with a helpful next action when appropriate.
-- Use loading skeletons or concise progress indicators for asynchronous content.
-- Explain errors in plain language and provide a retry action when safe.
-- Automatically dismiss non-blocking success or information messages for completed actions after 1.5 seconds. Keep errors, validation messages, and persistent instructions visible until resolved or dismissed.
-6. Responsive and Accessible Behavior
-- Design mobile-first and verify narrow, medium, and wide viewports.
-- Use the project's existing breakpoint system; do not add a second breakpoint convention.
-- Maintain keyboard navigation, visible focus, semantic headings, accessible names, and sufficient contrast.
-- Do not rely on hover alone for important actions.
-- Respect reduced-motion preferences and keep animations short and functional.
-- Make dialogs and menus usable with keyboard and screen readers.
-7. Page-Specific Guidance
-Public Landing Page
-- Use a strong H1, concise supporting paragraph, and one clear primary CTA.
-- Use blue accents and white space to establish trust; reserve the dark surface for selected contrast sections such as the footer.
-- Keep feature cards concise and avoid unsupported claims about security or performance.
-Intern Portal
-- Prioritize attendance, rendered hours, due-soon requirements, and recent submissions.
-- Make the DTR timestamp and current status easy to identify.
-- Make classroom and report empty states helpful rather than looking broken.
-Instructor Portal
-- Prioritize classroom counts, currently timed-in Interns, and management actions.
-- Keep dense tables readable with filters and pagination.
-- Make destructive actions and evaluation eligibility rules explicit.
-For the exact region order of each page, follow the blueprints in Section 11.
-8. Consistency and Scope
-- Reuse existing design tokens and components before creating new ones.
-- Avoid page-specific colors, typography scales, or spacing values without a genuine requirement.
-- Do not redesign unrelated screens during a feature task.
-- The current technology stack is Next.js, Cloudflare Workers, D1, Drizzle ORM, R2, and Resend. Any technology name shown in UI copy or technical cards must match the actual stack; do not carry over PostgreSQL or Prisma from older examples.
+Keep unchanged: My Class join form, DTR correction request form, requirement submission detail/uploader, daily report editor, weekly report preview/detail, grade detail and Settings. Preserve their existing form, content or preview layout; no generic top summary cardview grid, new filters or management table. Implement only the feature-specific controls required by their relevant tasks.
+5.1 Intern DTR — priority interaction
+Desktop: place attendance card and today's summary side by side when space allows; history below. Tablet and mobile: stack attendance card first, today's summary second, compact top summary cardviews in a two-column grid third, history last. Avoid a large decorative clock panel. Show current date/time, classroom, explicit current attendance state, and only server-permitted primary Time In or Time Out action; the other may remain visibly disabled with reason. Today's summary shows actual recorded times, active session duration (clearly provisional) and accepted rendered hours without duplication. Confirm action in a compact dialog with date/time and Cancel/Confirm; displayed time is informational, Worker timestamp is authoritative. After success show actual saved time and 30-second portal undo for eligible time-in only, using server deadline. Do not show a completed time-in before confirmation succeeds.
 
-9. Shared Primitive Usage
-Shared controls live in `src/components/shared/controls.tsx`; native modal dialogs live in `src/components/shared/dialog.tsx`. Prefer these primitives over duplicating form, feedback, table, or status markup.
-
-```tsx
-import { Card, Input, StatusBadge, Table } from "@/components/shared/controls";
-import { ConfirmDialog } from "@/components/shared/dialog";
-
-<Card>
-  <Input label="Email" type="email" required autoComplete="email" />
-  <StatusBadge variant="warning">Pending review</StatusBadge>
-</Card>
-
-<Table aria-label="Attendance records">
-  <thead><tr><th scope="col">Date</th><th scope="col">Hours</th></tr></thead>
-  <tbody><tr><td>2026-01-05</td><td className="tabular-nums">8.00</td></tr></tbody>
-</Table>
-
-<ConfirmDialog
-  open={confirmOpen}
-  title="Archive classroom?"
-  description="Interns will no longer be able to join this classroom."
-  destructive
-  onConfirm={archiveClassroom}
-  onClose={() => setConfirmOpen(false)}
-/>
-```
-
-Use persistent field labels and expose validation through `error`; provide `retryHref` to `ErrorState` only when retrying is safe. `Button` supports primary, secondary, danger, and ghost variants plus a loading state. `Table` provides a horizontal scroll container for narrow screens; keep all important columns available.
-
-10. Page Layout System (Mandatory)
-Every authenticated Intern and Instructor page is assembled from the same ordered regions. Do not reorder them, skip a region that applies, or add decorative regions.
-
-10.1 Page shell
-- Persistent navigation plus a content area. Navigation is a sidebar on wide viewports and a top bar with a drawer on narrow viewports. Navigation items keep the same labels and order in both.
-- Content area background is Neutral Background (#F8FAFC). Page padding is 16px on narrow, 24px on medium, 32px on wide viewports.
-- Detail and form pages use a left-aligned container with a max-width of 1040px. List, dashboard, and table pages use the full content area, capped at 1280px. Never center page headers or content blocks inside the portals.
-
-10.2 Region order (top to bottom)
-1. Back link (child pages only)
-2. Page header
-3. Context tabs (pages that belong to a classroom)
-4. Summary strip (optional, maximum four figures)
-5. Toolbar (search, filters, sort, bulk actions)
-6. Primary content (table, list of cards, form, or detail layout)
-7. Content footer (record count and pagination)
-Vertical gap between regions is 24px. Gap inside a region is 8 to 16px.
-
-10.3 Back link
-- A text link with a left chevron, placed above the page header. It is not a bordered button.
-- The label names the destination ("Back to requirements", "Back to classrooms").
-- Minimum target height is 44px.
-
-10.4 Page header
-- One h1 per page, styled at Section heading (H2) size, 700 weight, left-aligned. The 48px Hero title is reserved for the public landing page.
-- A one-line description in Section description style sits below the title. It must add information, not repeat the title.
-- For entity pages (a classroom, a submission), place the status badge immediately after the title.
-- The single primary action for the page sits right-aligned on the title row. On narrow viewports it moves below the description and becomes full width.
-- A header contains at most one primary button.
-
-10.5 Context tabs (classroom pages)
-- Tabs are an underlined horizontal list directly under the page header, with a 1px divider (#E2E8F0) spanning the content width.
-- The active tab uses Primary text color, a 3px bottom border in #2563EB, 600 weight, and aria-current="page".
-- Inactive tabs use Secondary Text color. Tabs never collapse into a dropdown or a hamburger. On narrow viewports the list scrolls horizontally.
-- Classroom tab order is fixed: Interns, DTR, DTR Corrections, Requirements, Accomplishment Reports, Grades & Evaluation, Announcements, Classroom Settings.
-
-10.6 Summary strip
-- Up to four figures in a single row, built from the existing Card. Each shows a number (use tabular numbers) and a label.
-- Figures must be actionable counts for that page (for example Submitted, To review, Accepted). Do not add decorative metrics.
-- On narrow viewports the figures stay in one row when there are three or fewer, otherwise they wrap into two columns.
-
-10.7 Toolbar
-- Left side: search input with a persistent label (visually hidden label is allowed only for a search field that has a visible search icon and placeholder), then status filter chips.
-- Filter chips show their counts. Selected chip uses Primary Light background, Primary Border Tint outline, and Primary text. Chips are real toggle buttons with aria-pressed.
-- Right side: sort select with a visible label, then bulk actions.
-- On narrow viewports the search is full width and the chips scroll horizontally.
-- Default sort for anything with a deadline is soonest due date first. State the active sort.
-
-10.8 Action hierarchy
-- Each row, card, or record exposes one primary action, at most one secondary action, and an overflow menu for the rest.
-- The overflow menu is a single icon button with an accessible name that lists what it contains (for example "More actions: close or archive").
-- Destructive actions (archive, delete, close) are never always-visible colored buttons. They live in the overflow menu and always open a ConfirmDialog that states the consequence.
-- Bulk actions (for example Approve all) always open a ConfirmDialog that states how many records are affected.
-- Icon-only buttons are allowed only for overflow, close, and download, and each needs an accessible name and a tooltip. Primary meaning is never icon-only.
-- Do not use more than one filled primary button inside the same card or the same dialog footer.
-
-10.9 Dates, deadlines, and times
-- Show a relative deadline paired with the absolute time ("Due tomorrow, 3:04 PM"), using tabular numbers. Past deadlines read "Overdue" with the absolute time.
-- Use one format across every page: "Nov 25, 2026" for dates, 12-hour time with AM/PM, shown in the user's local timezone.
-- Due within 24 hours uses the Due Soon status with Warning color plus text. Never rely on color alone.
-
-10.10 Detail pages (for example, My submission)
-- Header with status badge, then a lifecycle strip, then a two-column body.
-- Lifecycle strip: ordered steps (Submitted, Reviewed, Accepted or Revision Needed), each with an icon and text. Completed steps use Success. A revision step uses Warning. Do not invent timestamps that the record does not have.
-- Two-column body: the main column (about two thirds) holds the record itself (file, comment, instructor feedback). The side column (about one third) holds reference information (template, details). On narrow viewports it is one column, main first, then side.
-
-10.11 File display
-- A file row shows a text file-type label (PDF, PNG, DOCX), the file name (allow wrapping at any character), file type and size, then Preview or Open and Download actions.
-- Before upload, show accepted file types and the size limit next to the upload control.
-
-10.12 Review flow (Instructor)
-- Opens in the native dialog from `dialog.tsx` on medium and wide viewports. On narrow viewports it becomes a bottom sheet: full width, anchored to the bottom, 12px radius on the top corners, with a visible close button.
-- Content order: Intern name and requirement name, submitted file(s), Intern comment, Instructor feedback field.
-- The feedback field has a persistent label and helper text that says when feedback is required. Feedback is required when requesting a revision, and its validation error appears next to the field.
-- Footer order, right aligned: Cancel (ghost), Request revision (secondary), Accept submission (primary). A Reject action, if it exists, uses the danger variant.
-- On narrow viewports Accept submission is full width on top, with Request revision and Cancel side by side below it.
-- The dialog traps focus, closes with Escape, and returns focus to the control that opened it.
-
-10.13 State placement
-- Empty states render inside the primary content region where the table or list would be, with one clear next action.
-- Loading skeletons mirror the final layout of the region they replace.
-- Errors appear next to the content that failed, with a retry action when safe.
-
-11. Page Blueprints (OJT Monitoring)
-Pick the blueprint that matches the page. Regions follow Section 10.2 order. If a region is not listed, it is not used.
-
-Intern Dashboard
-- Page header (greeting is not required; title is "Dashboard") → Summary strip (rendered hours, timed-in status, due-soon requirements) → Current DTR status with the Time In or Time Out action → Due-soon requirements list → Recent submissions list.
-
-Intern DTR
-- Page header with the Time In or Time Out primary action → Summary strip (hours rendered, hours remaining) → Toolbar (date range filter) → DTR Table → Content footer. The current timestamp and status stay visible at the top.
-
-Intern Requirements (list)
-- Page header → Toolbar (search, status chips: All, To do, Submitted, Accepted, sorted soonest due first) → Requirement cards → Content footer.
-- Each requirement card order: title and status badge, due line (relative plus absolute) and posted date, description clamped to two lines, actions (View submission or Submit file as primary, Download template as secondary).
-
-Intern Submission (detail)
-- Back link ("Back to requirements") → Page header with status badge → Lifecycle strip → Two-column body (file, comment, instructor feedback | template, details).
-
-Intern Accomplishment Reports
-- Page header with Submit Report as the primary action → Toolbar → Report list or Table → Content footer. Include a helpful empty state with a Submit Report action.
-
-Instructor Dashboard
-- Page header → Summary strip (classroom count, Interns, currently timed-in Interns, items needing review) → Currently timed-in Interns Table → Classrooms list.
-
-Instructor Classroom (shell for all tabs)
-- Back link ("Back to classrooms") → Page header (classroom name, Active classroom badge, term and school year as description) → Context tabs → The active tab's blueprint below.
-
-Instructor Requirements tab
-- Tab content header (section title and description, with Create requirement as the primary action) → Table (requirement, status, due, posted, submission review progress, actions with Review submissions as the primary action and the rest in overflow) → Content footer showing the record count.
-
-Instructor Submissions
-- Back link ("Back to requirements") → Page header (title, requirement name as description) → Summary strip (Submitted, To review, Accepted) → Toolbar (search, status chips, Download all, Approve all) → Table (Intern, submitted date and time, status, reviewed date and time, actions) → Content footer. Review opens the review flow in 10.12.
-
-Instructor Interns, DTR, and DTR Corrections tabs
-- Tab content header → Toolbar (search, status chips, date range where it applies) → Table → Content footer. DTR Corrections defaults to Pending review first.
-
-Instructor Grades & Evaluation tab
-- Tab content header → Summary strip (eligible, not yet eligible) → Table with an explicit eligibility column that states the rule in text → Content footer. Evaluation eligibility rules appear above the table as a short, persistent instruction.
-
-Instructor Announcements tab
-- Tab content header with a Post announcement primary action → Announcement list in reverse chronological order → Content footer.
-
-Instructor Classroom Settings tab
-- Single-column form, max-width 640px, grouped by headed sections (Details, Term, Access). Save Changes is the primary action in a sticky footer row. Danger zone (archive classroom) is the last section and uses ConfirmDialog.
-
-Forms and onboarding (sign in, register, join classroom)
-- Single column, max-width 480px, labels above fields, required marks, validation next to each field, one primary button. No decorative side panels.
-
-Public landing page
-- Follows Section 7 only. The layout system in Section 10 does not apply to it.
-
-12. Layout Anti-Patterns (Do Not)
-- Do not invent a new page layout. Use a blueprint from Section 11, or extend the closest blueprint and note the deviation in the PR description.
-- Do not center headers, titles, or content blocks inside the portals.
-- Do not use gradients, glass effects, glows, or decorative illustrations in the portals.
-- Do not add icons inside colored tiles as page decoration.
-- Do not add colored left or top stripes to cards or rows.
-- Do not use emoji in UI.
-- Do not place more than one primary button in a header, card, or dialog footer.
-- Do not use red or green buttons to express approve or reject outcomes. Use the button variants from Section 5. Status color belongs on badges.
-- Do not nest cards inside cards, and do not wrap tables in cards.
-- Do not replace tabs with a dropdown, and do not hide required table columns on narrow viewports.
-- Do not use placeholder text as a label.
-- Do not show marketing copy, slogans, or filler text in the portals.
-- Do not use spacing, widths, radii, or font sizes outside the scales in Sections 3 and 4.
-- Do not add dark full-width sections to the portals. The dark surface is for the landing page footer and selected contrast sections only.
-- Do not add charts or metrics that are not backed by real data fields.
-- Do not mix date or time formats between pages.
-- Do not use all caps except for the Eyebrow style.
-
-13. Build Procedure (Agent Checklist)
-Follow these steps in order for every page or feature.
-1. Name the page type and find its blueprint in Section 11.
-2. Build the page shell and fill the regions in the order given in Section 10.2.
-3. Use the shared primitives from Section 9 for every control, table, badge, and dialog. Create a new component only when no primitive fits.
-4. Set exactly one primary action for the page, and one primary action per record. Move everything else to secondary or overflow actions.
-5. Add empty, loading, and error states for each data region.
-6. Check narrow, medium, and wide viewports with the existing breakpoints. Confirm that no table column or action is hidden on narrow viewports.
-7. Verify keyboard order, visible focus, accessible names, 4.5:1 text contrast, and that status never relies on color alone.
-8. Confirm that no new color, font size, spacing value, or component style was introduced. If one was needed, state why.
+Show weekend policy and actionable blocked reason when relevant. If location enforcement is OFF, do not request coordinates. If ON, show setup-required guidance or request fresh position on explicit attendance action; show checking, permission denied, poor accuracy, outside radius, changed policy and retry states. Never imply a successful geofence check before server acceptance. If Time Out is blocked by changed policy, link to instructor support/correction guidance. Eight-hour limit, one record per local date, valid weekends and canonical minutes remain governed by architecture. History shows date, time in/out, rendered hours, status and correction action in a horizontally scrollable table on narrow screens. Monthly DTR PDF uses selected campus-local month and published/default format; no export button until implemented.
+5.2 Intern requirements and reports
+Prioritize due dates and next action over decorative icons. Submitted awaiting review and accepted are distinct states; do not create a separate duplicate In Review count if it represents Submitted. Show full instructions or accessible expansion. Download Template and feedback only when files exist. Calendar uses text/legend in addition to existing semantic styles; eligible weekend dates remain selectable. Incomplete/open DTR dates cannot create daily reports. Weekly generation is not submission; show missing-day guidance and preserve submitted PDF version.
+6. Public, authentication and shared screens — outside this layout revision
+Landing, public QDTR, login, registration, verification, password recovery, notifications, upload/download, loading/error/not-found/access-denied screens retain existing layouts. Do not redesign them under this page-layout task. Implement any planned functionality in its corresponding workflow task and preserve architecture requirements. In particular, the public QDTR must not enable writes before the approved identity factor exists; no exact company pins are exposed. The responsive filter rule in Section 3.4 applies only if an actual supported list filter exists, not to authentication fields, file controls, time actions or report period selectors.
+7. Implementation and acceptance checklist
+- Inspect current routes, components, theme tokens and API DTOs before modifying layouts. Reuse existing components and route groups; page names above are logical views, not new route requirements.
+- Apply only the named page-specific changes to completed screens through scoped frontend revisions; leave unrelated views and unused components untouched; do not reopen completed backend tasks solely for styling. Extend planned screens with their matching FE tasks. If a proposed summary cardview/filter lacks a contract, omit it or document the dependency for approval; do not mock it.
+- Verify each selected top summary cardview section displays exactly two equal-width columns on tablet and mobile, including narrow phones and odd card counts; check wrapped labels, long values and loading states for overflow. Verify full-width functional cards are not forced into the summary grid.
+- Verify only applicable desktop, tablet and mobile changes, including popup filter draft/save/cancel/reset where filters exist, classroom tab navigation, horizontally scrollable instructor tables, pagination where present, keyboard navigation, touch targets and long names/instructions. Confirm unrelated pages have no layout regressions.
+- Verify no changes to existing palette, card appearance, typography or semantic status styling; no emojis or decorative colored icons. Compare against existing repository styles, not generated mockup colors.
+- Verify role/ownership, private files, server attendance eligibility, weekend toggles, location reset, correction history, canonical hours, report eligibility, evaluation gate and document version behavior remain intact.
+- Test loading, empty, filtered-empty, error, permission, archived, pending and success states; run relevant lint, type-check, tests and build. Record actual results and unresolved dependencies. This documentation update does not assert implementation or testing of the application.
+8. Source and delivery notes
+Page component choices are UI/UX recommendations specific to the listed views, not new backend requirements. Based on the supplied Architecture Reference v1.8 (sections 2–4, 7, 9–11), supplied Sequential Development Workflow v1.8 (FE-01 through FE-24 including revision pairs), and the user's desktop/mobile mockup direction. Mockup-only counts, extra actions, altered IDs, colors and sidebar additions are not requirements. The original visual design specification was not supplied; merge this layout supplement with it if available. Architecture, standards and workflow are not modified by this layout supplement.

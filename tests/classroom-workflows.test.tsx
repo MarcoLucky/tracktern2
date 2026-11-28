@@ -5,9 +5,11 @@ import { ClassroomAccomplishments } from "../src/components/instructor/Classroom
 import { ClassroomRequirements } from "../src/components/instructor/ClassroomRequirements";
 import { ClassroomRequirementSubmissions } from "../src/components/instructor/ClassroomRequirementSubmissions";
 import { InternAccomplishments } from "../src/components/intern/InternAccomplishments";
+import { InternDtr } from "../src/components/intern/InternDtr";
 import { InternMyClass } from "../src/components/intern/InternMyClass";
 import { InternRequirementSubmission } from "../src/components/intern/InternRequirementSubmission";
 import { InternRequirements } from "../src/components/intern/InternRequirements";
+import { ClassroomAttendance } from "../src/components/instructor/ClassroomAttendance";
 
 Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
   configurable: true,
@@ -424,7 +426,7 @@ describe("classroom requirement and accomplishment views", () => {
       .toBe("/intern/requirements/requirement-a?source=classroom");
   });
 
-  it("renders Instructor requirements in a table with icon actions", async () => {
+  it("preserves Instructor requirement cards and exposes labeled actions on small screens", async () => {
     const requirement = {
       id: "requirement-a",
       classroomId: "class-a",
@@ -455,20 +457,24 @@ describe("classroom requirement and accomplishment views", () => {
     vi.stubGlobal("fetch", fetch);
     render(<ClassroomRequirements classroomId="class-a" classroomStatus="ACTIVE" />);
 
-    await screen.findByText("Weekly evidence");
+    await screen.findAllByText("Weekly evidence");
     expect(screen.getByRole("button", { name: "Create requirement" })).toBeTruthy();
-    expect(Array.from(screen.getAllByRole("columnheader"), (header) => header.textContent))
-      .toEqual(["Title", "Posted", "Due Date", "Status", "Actions"]);
-    const requirementRow = screen.getByRole("row", { name: /Weekly evidence/ });
-    expect(within(requirementRow).getByText("Open")).toBeTruthy();
-    expect(within(requirementRow).getByRole("link", { name: "View submissions" }).getAttribute("href"))
+    expect(screen.queryByRole("table", { name: "Classroom requirements" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Filters" }).className).toContain("bg-blue-600");
+    const desktopSearch = screen.getAllByLabelText("Search requirements").find((input) => input.closest("form"));
+    expect(desktopSearch?.closest("form")?.className).toContain("hidden");
+    const requirementCard = screen.getByRole("heading", { name: "Weekly evidence" }).closest<HTMLElement>(".ui-card");
+    if (!requirementCard) throw new Error("Requirement card was not rendered.");
+    expect(within(requirementCard).getByText("Open")).toBeTruthy();
+    expect(within(requirementCard).getAllByRole("link", { name: "View submissions" })[0].getAttribute("href"))
       .toBe("/instructor/classrooms/class-a/requirements/requirement-a/submissions");
-    expect(within(requirementRow).getByRole("button", { name: "Edit requirement" })).toBeTruthy();
-    const closeButton = within(requirementRow).getByRole("button", { name: "Close requirement" });
+    expect(within(requirementCard).getByRole("button", { name: "Edit requirement" })).toBeTruthy();
+    expect(within(requirementCard).getByRole("button", { name: "Edit" })).toBeTruthy();
+    const closeButton = within(requirementCard).getByRole("button", { name: "Close requirement" });
     expect(closeButton.className).toContain("bg-green-600");
     expect(closeButton.className).toContain("size-12");
     expect(closeButton.querySelector("svg")?.classList.contains("size-7")).toBe(true);
-    const archiveButton = within(requirementRow).getByRole("button", { name: "Archive requirement" });
+    const archiveButton = within(requirementCard).getByRole("button", { name: "Archive requirement" });
     expect(archiveButton.className).toContain("bg-red-600");
 
     fireEvent.click(closeButton);
@@ -476,10 +482,11 @@ describe("classroom requirement and accomplishment views", () => {
     expect(within(closeDialog).getByText(/stop new Intern submissions/)).toBeTruthy();
     fireEvent.click(within(closeDialog).getByRole("button", { name: "Close requirement" }));
 
-    await screen.findByText("Closed");
-    const reopenedRow = screen.getByRole("row", { name: /Weekly evidence/ });
-    const reopenButton = within(reopenedRow).getByRole("button", { name: "Reopen requirement" });
-    expect(within(reopenedRow).getByText("Closed")).toBeTruthy();
+    await screen.findAllByText("Closed");
+    const reopenedCard = screen.getByRole("heading", { name: "Weekly evidence" }).closest<HTMLElement>(".ui-card");
+    if (!reopenedCard) throw new Error("Updated requirement card was not rendered.");
+    const reopenButton = within(reopenedCard).getByRole("button", { name: "Reopen requirement" });
+    expect(within(reopenedCard).getByText("Closed")).toBeTruthy();
     expect(reopenButton.className).toContain("bg-slate-600");
     expect(reopenButton.className).toContain("size-12");
     expect(reopenButton.querySelector("svg")?.classList.contains("size-7")).toBe(true);
@@ -487,7 +494,7 @@ describe("classroom requirement and accomplishment views", () => {
     const reopenDialog = await screen.findByRole("dialog", { name: "Reopen requirement?" });
     fireEvent.click(within(reopenDialog).getByRole("button", { name: "Cancel" }));
 
-    fireEvent.click(within(reopenedRow).getByRole("button", { name: "Archive requirement" }));
+    fireEvent.click(within(reopenedCard).getByRole("button", { name: "Archive requirement" }));
     const archiveDialog = await screen.findByRole("dialog", { name: "Archive requirement?" });
     fireEvent.click(within(archiveDialog).getByRole("button", { name: "Cancel" }));
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -528,7 +535,7 @@ describe("classroom requirement and accomplishment views", () => {
     vi.stubGlobal("fetch", fetch);
     render(<ClassroomRequirementSubmissions classroomId="class-a" requirementId="requirement-a" />);
 
-    expect(await screen.findByText("Test Intern")).toBeTruthy();
+    expect((await screen.findAllByText("Test Intern")).length).toBeGreaterThan(0);
     const submissionsHeading = screen.getByRole("heading", { name: "Submissions" });
     expect(submissionsHeading).toBeTruthy();
     const submissionCount = screen.getByText("1 Intern submission");
@@ -548,7 +555,7 @@ describe("classroom requirement and accomplishment views", () => {
     expect(within(submissionRow).getAllByRole("cell")[3].textContent).toBe("Submitted");
     expect(screen.queryByText("Feedback detail should not appear in the table.")).toBeNull();
     expect(document.querySelector('img[src="/api/v1/files/intern-profile-file/download?inline=1"]')).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Review" })[0]);
     const reviewDialog = await screen.findByRole("dialog", { name: "Test Intern" });
     expect(within(reviewDialog).getByRole("button", { name: "Request revision" }).className).toContain("bg-red-600");
     expect(within(reviewDialog).getByRole("button", { name: "Accept submission" }).className).toContain("bg-green-600");
@@ -609,7 +616,7 @@ describe("classroom requirement and accomplishment views", () => {
     fireEvent.click(approveButton);
 
     expect(await screen.findByText("3 submissions approved.")).toBeTruthy();
-    expect(screen.getByText("Accepted")).toBeTruthy();
+    expect(screen.getAllByText("Accepted").length).toBeGreaterThan(0);
     expect(new URL(String(fetch.mock.calls[1][0])).pathname)
       .toBe("/api/v1/instructor/requirements/requirement-a/submissions/approve-all");
     expect(fetch.mock.calls[1][1]).toMatchObject({ method: "POST" });
@@ -653,8 +660,8 @@ describe("classroom requirement and accomplishment views", () => {
     vi.stubGlobal("fetch", fetch);
     render(<ClassroomRequirementSubmissions classroomId="class-a" requirementId="requirement-a" />);
 
-    expect(await screen.findByText("Nov 24, 2026, 5:54 PM")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Request revision" }));
+    expect((await screen.findAllByText("Nov 24, 2026, 5:54 PM")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "Request revision" })[0]);
     const reviewDialog = await screen.findByRole("dialog", { name: "Test Intern" });
     expect(within(reviewDialog).queryByRole("button", { name: "Accept submission" })).toBeNull();
     fireEvent.change(within(reviewDialog).getByLabelText("Instructor feedback"), {
@@ -663,10 +670,194 @@ describe("classroom requirement and accomplishment views", () => {
     fireEvent.click(within(reviewDialog).getByRole("button", { name: "Request revision" }));
 
     expect(await screen.findByText("Revision requested.")).toBeTruthy();
-    expect(screen.getByText("Revision needed")).toBeTruthy();
+    expect(screen.getAllByText("Revision needed").length).toBeGreaterThan(0);
     expect(JSON.parse(fetch.mock.calls[1][1].body as string)).toMatchObject({
       status: "NEEDS_REVISION",
       feedback: "Please check the missing date.",
+    });
+  });
+
+  describe("attendance views", () => {
+    const internAttendance = (weekendAttendanceEnabled: boolean) => ({
+      internFirstName: "Alex",
+      serverTime: "2026-11-25T01:00:00.000Z",
+      timezone: "Asia/Manila",
+      localDate: "2026-11-25",
+      isWeekday: true,
+      permittedAction: "TIME_IN" as const,
+      actionBlockedReason: null,
+      activeMembership: {
+        id: "membership-a",
+        classroomId: "class-a",
+        classroomName: "Class A",
+        weekendAttendanceEnabled,
+      },
+      currentAttendance: null,
+      lastRecord: null,
+      todayRenderedMinutes: 0,
+      todayRenderedHours: "0.00",
+      todayRenderedDuration: "0 h 00 m",
+      currentMonthRenderedDuration: "0 h 00 m",
+      currentWeekCompletedDates: [],
+      selectedMonth: "2026-11",
+      selectedMonthRenderedMinutes: 0,
+      selectedMonthRenderedHours: "0.00",
+      activeSessionDuration: null,
+      renderedMinutes: 0,
+      renderedHours: "0.00",
+      records: [],
+    });
+
+    const attendanceRecord = {
+      id: "attendance-a",
+      attendanceDate: "2026-11-25",
+      timeInAt: "2026-11-25T01:00:00.000Z",
+      timeOutAt: "2026-11-25T02:00:00.000Z",
+      renderedMinutes: 60,
+      renderedHours: "1.00",
+      renderedDuration: "1 h 00 m",
+      timezone: "Asia/Manila",
+      status: "COMPLETE" as const,
+      correctionStatus: "PENDING" as const,
+      correctionRequest: {
+        id: "correction-a",
+        status: "PENDING" as const,
+        requestedTimeInAt: "2026-11-25T01:00:00.000Z",
+        requestedTimeOutAt: "2026-11-25T02:30:00.000Z",
+        reason: "The time out was recorded early.",
+        createdAt: "2026-11-26T01:00:00.000Z",
+      },
+      intern: {
+        id: "intern-a",
+        firstName: "Alex",
+        lastName: "Intern",
+        internCode: "12345",
+        profileImageId: null,
+      },
+    };
+
+    it("hides weekend days when the active membership disables weekend attendance", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(internAttendance(false), {
+        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      })));
+      render(<InternDtr />);
+
+      expect(await screen.findByText("This week")).toBeTruthy();
+      expect(screen.getByText("0 of 5 days")).toBeTruthy();
+      expect(screen.queryByText("Sa")).toBeNull();
+      expect(screen.queryByText("Su")).toBeNull();
+    });
+
+    it("shows weekend days when the active membership enables weekend attendance", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(internAttendance(true), {
+        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      })));
+      render(<InternDtr />);
+
+      expect(await screen.findByText("This week")).toBeTruthy();
+      expect(screen.getByText("0 of 7 days")).toBeTruthy();
+      expect(screen.getByText("Sa")).toBeTruthy();
+      expect(screen.getByText("Su")).toBeTruthy();
+    });
+
+    it("shows Instructor DTR KPIs without an Intern ID or correction/action columns", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([attendanceRecord], {
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+        summary: { totalInterns: 32, todayTimeIn: 28, todayTimeOut: 26, onDutyNow: 2 },
+      })));
+      render(<ClassroomAttendance classroomId="class-a" />);
+
+      expect(await screen.findByRole("table", { name: "Classroom DTR history" })).toBeTruthy();
+      expect(screen.getByText("Total Interns")).toBeTruthy();
+      expect(screen.getByText("Today's Time In")).toBeTruthy();
+      expect(screen.getByText("Today's Time Out")).toBeTruthy();
+      expect(screen.getByText("On Duty Now")).toBeTruthy();
+      expect(screen.getByText("32")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Apply filters" }).className).toContain("bg-blue-600");
+      expect(screen.getByRole("region", { name: "Classroom DTR history (scrollable table)" })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Alex Intern" })).toBeNull();
+      expect(screen.queryByText("12345")).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: "Correction" })).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+    });
+
+    it("keeps the correction table limited to requested times, status, and review action", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([attendanceRecord], {
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+        summary: { totalInterns: 32, todayTimeIn: 28, todayTimeOut: 26, onDutyNow: 2 },
+      })));
+      render(<ClassroomAttendance classroomId="class-a" mode="corrections" />);
+
+      expect(await screen.findByRole("table", { name: "Classroom DTR corrections" })).toBeTruthy();
+      expect(screen.queryByRole("columnheader", { name: "Current Time In" })).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: "Current Time Out" })).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: "Reason" })).toBeNull();
+      expect(screen.queryByText("12345")).toBeNull();
+      expect(screen.getAllByRole("button", { name: "Review request" }).length).toBeGreaterThan(0);
+    });
+
+    it("keeps attendance filters as drafts until save and rejects an invalid date range", async () => {
+      const fetch = vi.fn().mockResolvedValue(response([attendanceRecord], {
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      }));
+      vi.stubGlobal("fetch", fetch);
+      render(<ClassroomAttendance classroomId="class-a" />);
+
+      expect((await screen.findAllByText("Alex Intern")).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+      let dialog = screen.getByRole("dialog", { name: "Filter attendance" });
+      fireEvent.change(within(dialog).getByLabelText("From date"), { target: { value: "2026-11-26" } });
+      fireEvent.change(within(dialog).getByLabelText("To date"), { target: { value: "2026-11-25" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save Filters" }));
+
+      expect(within(dialog).getByRole("alert").textContent).toContain("From date must be on or before the To date.");
+      expect(dialog.hasAttribute("open")).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+      dialog = screen.getByRole("dialog", { name: "Filter attendance" });
+      expect(within(dialog).getByLabelText("From date").getAttribute("value")).toBe("");
+      expect(within(dialog).getByLabelText("To date").getAttribute("value")).toBe("");
+    });
+
+    it("uses green for approved and red for rejected correction status badges", async () => {
+      const approvedRecord = {
+        ...attendanceRecord,
+        id: "attendance-approved",
+        correctionRequest: { ...attendanceRecord.correctionRequest, id: "correction-approved", status: "APPROVED" as const },
+      };
+      const rejectedRecord = {
+        ...attendanceRecord,
+        id: "attendance-rejected",
+        correctionRequest: { ...attendanceRecord.correctionRequest, id: "correction-rejected", status: "REJECTED" as const },
+      };
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([approvedRecord, rejectedRecord], {
+        pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+      })));
+      render(<ClassroomAttendance classroomId="class-a" mode="corrections" />);
+
+      expect((await screen.findAllByText("Approved")).every((badge) => badge.classList.contains("bg-green-700"))).toBe(true);
+      expect(screen.getAllByText("Rejected").every((badge) => badge.classList.contains("bg-red-700"))).toBe(true);
+    });
+
+    it("allows correction review with a decision and feedback but no approved-time fields", async () => {
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(response([attendanceRecord], {
+          pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+        }))
+        .mockResolvedValueOnce(response(attendanceRecord))
+        .mockResolvedValueOnce(response([], {
+          pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+        })));
+      render(<ClassroomAttendance classroomId="class-a" mode="corrections" />);
+
+      fireEvent.click((await screen.findAllByRole("button", { name: "Review request" }))[0]);
+      expect(await screen.findByLabelText("Instructor feedback (optional)")).toBeTruthy();
+      expect(screen.queryByLabelText("Approved time in")).toBeNull();
+      expect(screen.queryByLabelText("Approved time out")).toBeNull();
+      expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Approve correction" })).toBeTruthy();
     });
   });
 
@@ -703,11 +894,11 @@ describe("classroom requirement and accomplishment views", () => {
     vi.stubGlobal("fetch", fetch);
     render(<ClassroomAccomplishments classroomId="class-a" classroomStatus="ACTIVE" />);
 
-    expect(await screen.findByText("Completed assigned work.")).toBeTruthy();
+    expect((await screen.findAllByText("Completed assigned work.")).length).toBeGreaterThan(0);
     expect(screen.getByRole("table", { name: "Daily Accomplishment Reports" }).closest(".ui-card")).toBeNull();
-    expect(screen.getByRole("link", { name: "evidence.pdf" }).getAttribute("href"))
+    expect(screen.getAllByRole("link", { name: "evidence.pdf" })[0].getAttribute("href"))
       .toBe("/api/v1/files/daily-file/download");
-    expect(screen.getByRole("button", { name: "Review" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Review" }).length).toBeGreaterThan(0);
   });
 
   it("shows the Intern's own daily and weekly report history read-only", async () => {

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
-import { ConfirmDialog } from "@/components/shared/dialog";
+import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
 import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
 import { ClassroomAttendance } from "@/components/instructor/ClassroomAttendance";
@@ -15,6 +15,8 @@ import { COURSE_OPTIONS } from "@/shared/courses";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
+type AttendanceStatus = "OPEN" | "COMPLETE" | "FLAGGED";
+type RosterAttendanceFilter = AttendanceStatus | "NONE" | "ALL";
 type Classroom = {
   id: string;
   name: string;
@@ -36,8 +38,12 @@ type ClassroomIntern = {
   status: MembershipStatus;
   joinedAt: string;
   endedAt: string | null;
+  weekendAttendanceEnabled: boolean;
+  hasOpenWeekendAttendance: boolean;
+  attendanceStatus: AttendanceStatus | null;
   firstName: string;
   lastName: string;
+  profileImageId: string | null;
   internCode: string;
   course: string | null;
   companyName: string | null;
@@ -47,6 +53,17 @@ type ClassroomIntern = {
 type RosterResponse = {
   classroomId: string;
   interns: ClassroomIntern[];
+  summary: {
+    totalInterns: number;
+    weekendAttendanceEnabled: number;
+    todayTimeIn: number;
+    onDutyNow: number;
+  };
+};
+
+type RosterFilters = {
+  search?: string;
+  attendanceStatus?: Exclude<RosterAttendanceFilter, "ALL">;
 };
 
 type SettingsForm = {
@@ -87,15 +104,36 @@ function formFor(classroom: Classroom): SettingsForm {
   };
 }
 
+function attendanceStatusBadge(status: AttendanceStatus | null): { label: string; variant: "success" | "warning" | "info" | "neutral" } {
+  if (status === "OPEN") return { label: "On Duty", variant: "info" };
+  if (status === "COMPLETE") return { label: "Complete", variant: "success" };
+  if (status === "FLAGGED") return { label: "Pending Review", variant: "warning" };
+  return { label: "Not Timed In", variant: "neutral" };
+}
+
 export function ClassroomManagement({ classroomId, section }: { classroomId: string; section: string }) {
   const router = useRouter();
   const activeSection = sections.find((item) => item.id === section)?.id ?? "interns";
   const [classroom, setClassroom] = useState<Classroom | null>(null);
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [interns, setInterns] = useState<ClassroomIntern[]>([]);
+  const [rosterSummary, setRosterSummary] = useState<RosterResponse["summary"]>({
+    totalInterns: 0,
+    weekendAttendanceEnabled: 0,
+    todayTimeIn: 0,
+    onDutyNow: 0,
+  });
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
   const [rosterTotal, setRosterTotal] = useState(0);
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<RosterAttendanceFilter>("ALL");
+  const [appliedRosterFilters, setAppliedRosterFilters] = useState<RosterFilters>({});
+  const [rosterFiltersOpen, setRosterFiltersOpen] = useState(false);
+  const [addInternDialogOpen, setAddInternDialogOpen] = useState(false);
+  const [internCodeToAdd, setInternCodeToAdd] = useState("");
+  const [addInternError, setAddInternError] = useState("");
+  const [addingIntern, setAddingIntern] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -107,12 +145,15 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [archiving, setArchiving] = useState(false);
   const [endingMembership, setEndingMembership] = useState(false);
   const [membershipToEnd, setMembershipToEnd] = useState<ClassroomIntern | null>(null);
+  const [savingWeekendMemberships, setSavingWeekendMemberships] = useState<Set<string>>(new Set());
+  const [weekendAttendanceErrors, setWeekendAttendanceErrors] = useState<Record<string, string>>({});
+  const [weekendAttendanceBlockTarget, setWeekendAttendanceBlockTarget] = useState<ClassroomIntern | null>(null);
   const [settingsToSave, setSettingsToSave] = useState<SettingsUpdate | null>(null);
   const [targetConfirmOpen, setTargetConfirmOpen] = useState(false);
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (requestedPage = page, filters = appliedRosterFilters) => {
     setError("");
     setActionError("");
     setActionMessage("");
@@ -121,26 +162,95 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
       setClassroom(response.data);
       setForm(formFor(response.data));
       if (activeSection === "interns") {
+        const params = new URLSearchParams({
+          page: String(requestedPage),
+          pageSize: String(ROSTER_PAGE_SIZE),
+        });
+        if (filters.search) params.set("search", filters.search);
+        if (filters.attendanceStatus) params.set("attendanceStatus", filters.attendanceStatus);
         const rosterResponse = await apiRequest<RosterResponse>(
-          `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/interns?page=${page}&pageSize=${ROSTER_PAGE_SIZE}`,
+          `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/interns?${params}`,
         );
         setInterns(rosterResponse.data.interns);
+        setRosterSummary(rosterResponse.data.summary);
         setPageCount(rosterResponse.meta?.pagination?.totalPages ?? 0);
         setRosterTotal(rosterResponse.meta?.pagination?.total ?? 0);
         const effectivePage = rosterResponse.meta?.pagination?.page;
-        if (effectivePage && effectivePage !== page) setPage(effectivePage);
+        if (effectivePage && effectivePage !== requestedPage) setPage(effectivePage);
       }
     } catch (loadError) {
       setError(loadError instanceof ApiError ? loadError.message : "Unable to load this classroom. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [activeSection, classroomId, page]);
+  }, [activeSection, appliedRosterFilters, classroomId, page]);
 
   useEffect(() => {
     setLoading(true);
     void load();
   }, [load]);
+
+  function commitRosterFilters() {
+    setPage(1);
+    setAppliedRosterFilters({
+      search: rosterSearch.trim() || undefined,
+      attendanceStatus: attendanceStatusFilter === "ALL" ? undefined : attendanceStatusFilter,
+    });
+    setRosterFiltersOpen(false);
+  }
+
+  function applyRosterFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    commitRosterFilters();
+  }
+
+  function openRosterFilters() {
+    setRosterSearch(appliedRosterFilters.search ?? "");
+    setAttendanceStatusFilter(appliedRosterFilters.attendanceStatus ?? "ALL");
+    setRosterFiltersOpen(true);
+  }
+
+  function discardRosterFilters() {
+    setRosterSearch(appliedRosterFilters.search ?? "");
+    setAttendanceStatusFilter(appliedRosterFilters.attendanceStatus ?? "ALL");
+    setRosterFiltersOpen(false);
+  }
+
+  function clearRosterFilters() {
+    setRosterSearch("");
+    setAttendanceStatusFilter("ALL");
+    setPage(1);
+    setAppliedRosterFilters({});
+    setRosterFiltersOpen(false);
+  }
+
+  async function addIntern() {
+    setAddingIntern(true);
+    setAddInternError("");
+    try {
+      const response = await apiRequest<{
+        membershipId: string;
+        classroomId: string;
+        joinedAt: string;
+        intern: { id: string; firstName: string; lastName: string; internCode: string };
+      }>(`/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/interns`, {
+        method: "POST",
+        body: { internCode: internCodeToAdd.trim() },
+      });
+      setAddInternDialogOpen(false);
+      setInternCodeToAdd("");
+      setRosterSearch("");
+      setAttendanceStatusFilter("ALL");
+      setAppliedRosterFilters({});
+      setPage(1);
+      await load(1, {});
+      setActionMessage(`${response.data.intern.firstName} ${response.data.intern.lastName} was added to the classroom.`);
+    } catch (addError) {
+      setAddInternError(addError instanceof ApiError ? addError.message : "Unable to add this Intern. Please try again.");
+    } finally {
+      setAddingIntern(false);
+    }
+  }
 
   async function endMembership() {
     if (!membershipToEnd) return;
@@ -157,6 +267,62 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     } finally {
       setEndingMembership(false);
     }
+  }
+
+  async function saveWeekendAttendance(intern: ClassroomIntern, enabled: boolean) {
+    setWeekendAttendanceErrors((current) => {
+      const next = { ...current };
+      delete next[intern.membershipId];
+      return next;
+    });
+    setSavingWeekendMemberships((current) => new Set(current).add(intern.membershipId));
+    try {
+      const response = await apiRequest<{ membershipId: string; weekendAttendanceEnabled: boolean }>(
+        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/memberships/${encodeURIComponent(intern.membershipId)}`,
+        { method: "PATCH", body: { enabled } },
+      );
+      setInterns((current) => current.map((item) => item.membershipId === intern.membershipId
+        ? { ...item, weekendAttendanceEnabled: response.data.weekendAttendanceEnabled }
+        : item));
+      setActionMessage(`Weekend attendance ${enabled ? "enabled" : "disabled"} for ${intern.firstName} ${intern.lastName}.`);
+    } catch (saveError) {
+      const message = saveError instanceof ApiError ? saveError.message : "Unable to update weekend attendance. Please try again.";
+      setWeekendAttendanceErrors((current) => ({ ...current, [intern.membershipId]: message }));
+      if (saveError instanceof ApiError && saveError.code === "ATTENDANCE_WEEKEND_RECORD_OPEN") {
+        setInterns((current) => current.map((item) => item.membershipId === intern.membershipId
+          ? { ...item, hasOpenWeekendAttendance: true }
+          : item));
+        setWeekendAttendanceBlockTarget(intern);
+      }
+    } finally {
+      setSavingWeekendMemberships((current) => {
+        const next = new Set(current);
+        next.delete(intern.membershipId);
+        return next;
+      });
+    }
+  }
+
+  function requestWeekendAttendanceChange(intern: ClassroomIntern) {
+    if (intern.weekendAttendanceEnabled && intern.hasOpenWeekendAttendance) {
+      setWeekendAttendanceBlockTarget(intern);
+      return;
+    }
+    void saveWeekendAttendance(intern, !intern.weekendAttendanceEnabled);
+  }
+
+  async function refreshWeekendAttendanceBlock() {
+    const membershipId = weekendAttendanceBlockTarget?.membershipId;
+    setLoading(true);
+    await load();
+    if (membershipId) {
+      setWeekendAttendanceErrors((current) => {
+        const next = { ...current };
+        delete next[membershipId];
+        return next;
+      });
+    }
+    setWeekendAttendanceBlockTarget(null);
   }
 
   function collectSettings(event: FormEvent<HTMLFormElement>) {
@@ -249,6 +415,15 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     }
   }
 
+  const rosterKpis = [
+    { label: "Total Interns", value: rosterSummary.totalInterns },
+    { label: "Weekend Attendance", value: rosterSummary.weekendAttendanceEnabled, note: "Enabled" },
+    { label: "Currently Time In", value: rosterSummary.todayTimeIn },
+    { label: "Currently On Duty", value: rosterSummary.onDutyNow },
+  ];
+  const appliedRosterFilterCount = Number(Boolean(appliedRosterFilters.search))
+    + Number(Boolean(appliedRosterFilters.attendanceStatus));
+
   return (
     <section>
       <Button className="mb-4" type="button" variant="secondary" onClick={() => router.push("/instructor/classrooms")}>
@@ -272,13 +447,13 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
           {classroom.status === "ARCHIVED" && (
             <Alert><p>This classroom is archived. Its history remains available in read-only mode.</p></Alert>
           )}
-          <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto border-b border-slate-200">
+          <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto overscroll-x-contain border-b border-slate-200">
             <ul className="flex min-w-max gap-1">
               {sections.map((item) => (
                 <li key={item.id}>
                   <Link
                     aria-current={activeSection === item.id ? "page" : undefined}
-                    className={`block border-b-2 px-3 py-2 text-sm font-medium ${activeSection === item.id ? "border-blue-700 text-blue-900" : "border-transparent text-slate-600 hover:text-slate-950"}`}
+                    className={`block min-h-11 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium lg:min-h-0 lg:py-2 ${activeSection === item.id ? "border-blue-700 text-blue-900" : "border-transparent text-slate-600 hover:text-slate-950"}`}
                     href={`/instructor/classrooms/${classroomId}?section=${item.id}`}
                   >
                     {item.label}
@@ -289,14 +464,131 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
           </nav>
 
           {activeSection === "interns" ? (
-            <>
-              <div className="mb-4">
-                <h2 className="ui-heading-2 text-slate-950">Interns</h2>
+            <div className="space-y-5">
+              <header className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-start">
+                <div>
+                  <h2 className="ui-heading-2 text-slate-950">Interns</h2>
+                  <p className="mt-1 text-sm text-slate-600">View the Interns enrolled in this classroom and manage their membership.</p>
+                </div>
+                <Button
+                  type="button"
+                  className="w-full sm:w-auto"
+                  disabled={classroom.status === "ARCHIVED"}
+                  onClick={() => {
+                    setAddInternError("");
+                    setInternCodeToAdd("");
+                    setAddInternDialogOpen(true);
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m8-11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10-2v6m3-3h-6" />
+                    </svg>
+                    Add Interns
+                  </span>
+                </Button>
+              </header>
+
+              <div aria-label="Classroom Intern summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                {rosterKpis.map((item) => (
+                  <Card key={item.label} className="flex min-w-0 items-center p-3 sm:p-4">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-700">{item.label}</p>
+                      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xl font-bold tabular-nums text-slate-950 sm:text-2xl">
+                        {item.value}
+                        {item.note && <span className="text-xs font-medium text-slate-600">{item.note}</span>}
+                      </p>
+                    </div>
+                  </Card>
+                ))}
               </div>
+
               {actionError && <p className="mb-4 text-sm text-red-700" role="alert">{actionError}</p>}
               {actionMessage && <Alert>{actionMessage}</Alert>}
+              <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[minmax(16rem,1fr)_12rem_auto_auto]" onSubmit={applyRosterFilters}>
+                <Input
+                  label="Search intern name or ID"
+                  maxLength={100}
+                  value={rosterSearch}
+                  onChange={(event) => setRosterSearch(event.target.value)}
+                />
+                <Select
+                  label="Attendance"
+                  value={attendanceStatusFilter}
+                  onChange={(event) => setAttendanceStatusFilter(event.target.value as RosterAttendanceFilter)}
+                >
+                  <option value="ALL">All statuses</option>
+                  <option value="OPEN">On Duty</option>
+                  <option value="COMPLETE">Complete</option>
+                  <option value="FLAGGED">Pending Review</option>
+                  <option value="NONE">Not Timed In</option>
+                </Select>
+                <Button type="submit" variant="primary">Apply Filters</Button>
+                <Button type="button" variant="secondary" onClick={clearRosterFilters}>Clear</Button>
+              </form>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
+                <p className="text-sm text-slate-600" aria-live="polite">
+                  {appliedRosterFilterCount ? `${appliedRosterFilterCount} filter${appliedRosterFilterCount === 1 ? "" : "s"} applied` : "No filters applied"}
+                </p>
+                <Button type="button" variant="primary" className="min-h-11" onClick={openRosterFilters}>
+                  <span className="flex items-center gap-2">
+                    <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+                      <path d="M4 6h16M7 12h10m-7 6h4" />
+                    </svg>
+                    Filters
+                  </span>
+                </Button>
+              </div>
+
+              <Dialog
+                open={rosterFiltersOpen}
+                title="Filter Interns"
+                description="Choose filters and save to refresh the roster."
+                className="max-sm:mb-0 max-sm:mt-auto max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none"
+                onClose={discardRosterFilters}
+                actions={
+                  <>
+                    <Button type="button" variant="secondary" onClick={discardRosterFilters}>Cancel</Button>
+                    <Button type="button" variant="primary" onClick={commitRosterFilters}>Save Filters</Button>
+                  </>
+                }
+              >
+                <div className="space-y-4">
+                  <Input
+                    label="Search intern name or ID"
+                    maxLength={100}
+                    value={rosterSearch}
+                    onChange={(event) => setRosterSearch(event.target.value)}
+                  />
+                  <Select
+                    label="Attendance"
+                    value={attendanceStatusFilter}
+                    onChange={(event) => setAttendanceStatusFilter(event.target.value as RosterAttendanceFilter)}
+                  >
+                    <option value="ALL">All statuses</option>
+                    <option value="OPEN">On Duty</option>
+                    <option value="COMPLETE">Complete</option>
+                    <option value="FLAGGED">Pending Review</option>
+                    <option value="NONE">Not Timed In</option>
+                  </Select>
+                  <Button type="button" variant="ghost" onClick={() => { setRosterSearch(""); setAttendanceStatusFilter("ALL"); }}>
+                    Clear filters
+                  </Button>
+                </div>
+              </Dialog>
+
               {rosterTotal === 0 ? (
-                <EmptyState title="No Interns have joined" description={classroom.status === "ACTIVE" ? "Share the invitation code from the classroom settings to enroll Interns." : "This classroom has no membership history."} />
+                <EmptyState
+                  title={appliedRosterFilters.search || appliedRosterFilters.attendanceStatus
+                    ? "No Interns match these filters"
+                    : "No Interns have joined"}
+                  description={appliedRosterFilters.search || appliedRosterFilters.attendanceStatus
+                    ? "Adjust the search or attendance filter and try again."
+                    : classroom.status === "ACTIVE"
+                      ? "Use Add Interns or share the classroom invitation code."
+                      : "This classroom has no membership history."}
+                />
               ) : (
                 <>
                   <Table aria-label="Classroom Intern roster">
@@ -304,6 +596,8 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                       <tr>
                         <th scope="col">Intern Name</th>
                         <th scope="col">Intern ID</th>
+                        <th scope="col">Weekend Attendance</th>
+                        <th scope="col">Attendance Status</th>
                         <th scope="col">Actions</th>
                       </tr>
                     </thead>
@@ -311,14 +605,73 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                       {interns.map((intern) => (
                         <tr key={intern.membershipId}>
                           <td>
-                            <p className="font-semibold text-slate-950">{intern.firstName} {intern.lastName}</p>
-                            {(intern.companyName || intern.companyLocation) && (
-                              <p className="mt-1 max-w-md text-xs text-slate-600">
-                                {[intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
+                            <div className="flex items-center gap-3">
+                              <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100 text-slate-500">
+                                <img alt="" className="absolute inset-0 size-full object-cover" src="/no_profile/no_profile_icon.avif" />
+                                {intern.profileImageId && (
+                                  <img
+                                    alt=""
+                                    className="absolute inset-0 size-full object-cover"
+                                    src={`/api/v1/files/${encodeURIComponent(intern.profileImageId)}/download?inline=1`}
+                                    onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                  />
+                                )}
+                              </span>
+                              <div>
+                                <p className="font-semibold text-slate-950">{intern.firstName} {intern.lastName}</p>
+                                {(intern.companyName || intern.companyLocation) && (
+                                  <p className="mt-1 max-w-md text-xs text-slate-600">
+                                    {[intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="font-mono tabular-nums">{intern.internCode}</td>
+                          <td>
+                            <div className="flex items-center gap-2">
+                              <button
+                                aria-label={`Weekend Attendance for ${intern.firstName} ${intern.lastName}`}
+                                aria-checked={intern.weekendAttendanceEnabled}
+                                aria-describedby={[
+                                  intern.hasOpenWeekendAttendance ? `weekend-${intern.membershipId}-open` : "",
+                                  weekendAttendanceErrors[intern.membershipId] ? `weekend-${intern.membershipId}-error` : "",
+                                ].filter(Boolean).join(" ") || undefined}
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-50 ${intern.weekendAttendanceEnabled ? "border-blue-700 bg-blue-700" : "border-slate-400 bg-slate-300"}`}
+                                disabled={intern.status !== "ACTIVE" || classroom.status !== "ACTIVE" || savingWeekendMemberships.has(intern.membershipId)}
+                                onClick={() => requestWeekendAttendanceChange(intern)}
+                                role="switch"
+                                type="button"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`inline-block size-4 rounded-full bg-white shadow transition-transform ${intern.weekendAttendanceEnabled ? "translate-x-5" : "translate-x-1"}`}
+                                />
+                              </button>
+                              <span className="text-sm font-medium text-slate-800">
+                                {intern.weekendAttendanceEnabled ? "Enabled" : "Disabled"}
+                              </span>
+                            </div>
+                            {savingWeekendMemberships.has(intern.membershipId) && (
+                              <p className="mt-1 text-xs text-slate-600" role="status">Saving weekend attendance…</p>
+                            )}
+                            {intern.hasOpenWeekendAttendance && (
+                              <p className="mt-1 text-xs text-amber-800" id={`weekend-${intern.membershipId}-open`}>
+                                Open weekend DTR; time out before disabling.
+                              </p>
+                            )}
+                            {weekendAttendanceErrors[intern.membershipId] && (
+                              <p className="mt-1 text-xs text-red-700" id={`weekend-${intern.membershipId}-error`} role="alert">
+                                {weekendAttendanceErrors[intern.membershipId]}
                               </p>
                             )}
                           </td>
-                          <td className="font-mono tabular-nums">{intern.internCode}</td>
+                          <td>
+                            {(() => {
+                              const badge = attendanceStatusBadge(intern.attendanceStatus);
+                              return <StatusBadge variant={badge.variant}>{badge.label}</StatusBadge>;
+                            })()}
+                          </td>
                           <td>
                             <div className="flex flex-wrap items-center gap-2">
                               {intern.status === "ACTIVE" && classroom.status === "ACTIVE" && (
@@ -332,12 +685,13 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                       ))}
                     </tbody>
                   </Table>
-                  <div className="mt-4">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm text-slate-600">Showing {interns.length} of {rosterTotal} intern(s)</p>
                     <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />
                   </div>
                 </>
               )}
-            </>
+            </div>
           ) : activeSection === "settings" ? (
             <div className="space-y-5">
               {settingsError && <Alert error>{settingsError}</Alert>}
@@ -398,6 +752,8 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
             <ClassroomAccomplishments classroomId={classroomId} classroomStatus={classroom.status} />
           ) : activeSection === "dtr" ? (
             <ClassroomAttendance classroomId={classroomId} />
+          ) : activeSection === "dtr-corrections" ? (
+            <ClassroomAttendance classroomId={classroomId} mode="corrections" />
           ) : (
             <EmptyState
               title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}
@@ -407,6 +763,60 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         </>
       )}
 
+      <Dialog
+        open={addInternDialogOpen}
+        title="Add Intern to classroom"
+        description="Enter the Intern ID to add an active, course-eligible Intern to this classroom."
+        onClose={() => {
+          if (!addingIntern) {
+            setAddInternDialogOpen(false);
+            setAddInternError("");
+          }
+        }}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={addingIntern}
+              onClick={() => setAddInternDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="add-intern-form"
+              loading={addingIntern}
+              disabled={internCodeToAdd.trim().length !== 5}
+            >
+              Add Intern
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="add-intern-form"
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void addIntern();
+          }}
+        >
+          <Input
+            label="Intern ID"
+            autoComplete="off"
+            inputMode="numeric"
+            maxLength={5}
+            required
+            value={internCodeToAdd}
+            onChange={(event) => {
+              setInternCodeToAdd(event.target.value);
+              setAddInternError("");
+            }}
+          />
+          {addInternError && <p role="alert" className="text-sm text-red-700">{addInternError}</p>}
+        </form>
+      </Dialog>
       <ConfirmDialog
         open={membershipToEnd !== null}
         title="Unenroll Intern?"
@@ -416,6 +826,18 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         loading={endingMembership}
         onConfirm={() => { void endMembership(); }}
         onClose={() => { if (!endingMembership) setMembershipToEnd(null); }}
+      />
+      <Dialog
+        open={weekendAttendanceBlockTarget !== null}
+        title="Weekend attendance can't be disabled yet"
+        description={`${weekendAttendanceBlockTarget ? `${weekendAttendanceBlockTarget.firstName} ${weekendAttendanceBlockTarget.lastName}` : "This Intern"} has an open weekend DTR. They must time out before this setting can be disabled. Refresh the roster after time-out to continue.`}
+        onClose={() => setWeekendAttendanceBlockTarget(null)}
+        actions={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setWeekendAttendanceBlockTarget(null)}>Close</Button>
+            <Button type="button" loading={loading} onClick={() => { void refreshWeekendAttendanceBlock(); }}>Refresh roster</Button>
+          </>
+        }
       />
       <ConfirmDialog
         open={targetConfirmOpen}
