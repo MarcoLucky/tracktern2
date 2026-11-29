@@ -64,7 +64,7 @@ function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "Unable to load Accomplishment Reports. Please try again.";
 }
 
-export function InternAccomplishments() {
+export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?: boolean } = {}) {
   const [dailyReports, setDailyReports] = useState<DailyReport[]>([]);
   const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>([]);
   const [pagination, setPagination] = useState<ReportPagination>({
@@ -98,7 +98,7 @@ export function InternAccomplishments() {
 
   return (
     <section>
-      <PageTitle title="Accomplishment Reports" description="Review your daily and weekly reports, submission status, and Instructor feedback." />
+      {showPageTitle && <PageTitle title="Accomplishment Reports" description="Review your daily and weekly reports, submission status, and Instructor feedback." />}
       {loading ? (
         <p role="status" className="py-8 text-slate-600">Loading Accomplishment Reports…</p>
       ) : loadError ? (

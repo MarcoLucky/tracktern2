@@ -127,10 +127,11 @@ export function AnnouncementCard({ announcement, actions, view = "intern" }: {
   );
 }
 
-export function AnnouncementFeed({ classroomId, pageSize = 10, heading = "Announcements", showSeeMore = false }: {
+export function AnnouncementFeed({ classroomId, pageSize = 10, heading = "Announcements", description, showSeeMore = false }: {
   classroomId?: string;
   pageSize?: number;
   heading?: string;
+  description?: string;
   showSeeMore?: boolean;
 }) {
   const [announcements, setAnnouncements] = useState<AnnouncementDto[]>([]);
@@ -165,6 +166,7 @@ export function AnnouncementFeed({ classroomId, pageSize = 10, heading = "Announ
   return (
     <section aria-labelledby="announcement-feed-heading" className="space-y-4">
       <h2 id="announcement-feed-heading" className="ui-heading-2 text-slate-950">{heading}</h2>
+      {description && <p className="-mt-2 text-sm text-slate-600">{description}</p>}
       {loading ? (
         <p role="status" className="py-6 text-sm text-slate-600">Loading announcements…</p>
       ) : error ? (

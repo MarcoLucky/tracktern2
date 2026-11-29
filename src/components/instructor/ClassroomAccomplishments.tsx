@@ -94,9 +94,11 @@ function errorMessage(error: unknown): string {
 export function ClassroomAccomplishments({
   classroomId,
   classroomStatus,
+  canReview = true,
 }: {
   classroomId: string;
   classroomStatus: "ACTIVE" | "ARCHIVED";
+  canReview?: boolean;
 }) {
   const [dailyReports, setDailyReports] = useState<DailyReport[]>([]);
   const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>([]);
@@ -254,7 +256,7 @@ export function ClassroomAccomplishments({
                           {report.reviewedAt && <p className="mt-1 text-xs text-slate-500">{formatDateTime(report.reviewedAt)}</p>}
                         </td>
                         <td>
-                          {report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
+                          {canReview && report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
                             <Button type="button" variant="secondary" onClick={() => openDailyReview(report)}>Review</Button>
                           ) : <span className="text-sm text-slate-500">No action</span>}
                         </td>
@@ -306,7 +308,7 @@ export function ClassroomAccomplishments({
                           {report.reviewedAt && <p className="mt-1 text-xs text-slate-500">{formatDateTime(report.reviewedAt)}</p>}
                         </td>
                         <td>
-                          {report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
+                          {canReview && report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
                             <Button type="button" variant="secondary" onClick={() => openWeeklyReview(report)}>Review</Button>
                           ) : <span className="text-sm text-slate-500">No action</span>}
                         </td>
@@ -330,8 +332,8 @@ export function ClassroomAccomplishments({
         actions={
           <>
             <Button type="button" variant="secondary" disabled={reviewing} onClick={() => { setReviewTarget(null); setFeedback(""); }}>Cancel</Button>
-            <Button type="button" variant="secondary" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("NEEDS_REVISION")}>Request revision</Button>
-            <Button type="button" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("APPROVED")}>Approve report</Button>
+            {canReview && <Button type="button" variant="secondary" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("NEEDS_REVISION")}>Request revision</Button>}
+            {canReview && <Button type="button" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("APPROVED")}>Approve report</Button>}
           </>
         }
       >

@@ -4,6 +4,13 @@ export type AccountRole = "INTERN" | "INSTRUCTOR";
 export type AccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DISABLED";
 export type AttendanceStatus = "OPEN" | "COMPLETE" | "FLAGGED";
 export type AttendanceAction = "TIME_IN" | "TIME_OUT";
+export const MAX_ATTENDANCE_LOCATION_ACCURACY_METERS = 3_000;
+export interface AttendanceLocationCapture {
+  latitude: number;
+  longitude: number;
+  accuracyM: number;
+  capturedAt: string;
+}
 export type PermittedAttendanceAction = AttendanceAction | "REQUEST_TIMEOUT_REVIEW" | "NONE";
 export type AttendanceCorrectionStatus = CorrectionStatus | "NONE";
 export type ReportStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "NEEDS_REVISION";
@@ -100,12 +107,15 @@ export interface InternAttendanceDto {
   localDate: string;
   isWeekday: boolean;
   permittedAction: PermittedAttendanceAction;
-  actionBlockedReason: "WEEKEND_ATTENDANCE_DISABLED" | null;
+  actionBlockedReason: "WEEKEND_ATTENDANCE_DISABLED" | "LOCATION_SETUP_REQUIRED" | null;
   activeMembership: {
     id: string;
     classroomId: string;
     classroomName: string;
     weekendAttendanceEnabled: boolean;
+    locationRequired: boolean;
+    registeredSlotCount: number;
+    activePinCount: number;
   } | null;
   currentAttendance: AttendanceRecordDto | null;
   lastRecord: { attendanceDate: string; timeOutAt: string; timezone: string } | null;

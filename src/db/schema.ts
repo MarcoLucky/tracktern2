@@ -5,6 +5,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -163,12 +164,32 @@ export const classrooms = sqliteTable("classrooms", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
   archivedAt: text("archived_at"),
+  locationRequired: integer("location_required", { mode: "boolean" }).notNull().default(false),
+  locationPolicyVersion: integer("location_policy_version").notNull().default(1),
 }, (table) => [
   uniqueIndex("classrooms_invite_code_unique").on(table.inviteCode),
   index("classrooms_instructor_status_idx").on(table.instructorUserId, table.status),
   check("classrooms_target_minutes_check", sql`typeof(${table.targetMinutes}) = 'integer' AND ${table.targetMinutes} > 0`),
   check("classrooms_visibility_check", sql`${table.visibility} IN ('PUBLIC', 'PRIVATE')`),
   check("classrooms_status_check", sql`${table.status} IN ('ACTIVE', 'ARCHIVED')`),
+  check("classrooms_location_required_check", sql`${table.locationRequired} IN (0, 1)`),
+  check("classrooms_location_policy_version_check", sql`typeof(${table.locationPolicyVersion}) = 'integer' AND ${table.locationPolicyVersion} > 0`),
+]);
+
+export const classroomInstructors = sqliteTable("classroom_instructors", {
+  id: text("id").primaryKey().notNull(),
+  classroomId: text("classroom_id").notNull().references(() => classrooms.id),
+  instructorUserId: text("instructor_user_id").notNull().references(() => users.id),
+  permission: text("permission").notNull(),
+  status: text("status").notNull().default("PENDING"),
+  addedByUserId: text("added_by_user_id").notNull().references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("classroom_instructors_class_user_unique").on(table.classroomId, table.instructorUserId),
+  index("classroom_instructors_user_class_idx").on(table.instructorUserId, table.classroomId),
+  check("classroom_instructors_permission_check", sql`${table.permission} IN ('VIEW_ONLY', 'EDIT')`),
+  check("classroom_instructors_status_check", sql`${table.status} IN ('PENDING', 'ACCEPTED')`),
 ]);
 
 export const classroomMemberships = sqliteTable("classroom_memberships", {
@@ -186,6 +207,60 @@ export const classroomMemberships = sqliteTable("classroom_memberships", {
   index("classroom_memberships_intern_status_idx").on(table.internUserId, table.status),
   check("classroom_memberships_status_check", sql`${table.status} IN ('ACTIVE', 'COMPLETED', 'LEFT')`),
   check("classroom_memberships_weekend_attendance_check", sql`${table.weekendAttendanceEnabled} IN (0, 1)`),
+]);
+
+export const classroomLocationSlots = sqliteTable("classroom_location_slots", {
+  id: text("id").primaryKey().notNull(),
+  classroomId: text("classroom_id").notNull().references(() => classrooms.id),
+  label: text("label").notNull(),
+  radiusM: integer("radius_m").notNull().default(1000),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deactivatedAt: text("deactivated_at"),
+}, (table) => [
+  index("classroom_location_slots_class_active_idx").on(table.classroomId, table.active),
+  uniqueIndex("classroom_location_slots_id_class_unique").on(table.id, table.classroomId),
+  check("classroom_location_slots_radius_check", sql`typeof(${table.radiusM}) = 'integer' AND ${table.radiusM} BETWEEN 1000 AND 3000`),
+  check("classroom_location_slots_active_check", sql`${table.active} IN (0, 1)`),
+  check("classroom_location_slots_label_check", sql`length(trim(${table.label})) BETWEEN 1 AND 80`),
+]);
+
+export const membershipLocationPins = sqliteTable("membership_location_pins", {
+  id: text("id").primaryKey().notNull(),
+  membershipId: text("membership_id").notNull().references(() => classroomMemberships.id),
+  slotId: text("slot_id").notNull(),
+  companyName: text("company_name").notNull(),
+  latitude: real("latitude").notNull(),
+  longitude: real("longitude").notNull(),
+  createdAt: text("created_at").notNull(),
+  revokedAt: text("revoked_at"),
+  revokedBy: text("revoked_by").references(() => users.id),
+}, (table) => [
+  foreignKey({ columns: [table.slotId], foreignColumns: [classroomLocationSlots.id] }),
+  uniqueIndex("membership_location_pins_id_membership_slot_unique").on(table.id, table.membershipId, table.slotId),
+  uniqueIndex("membership_location_pins_active_unique").on(table.membershipId, table.slotId).where(sql`${table.revokedAt} IS NULL`),
+  index("membership_location_pins_membership_idx").on(table.membershipId, table.revokedAt),
+  check("membership_location_pins_company_name_check", sql`length(trim(${table.companyName})) BETWEEN 1 AND 120`),
+  check("membership_location_pins_latitude_check", sql`typeof(${table.latitude}) IN ('integer', 'real') AND ${table.latitude} BETWEEN -90 AND 90`),
+  check("membership_location_pins_longitude_check", sql`typeof(${table.longitude}) IN ('integer', 'real') AND ${table.longitude} BETWEEN -180 AND 180`),
+]);
+
+export const attendanceLocationChecks = sqliteTable("attendance_location_checks", {
+  id: text("id").primaryKey().notNull(),
+  attendanceId: text("attendance_id").notNull(),
+  action: text("action").notNull(),
+  matchedPinId: text("matched_pin_id").notNull().references(() => membershipLocationPins.id),
+  distanceM: integer("distance_m").notNull(),
+  accuracyM: integer("accuracy_m").notNull(),
+  radiusM: integer("radius_m").notNull(),
+  policyVersion: integer("policy_version").notNull(),
+  checkedAt: text("checked_at").notNull(),
+}, (table) => [
+  uniqueIndex("attendance_location_checks_action_unique").on(table.attendanceId, table.action),
+  index("attendance_location_checks_pin_idx").on(table.matchedPinId, table.checkedAt),
+  check("attendance_location_checks_action_check", sql`${table.action} IN ('TIME_IN', 'TIME_OUT')`),
+  check("attendance_location_checks_metrics_check", sql`typeof(${table.distanceM}) = 'integer' AND ${table.distanceM} >= 0 AND typeof(${table.accuracyM}) = 'integer' AND ${table.accuracyM} BETWEEN 0 AND 3000 AND typeof(${table.radiusM}) = 'integer' AND ${table.radiusM} BETWEEN 1000 AND 3000`),
 ]);
 
 export const attendanceRecords = sqliteTable("attendance_records", {

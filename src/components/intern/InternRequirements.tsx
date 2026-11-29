@@ -6,6 +6,7 @@ import { formatDate, formatDateTime } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/shared/controls";
 import { Button, ButtonLink } from "@/components/shared/button";
+import { Dialog } from "@/components/shared/dialog";
 import { PrivateFileLink } from "@/components/shared/FileUpload";
 import { PageTitle } from "@/components/shared/page-title";
 
@@ -50,6 +51,10 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<RequirementFilter>("all");
   const [sortBy, setSortBy] = useState<RequirementSort>("due-soonest");
+  const [filterDialogOpen, setFilterDialogOpen] = useState(false);
+  const [draftSearchQuery, setDraftSearchQuery] = useState("");
+  const [draftFilter, setDraftFilter] = useState<RequirementFilter>("all");
+  const [draftSortBy, setDraftSortBy] = useState<RequirementSort>("due-soonest");
 
   const loadRequirements = useCallback(async () => {
     setLoadError("");
@@ -91,6 +96,38 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
       ? Date.parse(first.deadlineAt) - Date.parse(second.deadlineAt)
         || Date.parse(second.createdAt) - Date.parse(first.createdAt)
       : Date.parse(second.createdAt) - Date.parse(first.createdAt));
+  const appliedFilterCount = Number(Boolean(searchQuery.trim()))
+    + Number(activeFilter !== "all")
+    + Number(sortBy !== "due-soonest");
+  const appliedFilterSummary = [
+    searchQuery.trim() ? `Search: ${searchQuery.trim()}` : "",
+    activeFilter !== "all" ? `Status: ${activeFilter === "todo" ? "To do" : activeFilter}` : "",
+    sortBy !== "due-soonest" ? "Sort: Newest posted" : "",
+  ].filter(Boolean).join(" · ");
+
+  function openFilterDialog() {
+    setDraftSearchQuery(searchQuery);
+    setDraftFilter(activeFilter);
+    setDraftSortBy(sortBy);
+    setFilterDialogOpen(true);
+  }
+
+  function applyMobileFilters() {
+    setSearchQuery(draftSearchQuery);
+    setActiveFilter(draftFilter);
+    setSortBy(draftSortBy);
+    setFilterDialogOpen(false);
+  }
+
+  function clearMobileFilters() {
+    setSearchQuery("");
+    setActiveFilter("all");
+    setSortBy("due-soonest");
+    setDraftSearchQuery("");
+    setDraftFilter("all");
+    setDraftSortBy("due-soonest");
+    setFilterDialogOpen(false);
+  }
 
   return (
     <section>
@@ -110,7 +147,22 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
         <EmptyState title="No requirements available" description="Your Instructor has not posted any requirements for your active classroom." />
       ) : (
         <div className="space-y-4">
-          <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3 lg:hidden">
+            <p className="min-w-0 truncate text-sm text-slate-600" aria-live="polite">
+              {appliedFilterCount > 0 ? `${appliedFilterCount} filter${appliedFilterCount === 1 ? "" : "s"} applied${appliedFilterSummary ? ` · ${appliedFilterSummary}` : ""}` : "No filters applied"}
+            </p>
+            <Button type="button" variant="primary" className="shrink-0" onClick={openFilterDialog}>
+              <span className="flex items-center gap-2">
+                <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" />
+                </svg>
+                Filters
+                {appliedFilterCount > 0 && <span className="rounded-full bg-white/20 px-1.5 text-xs">{appliedFilterCount}</span>}
+              </span>
+            </Button>
+          </div>
+
+          <div className="hidden space-y-3 lg:block">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <label className="sr-only" htmlFor="requirement-search">Search requirements</label>
               <input
@@ -171,7 +223,7 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-2">
                     <h2 className="ui-heading-3 min-w-0 flex-1 truncate text-xl leading-6 text-slate-950" title={requirement.title}>{requirement.title}</h2>
-                    <span className="hidden shrink-0 xl:inline-flex">
+                    <span className="shrink-0">
                       <StatusBadge variant={cardStatus.variant}>{cardStatus.label}</StatusBadge>
                     </span>
                   </div>
@@ -198,9 +250,6 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
                   <ButtonLink href={href} variant="secondary" className="shrink-0 whitespace-nowrap">
                     {canSubmit ? "Submit" : latest ? "View submission" : "View details"}
                   </ButtonLink>
-                  <span className="ml-auto shrink-0 xl:hidden">
-                    <StatusBadge variant={cardStatus.variant}>{cardStatus.label}</StatusBadge>
-                  </span>
                   {requirement.template && (
                     <PrivateFileLink
                       file={requirement.template}
@@ -215,6 +264,61 @@ export function InternRequirements({ showPageTitle = true }: { showPageTitle?: b
           })}
         </div>
       )}
+      <Dialog
+        open={filterDialogOpen}
+        title="Filter requirements"
+        description="Search requirements, choose a status, and set the sort order."
+        onClose={() => setFilterDialogOpen(false)}
+        actions={
+          <>
+            <Button type="button" variant="secondary" onClick={clearMobileFilters}>Clear filters</Button>
+            <Button type="button" onClick={applyMobileFilters}>Apply filters</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <label className="block text-sm font-medium text-slate-800" htmlFor="requirement-mobile-search">
+            Search requirements
+            <input
+              id="requirement-mobile-search"
+              type="search"
+              value={draftSearchQuery}
+              onChange={(event) => setDraftSearchQuery(event.target.value)}
+              placeholder="Search requirements"
+              className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm placeholder:text-slate-500 focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+            />
+          </label>
+          <fieldset>
+            <legend className="text-sm font-medium text-slate-800">Status</legend>
+            <div aria-label="Filter requirements by status" className="mt-2 flex flex-wrap gap-2" role="group">
+              {(["all", "todo", "submitted", "accepted"] as const).map((filter) => (
+                <Button
+                  key={filter}
+                  type="button"
+                  variant={draftFilter === filter ? "primary" : "secondary"}
+                  aria-pressed={draftFilter === filter}
+                  className="min-h-9 px-3 py-1 text-xs"
+                  onClick={() => setDraftFilter(filter)}
+                >
+                  {filter === "all" ? "All" : filter === "todo" ? "To do" : filter === "submitted" ? "Submitted" : "Accepted"} {requirementCounts[filter]}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="block text-sm font-medium text-slate-800" htmlFor="requirement-mobile-sort">
+            Sort by
+            <select
+              id="requirement-mobile-sort"
+              value={draftSortBy}
+              onChange={(event) => setDraftSortBy(event.target.value as RequirementSort)}
+              className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+            >
+              <option value="due-soonest">Due soonest</option>
+              <option value="recently-posted">Newest posted</option>
+            </select>
+          </label>
+        </div>
+      </Dialog>
     </section>
   );
 }

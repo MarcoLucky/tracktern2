@@ -1,7 +1,9 @@
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { SignJWT } from "jose";
 import { createLocalBindings } from "./helpers/local-d1";
-import { requireInstructorClassroom, requireInstructorMembership, requireInternMembership } from "../src/server/dal/access";
+import { requireInstructorClassroom, requireInstructorClassroomAccess, requireInstructorMembership, requireInternMembership } from "../src/server/dal/access";
+import { addClassroomInstructor, removeClassroomInstructor, respondToClassroomInstructorInvitation, updateClassroomInstructorPermission } from "../src/server/classrooms/co-instructors";
+import { listInstructorClassrooms } from "../src/server/classrooms/service";
 import { requireActor, requireRole, resolveSession, SESSION_AUDIENCE, SESSION_COOKIE_NAME, SESSION_ISSUER } from "../src/server/auth/session";
 import { handleApi, success } from "../src/server/http";
 import { enforceRateLimit } from "../src/server/rateLimit";
@@ -149,6 +151,64 @@ describe("session, access control, and rate-limit foundations", () => {
       .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
     await expect(requireInstructorMembership(platform.env.DB, instructor, "membership-two"))
       .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+
+  it("grants access only after invitation acceptance and enforces View Only versus Edit review rights", async () => {
+    const owner = {
+      userId: "instructor-one", sessionId: "owner-session", jti: "owner-jti",
+      sessionExpiresAt: "2099-01-05T00:00:00.000Z", role: "INSTRUCTOR" as const,
+      identity: { id: "instructor-one", firstName: "Test", lastName: "Owner", role: "INSTRUCTOR" as const },
+    };
+    const invitee = {
+      ...owner, userId: "instructor-two", sessionId: "invitee-session", jti: "invitee-jti",
+      identity: { id: "instructor-two", firstName: "Test", lastName: "Invitee", role: "INSTRUCTOR" as const },
+    };
+    await expect(addClassroomInstructor(platform.env.DB, "class-one", owner.userId, "intern-one@example.invalid", "EDIT"))
+      .rejects.toMatchObject({ status: 404, code: "INSTRUCTOR_NOT_FOUND" });
+    const invitation = await addClassroomInstructor(platform.env.DB, "class-one", owner.userId, "instructor-two@example.invalid", "VIEW_ONLY", createdAt);
+    const assignmentId = invitation.id;
+    const addedAudit = await platform.env.DB.prepare(`SELECT COUNT(*) AS total FROM audit_logs
+      WHERE action = 'CLASSROOM_INSTRUCTOR_ADDED' AND entity_id = 'class-one'`).first<{ total: number }>();
+    expect(addedAudit?.total).toBe(1);
+
+    const invitationList = await listInstructorClassrooms(platform.env.DB, invitee);
+    expect(invitationList.find((classroom) => classroom.id === "class-one")).toMatchObject({
+      accessType: "ASSIGNED", invitationStatus: "PENDING", assignmentId,
+    });
+
+    await expect(requireInstructorClassroomAccess(platform.env.DB, invitee, "class-one"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await respondToClassroomInstructorInvitation(platform.env.DB, "class-one", assignmentId, invitee, "ACCEPT");
+    await expect(requireInstructorClassroomAccess(platform.env.DB, invitee, "class-one"))
+      .resolves.toBe("VIEW_ONLY");
+    await expect(requireInstructorClassroomAccess(platform.env.DB, invitee, "class-one", "REVIEW"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+
+    await updateClassroomInstructorPermission(platform.env.DB, "class-one", assignmentId, owner.userId, "EDIT");
+    await expect(requireInstructorClassroomAccess(platform.env.DB, invitee, "class-one", "REVIEW"))
+      .resolves.toBe("EDIT");
+    const changedAudit = await platform.env.DB.prepare(`SELECT COUNT(*) AS total FROM audit_logs
+      WHERE action = 'CLASSROOM_INSTRUCTOR_PERMISSION_CHANGED' AND entity_id = 'class-one'`).first<{ total: number }>();
+    expect(changedAudit?.total).toBe(1);
+    await removeClassroomInstructor(platform.env.DB, "class-one", assignmentId, owner.userId, createdAt);
+    await expect(requireInstructorClassroomAccess(platform.env.DB, invitee, "class-one"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    const removedAudit = await platform.env.DB.prepare(`SELECT COUNT(*) AS total FROM audit_logs
+      WHERE action = 'CLASSROOM_INSTRUCTOR_REMOVED' AND entity_id = 'class-one'`).first<{ total: number }>();
+    expect(removedAudit?.total).toBe(1);
+
+    await insertUser("instructor-three", "INSTRUCTOR", "instructor-three@example.invalid");
+    const rejectedAssignmentId = crypto.randomUUID();
+    await platform.env.DB.prepare(`INSERT INTO classroom_instructors
+      (id, classroom_id, instructor_user_id, permission, status, added_by_user_id, created_at, updated_at)
+      VALUES (?, 'class-one', 'instructor-three', 'VIEW_ONLY', 'PENDING', 'instructor-one', ?, ?)`)
+      .bind(rejectedAssignmentId, createdAt, createdAt).run();
+    await respondToClassroomInstructorInvitation(platform.env.DB, "class-one", rejectedAssignmentId, {
+      ...invitee, userId: "instructor-three", identity: { ...invitee.identity, id: "instructor-three" },
+    }, "REJECT");
+    const rejectionAudit = await platform.env.DB.prepare(`SELECT COUNT(*) AS total FROM audit_logs
+      WHERE action = 'CLASSROOM_INSTRUCTOR_INVITATION_REJECTED' AND entity_id = 'class-one'`).first<{ total: number }>();
+    expect(rejectionAudit?.total).toBe(1);
   });
 
   it("maps Cloudflare rate-limit rejections to a safe 429 envelope", async () => {

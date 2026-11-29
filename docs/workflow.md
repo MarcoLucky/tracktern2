@@ -134,7 +134,7 @@ Done when: Instructor can enable or disable one intern without affecting others;
 - Create immutable membership pin per active slot; validate finite lat/lon, name and ownership; enforce one active pin per membership/slot, with atomic create/reset. Instructor reset revokes; no intern edit/delete.
 - On each time-in/out load current policy and active pins; validate fresh coordinate DTO and accuracy, compute distance on Worker, accept if any eligible pin meets threshold. Record matched pin, distance and policy snapshot; preserve original DTR fields.
 - Return stable errors for setup required, permission/position missing, poor accuracy, outside radius, and changed policy. Guard writes against concurrent slot/reset/policy changes.
-- Use proposed accuracy <= 100 m and conservative distanceM + accuracyM <= radiusM; confirm freshness/accuracy policy before release. Default radius 1,000 m; flags OFF; avoid storing raw live coordinates by default.
+- Require reported accuracy <= 3,000 m and accept when Worker-computed position distance is within any active pin radius; reject less reliable readings and positions outside all active pin radii. Default radius 1,000 m; flags OFF; avoid storing raw live coordinates by default.
 - Preserve 30-second portal undo and evidence integrity, eight-hour limit and historical eligibility. If policy changes block Time Out, direct to correction/support; audit any approved exception.
 Done when: 2 active slots permit 2 independently locked pins, a 3rd is rejected; resets allow replacement without altering history. Inside/outside/boundary, disabled policy, permission failure, cross-class, concurrent pin creation/reset and QDTR parity tests pass.
 30. FE-13-R2 — Classroom and intern location workflows

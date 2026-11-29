@@ -10,6 +10,7 @@ import {
   undoInternAttendanceTimeIn,
 } from "../src/server/attendance/service";
 import { updateInstructorMembershipWeekendAttendance } from "../src/server/classrooms/service";
+import { createInternLocationPin, createLocationSlot, resetInternLocationPin, setLocationPolicy } from "../src/server/locations/service";
 import { createLocalBindings } from "./helpers/local-d1";
 
 const createdAt = "2026-01-05T00:00:00.000Z";
@@ -69,6 +70,16 @@ describe("shared attendance service", () => {
           'attendance-b@example.invalid', 'INTERN', ?, 'ACTIVE', ?, ?
         )
       `).bind(createdAt, createdAt, createdAt),
+      database.prepare(`INSERT INTO users (
+        id, first_name, last_name, email, normalized_email, role, email_verified_at, status, created_at, updated_at
+      ) VALUES ('attendance-review-co', 'Review', 'Co', 'attendance-review-co@example.invalid',
+        'attendance-review-co@example.invalid', 'INSTRUCTOR', ?, 'ACTIVE', ?, ?)`)
+        .bind(createdAt, createdAt, createdAt),
+      database.prepare("INSERT INTO instructor_profiles (user_id) VALUES ('attendance-review-co')"),
+      database.prepare(`INSERT INTO classroom_instructors
+        (id, classroom_id, instructor_user_id, permission, status, added_by_user_id, created_at, updated_at)
+        VALUES ('attendance-review-assignment', 'seed-classroom-0001', 'attendance-review-co', 'VIEW_ONLY', 'ACCEPTED', 'seed-instructor-0001', ?, ?)`)
+        .bind(createdAt, createdAt),
       database.prepare("INSERT INTO intern_profiles (user_id, intern_code) VALUES ('attendance-intern-b', '54321')"),
       database.prepare(`
         INSERT INTO classroom_memberships (id, classroom_id, intern_user_id, status, joined_at)
@@ -194,6 +205,11 @@ describe("shared attendance service", () => {
     expect((await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 })).attendance.renderedMinutes)
       .toBe(totalBeforeRequest);
 
+    const coInstructor = actor("attendance-review-co", "INSTRUCTOR");
+    await expect(reviewInstructorAttendanceCorrection(
+      environment(), coInstructor, "seed-classroom-0001", opened.id, "REJECT", "Not permitted", "view-only-review",
+    )).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+
     const rejected = await reviewInstructorAttendanceCorrection(
       environment(),
       instructorActor,
@@ -222,9 +238,10 @@ describe("shared attendance service", () => {
       "The correction details are now confirmed.",
       "request-correction-after-rejection",
     );
+    await database.prepare("UPDATE classroom_instructors SET permission = 'EDIT' WHERE id = 'attendance-review-assignment'").run();
     const approved = await reviewInstructorAttendanceCorrection(
       environment(),
-      instructorActor,
+      coInstructor,
       "seed-classroom-0001",
       opened.id,
       "APPROVE",
@@ -481,4 +498,93 @@ describe("shared attendance service", () => {
     expect(corrections.records.length).toBeGreaterThan(0);
     expect(corrections.records.every((record) => record.correctionRequest !== null)).toBe(true);
   });
+
+  it("enforces fresh location checks for time-in and time-out and retains evidence", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T01:00:00.000Z"));
+    await setLocationPolicy(database, instructorActor, "seed-classroom-0001", false, "location-policy-off");
+    const slot = await createLocationSlot(database, instructorActor, "seed-classroom-0001", "Office A", 1000, "location-slot-a");
+    const policy = await setLocationPolicy(database, instructorActor, "seed-classroom-0001", true, "location-policy-on");
+    expect(policy.locationRequired).toBe(true);
+    await expect(recordInternAttendanceAction(environment(), actor("attendance-intern-b", "INTERN"), "TIME_IN", "location-setup-required"))
+      .rejects.toMatchObject({ status: 409, code: "LOCATION_SETUP_REQUIRED" });
+    await createInternLocationPin(database, internActor, "seed-classroom-0001", slot.slots[0].id,
+      { companyName: "Office A", latitude: 0, longitude: 0 }, "location-pin-a");
+
+    const capture = (latitude: number, longitude: number, accuracyM = 250) => ({
+      latitude, longitude, accuracyM, capturedAt: new Date().toISOString(),
+    });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-required"))
+      .rejects.toMatchObject({ status: 422, code: "LOCATION_REQUIRED" });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-low-accuracy", capture(0, 0, 3001)))
+      .rejects.toMatchObject({ status: 422, code: "LOCATION_ACCURACY_LOW" });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-stale", {
+      ...capture(0, 0), capturedAt: new Date(Date.now() - 61_000).toISOString(),
+    })).rejects.toMatchObject({ status: 422, code: "LOCATION_REQUIRED" });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-outside", capture(0.01, 0)))
+      .rejects.toMatchObject({ status: 422, code: "OUTSIDE_ALLOWED_LOCATION" });
+
+    const nearBoundaryLatitude = (989.9 / 6_371_000) * (180 / Math.PI);
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-inside", capture(nearBoundaryLatitude, 0));
+    expect(opened.status).toBe("OPEN");
+    const timeInEvidence = await database.prepare(`SELECT matched_pin_id, distance_m, accuracy_m, radius_m
+      FROM attendance_location_checks WHERE attendance_id=? AND action='TIME_IN'`).bind(opened.id)
+      .first<{ matched_pin_id: string; distance_m: number; accuracy_m: number; radius_m: number }>();
+    expect(timeInEvidence).toMatchObject({ accuracy_m: 250, radius_m: 1000 });
+    expect(timeInEvidence?.distance_m).toBeGreaterThan(0);
+    expect(Number(timeInEvidence?.distance_m)).toBeLessThanOrEqual(1000);
+    expect(timeInEvidence?.matched_pin_id).toBeTruthy();
+
+    vi.advanceTimersByTime(30 * 60_000);
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "location-timeout-outside", capture(0.01, 0)))
+      .rejects.toMatchObject({ status: 422, code: "OUTSIDE_ALLOWED_LOCATION" });
+    const closed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "location-timeout-inside", capture(0, 0));
+    expect(closed.status).toBe("COMPLETE");
+    const evidenceCount = await database.prepare(`SELECT COUNT(*) AS total FROM attendance_location_checks WHERE attendance_id=?`)
+      .bind(opened.id).first<{ total: number }>();
+    expect(Number(evidenceCount?.total)).toBe(2);
+
+    await setLocationPolicy(database, instructorActor, "seed-classroom-0001", false, "location-policy-disable");
+    vi.setSystemTime(new Date("2026-12-02T01:00:00.000Z"));
+    const reopened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-policy-disabled");
+    expect(reopened.status).toBe("OPEN");
+  }, 30_000);
+
+  it("serializes concurrent pin creation and reset, preserves revoked pins, and rejects cross-class access", async () => {
+    const secondIntern = actor("attendance-intern-b", "INTERN");
+    const slot = await database.prepare(`SELECT id FROM classroom_location_slots WHERE classroom_id=? AND active=1 ORDER BY created_at LIMIT 1`)
+      .bind("seed-classroom-0001").first<{ id: string }>();
+    expect(slot).not.toBeNull();
+    const attempts = await Promise.allSettled([
+      createInternLocationPin(database, secondIntern, "seed-classroom-0001", slot!.id, { companyName: "Concurrent A", latitude: 2, longitude: 2 }, "concurrent-pin-a"),
+      createInternLocationPin(database, secondIntern, "seed-classroom-0001", slot!.id, { companyName: "Concurrent B", latitude: 3, longitude: 3 }, "concurrent-pin-b"),
+    ]);
+    expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.filter((attempt) => attempt.status === "rejected")).toHaveLength(1);
+    const pin = await database.prepare(`SELECT id FROM membership_location_pins WHERE membership_id=? AND slot_id=? AND revoked_at IS NULL`)
+      .bind("attendance-membership-b", slot!.id).first<{ id: string }>();
+    expect(pin).not.toBeNull();
+    const resetRace = await Promise.allSettled([
+      resetInternLocationPin(database, instructorActor, "seed-classroom-0001", "attendance-membership-b", slot!.id, "concurrent-reset"),
+      createInternLocationPin(database, secondIntern, "seed-classroom-0001", slot!.id, { companyName: "Replacement", latitude: 4, longitude: 4 }, "replacement-pin"),
+    ]);
+    expect(resetRace[0].status).toBe("fulfilled");
+    const activePinCount = await database.prepare(`SELECT COUNT(*) AS total FROM membership_location_pins WHERE membership_id=? AND slot_id=? AND revoked_at IS NULL`)
+      .bind("attendance-membership-b", slot!.id).first<{ total: number }>();
+    expect(Number(activePinCount?.total ?? 0)).toBeLessThanOrEqual(1);
+    if (Number(activePinCount?.total ?? 0) === 0) {
+      await createInternLocationPin(database, secondIntern, "seed-classroom-0001", slot!.id, { companyName: "Replacement", latitude: 4, longitude: 4 }, "replacement-pin-after-reset");
+    }
+    const history = await database.prepare(`SELECT COUNT(*) AS total, SUM(revoked_at IS NOT NULL) AS revoked
+      FROM membership_location_pins WHERE membership_id=? AND slot_id=?`).bind("attendance-membership-b", slot!.id)
+      .first<{ total: number; revoked: number }>();
+    expect(history).toMatchObject({ total: 2, revoked: 1 });
+
+    await database.prepare(`INSERT INTO classrooms (id, instructor_user_id, name, target_minutes, semester, academic_year, invite_code, status, created_at, updated_at)
+      VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'seed-instructor-0001', 'Other classroom', 6000, 'Fall', '2026', 'OTHER001', 'ACTIVE', ?, ?)`)
+      .bind(createdAt, createdAt).run();
+    await expect(createInternLocationPin(database, internActor, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", slot!.id,
+      { companyName: "Cross class", latitude: 1, longitude: 1 }, "cross-class-pin"))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  }, 30_000);
 });

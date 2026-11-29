@@ -11,6 +11,9 @@ import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnounc
 import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
 import { ClassroomAttendance } from "@/components/instructor/ClassroomAttendance";
 import { ClassroomRequirements } from "@/components/instructor/ClassroomRequirements";
+import { InstructorInternLocations } from "@/components/instructor/InstructorInternLocations";
+import { ClassroomLocationSettings } from "@/components/instructor/ClassroomLocationSettings";
+import { ClassroomInstructors } from "@/components/instructor/ClassroomInstructors";
 import { COURSE_OPTIONS } from "@/shared/courses";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
@@ -31,6 +34,8 @@ type Classroom = {
   instructorLastName: string;
   instructorEmail: string;
   targetHoursLocked: boolean;
+  accessType: "OWNED" | "ASSIGNED";
+  permission: "OWNER" | "VIEW_ONLY" | "EDIT";
 };
 
 type ClassroomIntern = {
@@ -117,6 +122,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [classroom, setClassroom] = useState<Classroom | null>(null);
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [interns, setInterns] = useState<ClassroomIntern[]>([]);
+  const [locationTarget, setLocationTarget] = useState<ClassroomIntern | null>(null);
   const [rosterSummary, setRosterSummary] = useState<RosterResponse["summary"]>({
     totalInterns: 0,
     weekendAttendanceEnabled: 0,
@@ -449,7 +455,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
           )}
           <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto overscroll-x-contain border-b border-slate-200">
             <ul className="flex min-w-max gap-1">
-              {sections.map((item) => (
+              {sections.filter((item) => item.id !== "settings" || classroom.permission !== "VIEW_ONLY").map((item) => (
                 <li key={item.id}>
                   <Link
                     aria-current={activeSection === item.id ? "page" : undefined}
@@ -470,7 +476,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                   <h2 className="ui-heading-2 text-slate-950">Interns</h2>
                   <p className="mt-1 text-sm text-slate-600">View the Interns enrolled in this classroom and manage their membership.</p>
                 </div>
-                <Button
+                {classroom.permission !== "VIEW_ONLY" && <Button
                   type="button"
                   className="w-full sm:w-auto"
                   disabled={classroom.status === "ARCHIVED"}
@@ -486,7 +492,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                     </svg>
                     Add Interns
                   </span>
-                </Button>
+                </Button>}
               </header>
 
               <div aria-label="Classroom Intern summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -638,7 +644,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                                   weekendAttendanceErrors[intern.membershipId] ? `weekend-${intern.membershipId}-error` : "",
                                 ].filter(Boolean).join(" ") || undefined}
                                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-50 ${intern.weekendAttendanceEnabled ? "border-blue-700 bg-blue-700" : "border-slate-400 bg-slate-300"}`}
-                                disabled={intern.status !== "ACTIVE" || classroom.status !== "ACTIVE" || savingWeekendMemberships.has(intern.membershipId)}
+                                disabled={classroom.permission === "VIEW_ONLY" || intern.status !== "ACTIVE" || classroom.status !== "ACTIVE" || savingWeekendMemberships.has(intern.membershipId)}
                                 onClick={() => requestWeekendAttendanceChange(intern)}
                                 role="switch"
                                 type="button"
@@ -674,7 +680,10 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                           </td>
                           <td>
                             <div className="flex flex-wrap items-center gap-2">
-                              {intern.status === "ACTIVE" && classroom.status === "ACTIVE" && (
+                              {classroom.permission !== "VIEW_ONLY" && intern.status === "ACTIVE" && classroom.status === "ACTIVE" && (
+                                <Button type="button" variant="secondary" onClick={() => setLocationTarget(intern)}>Locations</Button>
+                              )}
+                              {classroom.permission !== "VIEW_ONLY" && intern.status === "ACTIVE" && classroom.status === "ACTIVE" && (
                                 <Button type="button" variant="secondary" onClick={() => { setActionError(""); setMembershipToEnd(intern); }}>
                                   Unenroll
                                 </Button>
@@ -692,7 +701,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                 </>
               )}
             </div>
-          ) : activeSection === "settings" ? (
+              ) : activeSection === "settings" && classroom.permission !== "VIEW_ONLY" ? (
             <div className="space-y-5">
               {settingsError && <Alert error>{settingsError}</Alert>}
               {settingsMessage && <Alert>{settingsMessage}</Alert>}
@@ -736,24 +745,28 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                 </div>
               </Card>
 
-              <Card className="border-red-200">
+              <ClassroomLocationSettings classroomId={classroomId} disabled={classroom.status === "ARCHIVED"} />
+
+              {classroom.permission === "OWNER" && <ClassroomInstructors classroomId={classroomId} ownerName={`${classroom.instructorFirstName} ${classroom.instructorLastName}`} ownerEmail={classroom.instructorEmail} />}
+
+              {classroom.permission === "OWNER" && <Card className="border-red-200">
                 <h2 className="ui-heading-2 text-slate-950">Archive classroom</h2>
                 <p className="mt-2 text-sm text-slate-600">Archiving stops new joins and makes this workspace read-only. DTR, submissions, memberships, and evaluations remain available as history.</p>
                 {classroom.status === "ACTIVE" ? (
                   <Button className="mt-4" type="button" variant="danger" onClick={() => setArchiveConfirmOpen(true)}>Archive classroom</Button>
                 ) : <p className="mt-4 font-medium text-slate-700">This classroom is archived.</p>}
-              </Card>
+              </Card>}
             </div>
           ) : activeSection === "announcements" ? (
-            <ClassroomAnnouncements classroomId={classroomId} classroomStatus={classroom.status} />
+            <ClassroomAnnouncements classroomId={classroomId} classroomStatus={classroom.status} readOnly={classroom.permission === "VIEW_ONLY"} />
           ) : activeSection === "requirements" ? (
-            <ClassroomRequirements classroomId={classroomId} classroomStatus={classroom.status} />
+            <ClassroomRequirements classroomId={classroomId} classroomStatus={classroom.status} ownerOnly={classroom.permission === "VIEW_ONLY"} />
           ) : activeSection === "accomplishment-reports" ? (
-            <ClassroomAccomplishments classroomId={classroomId} classroomStatus={classroom.status} />
+            <ClassroomAccomplishments classroomId={classroomId} classroomStatus={classroom.status} canReview={classroom.permission !== "VIEW_ONLY"} />
           ) : activeSection === "dtr" ? (
-            <ClassroomAttendance classroomId={classroomId} />
+            <ClassroomAttendance classroomId={classroomId} canReview={classroom.permission !== "VIEW_ONLY"} />
           ) : activeSection === "dtr-corrections" ? (
-            <ClassroomAttendance classroomId={classroomId} mode="corrections" />
+            <ClassroomAttendance classroomId={classroomId} mode="corrections" canReview={classroom.permission !== "VIEW_ONLY"} />
           ) : (
             <EmptyState
               title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}
@@ -867,6 +880,8 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         onConfirm={() => { void archiveClassroom(); }}
         onClose={() => { if (!archiving) setArchiveConfirmOpen(false); }}
       />
+      {locationTarget && <InstructorInternLocations classroomId={classroomId} membershipId={locationTarget.membershipId}
+        internName={`${locationTarget.firstName} ${locationTarget.lastName}`} onClose={() => setLocationTarget(null)} />}
     </section>
   );
 }

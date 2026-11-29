@@ -1,4 +1,5 @@
 import { RequestError } from "@/server/http";
+import { requireInstructorClassroomAccess } from "@/server/dal/access";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import type { FileMetadataDto } from "@/shared/files";
 
@@ -71,11 +72,7 @@ async function reportFiles(
 }
 
 async function instructorOwnsClassroom(database: D1Database, actor: AuthenticatedActor, classroomId: string) {
-  requireRole(actor, "INSTRUCTOR");
-  const classroom = await database.prepare(`
-    SELECT id FROM classrooms WHERE id = ? AND instructor_user_id = ? LIMIT 1
-  `).bind(classroomId, actor.userId).first<{ id: string }>();
-  if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  await requireInstructorClassroomAccess(database, actor, classroomId);
 }
 
 export async function listInstructorAccomplishments(
@@ -90,15 +87,15 @@ export async function listInstructorAccomplishments(
     FROM daily_accomplishment_reports d
     INNER JOIN classroom_memberships cm ON cm.id = d.membership_id
     INNER JOIN classrooms c ON c.id = cm.classroom_id
-    WHERE cm.classroom_id = ? AND c.instructor_user_id = ? AND d.status <> 'DRAFT'
-  `).bind(classroomId, actor.userId).first<{ total: number }>();
+    WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND d.status <> 'DRAFT'
+  `).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
   const weeklyCount = await database.prepare(`
     SELECT COUNT(*) AS total
     FROM weekly_accomplishment_reports w
     INNER JOIN classroom_memberships cm ON cm.id = w.membership_id
     INNER JOIN classrooms c ON c.id = cm.classroom_id
-    WHERE cm.classroom_id = ? AND c.instructor_user_id = ? AND w.status <> 'GENERATED'
-  `).bind(classroomId, actor.userId).first<{ total: number }>();
+    WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND w.status <> 'GENERATED'
+  `).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
   const dailyPage = pagination(options, dailyCount?.total ?? 0, options.dailyPage);
   const weeklyPage = pagination(options, weeklyCount?.total ?? 0, options.weeklyPage);
 
@@ -114,10 +111,10 @@ export async function listInstructorAccomplishments(
     INNER JOIN classrooms c ON c.id = cm.classroom_id
     INNER JOIN users u ON u.id = cm.intern_user_id
     INNER JOIN intern_profiles p ON p.user_id = u.id
-    WHERE cm.classroom_id = ? AND c.instructor_user_id = ? AND d.status <> 'DRAFT'
+    WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND d.status <> 'DRAFT'
     ORDER BY d.submitted_at DESC, d.id DESC
     LIMIT ? OFFSET ?
-  `).bind(classroomId, actor.userId, dailyPage.pageSize, dailyPage.offset).all<{
+  `).bind(classroomId, actor.userId, actor.userId, dailyPage.pageSize, dailyPage.offset).all<{
     id: string;
     membershipId: string;
     title: string;
@@ -152,10 +149,10 @@ export async function listInstructorAccomplishments(
     INNER JOIN users u ON u.id = cm.intern_user_id
     INNER JOIN intern_profiles p ON p.user_id = u.id
     INNER JOIN file_assets f ON f.id = w.generated_file_id
-    WHERE cm.classroom_id = ? AND c.instructor_user_id = ? AND w.status <> 'GENERATED'
+    WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND w.status <> 'GENERATED'
     ORDER BY w.submitted_at DESC, w.week_start DESC, w.id DESC
     LIMIT ? OFFSET ?
-  `).bind(classroomId, actor.userId, weeklyPage.pageSize, weeklyPage.offset).all<{
+  `).bind(classroomId, actor.userId, actor.userId, weeklyPage.pageSize, weeklyPage.offset).all<{
     id: string;
     membershipId: string;
     weekStart: string;
@@ -358,9 +355,9 @@ export async function reviewDailyAccomplishment(
     FROM daily_accomplishment_reports d
     INNER JOIN classroom_memberships cm ON cm.id = d.membership_id
     INNER JOIN classrooms c ON c.id = cm.classroom_id
-    WHERE d.id = ? AND c.instructor_user_id = ?
+    WHERE d.id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'))
     LIMIT 1
-  `).bind(reportId, actor.userId).first<{ id: string; membershipId: string; versionNo: number; status: string }>();
+  `).bind(reportId, actor.userId, actor.userId).first<{ id: string; membershipId: string; versionNo: number; status: string }>();
   if (!current) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   if (current.status !== "SUBMITTED") {
     throw new RequestError(409, "REPORT_ALREADY_REVIEWED", "Only a submitted report can be reviewed.");
@@ -380,9 +377,9 @@ export async function reviewDailyAccomplishment(
         AND EXISTS (
           SELECT 1 FROM classroom_memberships cm
           INNER JOIN classrooms c ON c.id = cm.classroom_id
-          WHERE cm.id = daily_accomplishment_reports.membership_id AND c.instructor_user_id = ?
+          WHERE cm.id = daily_accomplishment_reports.membership_id AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'))
         )
-    `).bind(status, actor.userId, feedback, timestamp, timestamp, reportId, current.versionNo, actor.userId),
+    `).bind(status, actor.userId, feedback, timestamp, timestamp, reportId, current.versionNo, actor.userId, actor.userId),
     database.prepare(`
       UPDATE daily_report_versions
       SET review_status = ?, reviewed_by = ?, feedback = ?, reviewed_at = ?
@@ -421,9 +418,9 @@ export async function reviewWeeklyAccomplishment(
     FROM weekly_accomplishment_reports w
     INNER JOIN classroom_memberships cm ON cm.id = w.membership_id
     INNER JOIN classrooms c ON c.id = cm.classroom_id
-    WHERE w.id = ? AND c.instructor_user_id = ?
+    WHERE w.id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'))
     LIMIT 1
-  `).bind(reportId, actor.userId).first<{ id: string; membershipId: string; status: string }>();
+  `).bind(reportId, actor.userId, actor.userId).first<{ id: string; membershipId: string; status: string }>();
   if (!current) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   if (current.status !== "SUBMITTED") {
     throw new RequestError(409, "REPORT_ALREADY_REVIEWED", "Only a submitted report can be reviewed.");
@@ -437,9 +434,9 @@ export async function reviewWeeklyAccomplishment(
         AND EXISTS (
           SELECT 1 FROM classroom_memberships cm
           INNER JOIN classrooms c ON c.id = cm.classroom_id
-          WHERE cm.id = weekly_accomplishment_reports.membership_id AND c.instructor_user_id = ?
+          WHERE cm.id = weekly_accomplishment_reports.membership_id AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'))
         )
-    `).bind(status, actor.userId, feedback, timestamp, reportId, actor.userId),
+    `).bind(status, actor.userId, feedback, timestamp, reportId, actor.userId, actor.userId),
     database.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
       SELECT ?, ?, 'WEEKLY_REPORT_REVIEWED', 'WEEKLY_REPORT', ?, ?, NULL, ?

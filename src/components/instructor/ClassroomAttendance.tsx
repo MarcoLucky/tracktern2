@@ -24,9 +24,11 @@ function errorMessage(error: unknown): string {
 export function ClassroomAttendance({
   classroomId,
   mode = "history",
+  canReview = true,
 }: {
   classroomId: string;
   mode?: "history" | "corrections";
+  canReview?: boolean;
 }) {
   const [records, setRecords] = useState<InstructorAttendanceRecordDto[]>([]);
   const [pagination, setPagination] = useState(EMPTY_PAGINATION);
@@ -333,7 +335,9 @@ export function ClassroomAttendance({
                     </td>
                     <td className="min-w-40">
                       {record.correctionRequest?.status === "PENDING" ? (
-                        <Button type="button" variant="secondary" onClick={() => openReview(record)}>Review request</Button>
+                        canReview
+                          ? <Button type="button" variant="secondary" onClick={() => openReview(record)}>Review request</Button>
+                          : <span className="text-sm text-slate-600">Pending review</span>
                       ) : <span className="text-sm text-slate-600">Reviewed</span>}
                     </td>
                   </>
