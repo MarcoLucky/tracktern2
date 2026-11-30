@@ -27,6 +27,7 @@ type Classroom = {
   targetMinutes: number;
   semester: string;
   academicYear: string;
+  dailyReportUnsubmitHours: number;
   inviteCode: string | null;
   status: "ACTIVE" | "ARCHIVED";
   archivedAt: string | null;
@@ -77,6 +78,7 @@ type SettingsForm = {
   targetHours: string;
   semester: string;
   academicYear: string;
+  dailyReportUnsubmitHours: string;
 };
 
 type SettingsUpdate = Partial<{
@@ -85,6 +87,7 @@ type SettingsUpdate = Partial<{
   targetHours: number;
   semester: string;
   academicYear: string;
+  dailyReportUnsubmitHours: number;
 }>;
 
 const ROSTER_PAGE_SIZE = 20;
@@ -106,6 +109,7 @@ function formFor(classroom: Classroom): SettingsForm {
     targetHours: String(classroom.targetMinutes / 60),
     semester: classroom.semester,
     academicYear: classroom.academicYear,
+    dailyReportUnsubmitHours: String(classroom.dailyReportUnsubmitHours),
   };
 }
 
@@ -350,6 +354,12 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     if (targetMinutes !== classroom.targetMinutes) changes.targetHours = targetHours;
     if (form.semester.trim() !== classroom.semester) changes.semester = form.semester.trim();
     if (form.academicYear.trim() !== classroom.academicYear) changes.academicYear = form.academicYear.trim();
+    const unsubmitHours = Number(form.dailyReportUnsubmitHours);
+    if (!Number.isInteger(unsubmitHours) || unsubmitHours < 0 || unsubmitHours > 720) {
+      setSettingsError("Set the unsubmit window to 0 or a whole number of hours up to 720.");
+      return;
+    }
+    if (unsubmitHours !== classroom.dailyReportUnsubmitHours) changes.dailyReportUnsubmitHours = unsubmitHours;
     if (!Object.keys(changes).length) {
       setSettingsMessage("Your classroom settings are up to date.");
       return;
@@ -729,6 +739,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                       <Input label="Semester" maxLength={60} required value={form.semester} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, semester: event.target.value })} />
                       <Input label="Academic year" maxLength={20} required value={form.academicYear} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, academicYear: event.target.value })} />
                     </div>
+                    <Input label="Report unsubmit window (hours)" type="number" min="0" max="720" step="1" required hint="Interns may unsubmit a report before it is reviewed during this window. Set to 0 to disable unsubmit." value={form.dailyReportUnsubmitHours} disabled={classroom.status === "ARCHIVED"} onChange={(event) => setForm({ ...form, dailyReportUnsubmitHours: event.target.value })} />
                     <Button type="submit" loading={saving} disabled={classroom.status === "ARCHIVED"}>Save settings</Button>
                   </form>
                 )}

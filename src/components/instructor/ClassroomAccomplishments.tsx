@@ -33,6 +33,11 @@ type DailyReport = {
   versionNo: number;
   intern: InternRef;
   files: FileMetadataDto[];
+  versions: Array<{
+    versionNo: number; title: string; activities: string; submittedAt: string;
+    reviewStatus: string | null; feedback: string | null; reviewedAt: string | null;
+    files: FileMetadataDto[];
+  }>;
 };
 
 type WeeklyReport = {
@@ -65,6 +70,7 @@ type ReviewTarget =
     title: string;
     activities: string;
     files: FileMetadataDto[];
+    versions: DailyReport["versions"];
   }
   | {
     id: string;
@@ -173,6 +179,7 @@ export function ClassroomAccomplishments({
       title: report.title,
       activities: report.activities,
       files: report.files,
+      versions: report.versions,
     });
     setFeedback("");
     setReviewError("");
@@ -348,6 +355,30 @@ export function ClassroomAccomplishments({
                 <ul className="space-y-1 text-sm">
                   {reviewTarget.files.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}
                 </ul>
+                {reviewTarget.versions.length > 1 && (
+                  <details className="border-t border-slate-200 pt-3">
+                    <summary className="cursor-pointer font-medium text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+                      Earlier versions ({reviewTarget.versions.length - 1})
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {reviewTarget.versions.slice(1).map((version) => (
+                        <article key={version.versionNo} className="rounded-lg border border-slate-200 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="font-semibold">Version {version.versionNo}</h4>
+                            <StatusBadge variant={version.reviewStatus === "APPROVED" ? "success" : version.reviewStatus === "NEEDS_REVISION" ? "danger" : "warning"}>
+                              {version.reviewStatus === "APPROVED" ? "Approved" : version.reviewStatus === "NEEDS_REVISION" ? "Revision needed" : "Submitted"}
+                            </StatusBadge>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-600">Submitted {formatDateTime(version.submittedAt)}</p>
+                          <p className="mt-2 font-medium">{version.title}</p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{version.activities}</p>
+                          {version.feedback && <p className="mt-2 whitespace-pre-wrap text-sm text-red-800">Instructor feedback: {version.feedback}</p>}
+                          {version.files.length > 0 && <ul className="mt-2 space-y-1 text-sm">{version.files.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}</ul>}
+                        </article>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </>
             ) : (
               <div>

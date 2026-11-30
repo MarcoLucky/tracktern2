@@ -1,8 +1,6 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
-  classroomMemberships,
   classrooms,
-  dailyAccomplishmentReports,
   fileAssets,
   fileDeletionJobs,
   fileUploadIntents,
@@ -171,16 +169,14 @@ async function authorizeUploadParent(
 
   if (purpose === "DAILY_REPORT_ATTACHMENT") {
     requireRole(actor, "INTERN");
-    const [record] = await database
-      .select({ id: dailyAccomplishmentReports.id })
-      .from(dailyAccomplishmentReports)
-      .innerJoin(classroomMemberships, eq(classroomMemberships.id, dailyAccomplishmentReports.membershipId))
-      .where(and(
-        eq(dailyAccomplishmentReports.id, parentId),
-        eq(classroomMemberships.internUserId, actor.userId),
-        or(eq(dailyAccomplishmentReports.status, "DRAFT"), eq(dailyAccomplishmentReports.status, "NEEDS_REVISION")),
-      ))
-      .limit(1);
+    const record = await environment.DB.prepare(`
+      SELECT a.id FROM attendance_records a
+      INNER JOIN classroom_memberships cm ON cm.id = a.membership_id
+      LEFT JOIN daily_accomplishment_reports d ON d.attendance_id = a.id AND d.membership_id = a.membership_id
+      WHERE a.id = ? AND cm.intern_user_id = ? AND a.status = 'COMPLETE' AND a.time_out_at IS NOT NULL
+        AND (d.id IS NULL OR d.status IN ('DRAFT', 'NEEDS_REVISION'))
+      LIMIT 1
+    `).bind(parentId, actor.userId).first<{ id: string }>();
     if (!record) notPermitted();
     return parentId;
   }

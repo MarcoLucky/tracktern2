@@ -166,6 +166,7 @@ export const classrooms = sqliteTable("classrooms", {
   archivedAt: text("archived_at"),
   locationRequired: integer("location_required", { mode: "boolean" }).notNull().default(false),
   locationPolicyVersion: integer("location_policy_version").notNull().default(1),
+  dailyReportUnsubmitHours: integer("daily_report_unsubmit_hours").notNull().default(24),
 }, (table) => [
   uniqueIndex("classrooms_invite_code_unique").on(table.inviteCode),
   index("classrooms_instructor_status_idx").on(table.instructorUserId, table.status),
@@ -174,6 +175,7 @@ export const classrooms = sqliteTable("classrooms", {
   check("classrooms_status_check", sql`${table.status} IN ('ACTIVE', 'ARCHIVED')`),
   check("classrooms_location_required_check", sql`${table.locationRequired} IN (0, 1)`),
   check("classrooms_location_policy_version_check", sql`typeof(${table.locationPolicyVersion}) = 'integer' AND ${table.locationPolicyVersion} > 0`),
+  check("classrooms_daily_report_unsubmit_hours_check", sql`typeof(${table.dailyReportUnsubmitHours}) = 'integer' AND ${table.dailyReportUnsubmitHours} BETWEEN 0 AND 720`),
 ]);
 
 export const classroomInstructors = sqliteTable("classroom_instructors", {
