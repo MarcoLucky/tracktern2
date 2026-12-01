@@ -9,12 +9,14 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }, "Enter a valid calendar date.");
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const statusSchema = z.enum(["OPEN", "COMPLETE", "FLAGGED"]);
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   month: monthSchema.optional(),
   dateFrom: dateSchema.optional(),
   dateTo: dateSchema.optional(),
+  status: statusSchema.optional(),
 }).strict().superRefine((query, context) => {
   if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {
     context.addIssue({ code: "custom", path: ["dateTo"], message: "End date must be on or after start date." });

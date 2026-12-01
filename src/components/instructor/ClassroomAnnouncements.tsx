@@ -18,9 +18,10 @@ function emptyForm(): FormValues {
   return { title: "", body: "" };
 }
 
-export function ClassroomAnnouncements({ classroomId, classroomStatus }: {
+export function ClassroomAnnouncements({ classroomId, classroomStatus, readOnly = false }: {
   classroomId: string;
   classroomStatus: "ACTIVE" | "ARCHIVED";
+  readOnly?: boolean;
 }) {
   const [announcements, setAnnouncements] = useState<AnnouncementDto[]>([]);
   const [page, setPage] = useState(1);
@@ -155,32 +156,32 @@ export function ClassroomAnnouncements({ classroomId, classroomStatus }: {
       <AnnouncementCard
         announcement={announcement}
         view="instructor"
-        actions={classroomStatus === "ACTIVE" && announcement.status === "ACTIVE" ? (
+        actions={!readOnly && classroomStatus === "ACTIVE" && announcement.status === "ACTIVE" ? (
           <>
             <Button
               type="button"
-              variant="ghost"
-              className="size-10 p-2"
+              variant="secondary"
+              className="size-10 shrink-0 !p-0 border-slate-200 text-slate-600"
               aria-label="Edit announcement"
               title="Edit announcement"
               onClick={() => openEdit(announcement)}
             >
-              <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
                 <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
                 <path d="m15 5 4 4" />
               </svg>
             </Button>
             <Button
               type="button"
-              variant="ghost"
-              className="size-10 p-2 text-red-700 hover:bg-red-50"
+              variant="secondary"
+              className="size-10 shrink-0 !p-0 border-slate-200 text-red-700 hover:bg-red-50"
               aria-label="Archive announcement"
               title="Archive announcement"
               onClick={() => setArchiveTarget(announcement)}
             >
-              <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
-                <path d="M3 4h18l1 5H2l1-5Z" />
-                <path d="M4 9v11h16V9M10 13h4" />
+              <svg aria-hidden="true" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="5" rx="1" />
+                <path d="M5 9v11h14V9M10 13h4" />
               </svg>
             </Button>
           </>
@@ -196,7 +197,7 @@ export function ClassroomAnnouncements({ classroomId, classroomStatus }: {
           <h2 className="ui-heading-2 text-slate-950">Announcements</h2>
           <p className="mt-1 text-sm text-slate-600">Archived announcements stay visible here for classroom history.</p>
         </div>
-        {classroomStatus === "ACTIVE" && (
+        {!readOnly && classroomStatus === "ACTIVE" && (
           <Button type="button" onClick={openCreate}>Create announcement</Button>
         )}
       </div>

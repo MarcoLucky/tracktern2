@@ -29,8 +29,9 @@ describe("D1 schema migrations", () => {
     const tables = await database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
     const names = new Set(tables.results.map((table) => table.name));
     for (const table of [
-      "users", "intern_profiles", "instructor_profiles", "oauth_accounts", "auth_sessions",
+      "users", "intern_profiles", "instructor_profiles", "oauth_accounts", "auth_sessions", "classroom_instructors",
       "email_challenges", "audit_logs", "classrooms", "classroom_memberships", "attendance_records",
+      "classroom_location_slots", "membership_location_pins", "attendance_location_checks",
       "dtr_correction_requests", "requirements", "requirement_submissions", "announcements",
       "daily_accomplishment_reports", "weekly_accomplishment_reports", "weekly_report_items",
       "evaluations", "notifications", "file_assets",
@@ -56,10 +57,40 @@ describe("D1 schema migrations", () => {
     `).run()).rejects.toThrow();
   });
 
+  it("defaults location checks off and enforces slot radii and immutable membership pins", async () => {
+    const classroom = await database.prepare(`SELECT location_required FROM classrooms WHERE id='seed-classroom-0001'`)
+      .first<{ location_required: number }>();
+    expect(classroom?.location_required).toBe(0);
+    await expect(database.prepare(`INSERT INTO classroom_location_slots (id, classroom_id, label, radius_m, active, created_at, updated_at)
+      VALUES ('invalid-radius-slot', 'seed-classroom-0001', 'Invalid', 999, 1, ?, ?)`)
+      .bind(createdAt, createdAt).run()).rejects.toThrow();
+    await database.prepare(`INSERT INTO classroom_location_slots (id, classroom_id, label, radius_m, active, created_at, updated_at)
+      VALUES ('immutable-pin-slot', 'seed-classroom-0001', 'Immutable', 1000, 1, ?, ?)`)
+      .bind(createdAt, createdAt).run();
+    await database.prepare(`INSERT INTO membership_location_pins (id, membership_id, slot_id, company_name, latitude, longitude, created_at)
+      VALUES ('immutable-pin', 'seed-membership-0001', 'immutable-pin-slot', 'Company', 1.25, 2.5, ?)`)
+      .bind(createdAt).run();
+    await expect(database.prepare(`UPDATE membership_location_pins SET latitude=3 WHERE id='immutable-pin'`).run()).rejects.toThrow();
+    await expect(database.prepare(`DELETE FROM membership_location_pins WHERE id='immutable-pin'`).run()).rejects.toThrow();
+  });
+
   it("rejects duplicate normalized emails and invalid account roles or statuses", async () => {
     await expect(insertUser("duplicate-email", "intern@example.invalid")).rejects.toThrow();
     await expect(insertUser("invalid-role", "invalid-role@example.invalid", "ADMIN")).rejects.toThrow();
     await expect(insertUser("invalid-status", "invalid-status@example.invalid", "INTERN", "LOCKED")).rejects.toThrow();
+  });
+
+  it("enforces unique classroom assignments and valid co-instructor invitation states", async () => {
+    await insertUser("co-instructor-schema-user", "co-instructor-schema@example.invalid", "INSTRUCTOR", "ACTIVE");
+    await database.prepare("INSERT INTO instructor_profiles (user_id) VALUES (?)").bind("co-instructor-schema-user").run();
+    const insertAssignment = (id: string, status = "PENDING", permission = "VIEW_ONLY") => database.prepare(`
+      INSERT INTO classroom_instructors (id, classroom_id, instructor_user_id, permission, status, added_by_user_id, created_at, updated_at)
+      VALUES (?, 'seed-classroom-0001', 'co-instructor-schema-user', ?, ?, 'seed-instructor-0001', ?, ?)
+    `).bind(id, permission, status, createdAt, createdAt).run();
+    await insertAssignment("co-instructor-schema-assignment");
+    await expect(insertAssignment("co-instructor-schema-duplicate", "ACCEPTED")).rejects.toThrow();
+    await expect(database.prepare(`UPDATE classroom_instructors SET status = 'REJECTED' WHERE id = 'co-instructor-schema-assignment'`).run()).rejects.toThrow();
+    await expect(database.prepare(`UPDATE classroom_instructors SET permission = 'ADMIN' WHERE id = 'co-instructor-schema-assignment'`).run()).rejects.toThrow();
   });
 
   it("rejects duplicate Intern IDs, memberships, and daily attendance", async () => {

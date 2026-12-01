@@ -6,6 +6,7 @@ import {
   requirementSubmissionFiles,
 } from "@/db/schema";
 import { RequestError } from "@/server/http";
+import { requireInstructorClassroomAccess, requireInstructorClassroomManager } from "@/server/dal/access";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import { FILE_POLICIES, type FileMetadataDto } from "@/shared/files";
 
@@ -285,12 +286,13 @@ function requirementDto(row: RequirementRow) {
 
 async function ownedClassroom(database: D1Database, actor: AuthenticatedActor, classroomId: string) {
   requireRole(actor, "INSTRUCTOR");
+  await requireInstructorClassroomManager(database, actor, classroomId);
   const classroom = await database.prepare(`
     SELECT id, status, archived_at AS archivedAt
     FROM classrooms
-    WHERE id = ? AND instructor_user_id = ?
+    WHERE id = ?
     LIMIT 1
-  `).bind(classroomId, actor.userId).first<{ id: string; status: string; archivedAt: string | null }>();
+  `).bind(classroomId).first<{ id: string; status: string; archivedAt: string | null }>();
   if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   return classroom;
 }
@@ -310,15 +312,38 @@ async function ownedRequirement(database: D1Database, actor: AuthenticatedActor,
       c.archived_at AS classroomArchivedAt
     FROM requirements r
     INNER JOIN classrooms c ON c.id = r.classroom_id
-    WHERE r.id = ? AND c.instructor_user_id = ?
+    WHERE r.id = ? AND (c.instructor_user_id = ? OR EXISTS (
+      SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+        AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+    ))
     LIMIT 1
-  `).bind(requirementId, actor.userId).first<{
+  `).bind(requirementId, actor.userId, actor.userId).first<{
     id: string;
     classroomId: string;
     title: string;
     status: RequirementStatus;
     classroomStatus: string;
     classroomArchivedAt: string | null;
+  }>();
+  if (!requirement) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  return requirement;
+}
+
+async function accessibleRequirement(database: D1Database, actor: AuthenticatedActor, requirementId: string, level: "VIEW" | "REVIEW" = "VIEW") {
+  requireRole(actor, "INSTRUCTOR");
+  const requirement = await database.prepare(`
+    SELECT r.id, r.classroom_id AS classroomId, r.title, r.status, c.status AS classroomStatus,
+      c.archived_at AS classroomArchivedAt,
+      CASE WHEN c.instructor_user_id = ? THEN 'OWNER' ELSE ci.permission END AS permission
+    FROM requirements r INNER JOIN classrooms c ON c.id = r.classroom_id
+    LEFT JOIN classroom_instructors ci ON ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'
+    WHERE r.id = ? AND (c.instructor_user_id = ? OR EXISTS (
+      SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+        AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND (${level === "REVIEW" ? "ci.permission = 'EDIT'" : "1 = 1"})
+    )) LIMIT 1
+  `).bind(actor.userId, actor.userId, requirementId, actor.userId, actor.userId).first<{
+    id: string; classroomId: string; title: string; status: RequirementStatus;
+    classroomStatus: string; classroomArchivedAt: string | null; permission: "OWNER" | "VIEW_ONLY" | "EDIT";
   }>();
   if (!requirement) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   return requirement;
@@ -461,9 +486,9 @@ async function instructorSubmission(
     INNER JOIN classroom_memberships cm ON cm.id = s.membership_id AND cm.classroom_id = r.classroom_id
     INNER JOIN users u ON u.id = cm.intern_user_id
     INNER JOIN intern_profiles p ON p.user_id = u.id
-    WHERE s.id = ? AND c.instructor_user_id = ?
+    WHERE s.id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
     LIMIT 1
-  `).bind(submissionId, actor.userId).first<SubmissionRow & {
+  `).bind(submissionId, actor.userId, actor.userId).first<SubmissionRow & {
     requirementTitle: string;
     classroomId: string;
     internUserId: string;
@@ -492,12 +517,12 @@ export async function listInstructorRequirements(
   classroomId: string,
   options: PaginationOptions = {},
 ) {
-  await ownedClassroom(database, actor, classroomId);
+  await requireInstructorClassroomAccess(database, actor, classroomId);
   const count = await database.prepare(`
     SELECT COUNT(*) AS total FROM requirements r
     INNER JOIN classrooms c ON c.id = r.classroom_id
-    WHERE r.classroom_id = ? AND c.instructor_user_id = ?
-  `).bind(classroomId, actor.userId).first<{ total: number }>();
+    WHERE r.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
+  `).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
   const page = pageValues(options, count?.total ?? 0);
   const rows = await database.prepare(`
     SELECT r.id, r.classroom_id AS classroomId, r.title, r.instructions,
@@ -509,10 +534,10 @@ export async function listInstructorRequirements(
     FROM requirements r
     INNER JOIN classrooms c ON c.id = r.classroom_id
     LEFT JOIN file_assets f ON f.id = r.template_file_id
-    WHERE r.classroom_id = ? AND c.instructor_user_id = ?
+    WHERE r.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
     ORDER BY r.created_at DESC, r.id DESC
     LIMIT ? OFFSET ?
-  `).bind(classroomId, actor.userId, page.pageSize, page.offset).all<RequirementRow>();
+  `).bind(classroomId, actor.userId, actor.userId, page.pageSize, page.offset).all<RequirementRow>();
   return {
     classroomId,
     requirements: rows.results.map(requirementDto),
@@ -549,8 +574,11 @@ export async function createInstructorRequirement(
       )
       SELECT ?, c.id, ?, ?, ?, ?, 'OPEN', 0, ?, ?, ?
       FROM classrooms c
-      WHERE c.id = ? AND c.instructor_user_id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL
-    `).bind(requirementId, title, instructions, deadlineAt, rawInput.templateFileId ?? null, actor.userId, timestamp, timestamp, classroomId, actor.userId),
+      WHERE c.id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL AND (c.instructor_user_id = ? OR EXISTS (
+        SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+          AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+      ))
+    `).bind(requirementId, title, instructions, deadlineAt, rawInput.templateFileId ?? null, actor.userId, timestamp, timestamp, classroomId, actor.userId, actor.userId),
     database.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
       SELECT ?, ?, 'REQUIREMENT_CREATED', 'REQUIREMENT', ?, ?, NULL, ?
@@ -628,12 +656,15 @@ export async function updateInstructorRequirement(
       WHERE id = ? AND classroom_id = ? AND status = ?
         AND EXISTS (
           SELECT 1 FROM classrooms c
-          WHERE c.id = requirements.classroom_id AND c.instructor_user_id = ?
-            AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+          WHERE c.id = requirements.classroom_id AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+            AND (c.instructor_user_id = ? OR EXISTS (
+              SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+                AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+            ))
         )
     `).bind(
       title, instructions, deadlineAt, templateFileId, status, timestamp,
-      requirementId, classroomId, owned.status, actor.userId,
+      requirementId, classroomId, owned.status, actor.userId, actor.userId,
     ),
     database.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
@@ -673,10 +704,13 @@ export async function archiveInstructorRequirement(
       WHERE id = ? AND classroom_id = ? AND status = ?
         AND EXISTS (
           SELECT 1 FROM classrooms c
-          WHERE c.id = requirements.classroom_id AND c.instructor_user_id = ?
-            AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+          WHERE c.id = requirements.classroom_id AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+            AND (c.instructor_user_id = ? OR EXISTS (
+              SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+                AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+            ))
         )
-    `).bind(timestamp, requirementId, classroomId, owned.status, actor.userId),
+    `).bind(timestamp, requirementId, classroomId, owned.status, actor.userId, actor.userId),
     database.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
       SELECT ?, ?, 'REQUIREMENT_ARCHIVED', 'REQUIREMENT', ?, ?, NULL, ?
@@ -954,14 +988,14 @@ export async function listInstructorSubmissions(
   requirementId: string,
   options: PaginationOptions = {},
 ) {
-  const owned = await ownedRequirement(database, actor, requirementId);
+  const owned = await accessibleRequirement(database, actor, requirementId);
   const count = await database.prepare(`
     SELECT COUNT(DISTINCT s.membership_id) AS total
     FROM requirement_submissions s
     INNER JOIN requirements r ON r.id = s.requirement_id
     INNER JOIN classrooms c ON c.id = r.classroom_id
-    WHERE s.requirement_id = ? AND c.instructor_user_id = ?
-  `).bind(requirementId, actor.userId).first<{ total: number }>();
+    WHERE s.requirement_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
+  `).bind(requirementId, actor.userId, actor.userId).first<{ total: number }>();
   const page = pageValues(options, count?.total ?? 0);
   const rows = await database.prepare(`
     SELECT s.id, s.requirement_id AS requirementId, s.membership_id AS membershipId,
@@ -976,7 +1010,7 @@ export async function listInstructorSubmissions(
     INNER JOIN classroom_memberships cm ON cm.id = s.membership_id AND cm.classroom_id = r.classroom_id
     INNER JOIN users u ON u.id = cm.intern_user_id
     LEFT JOIN intern_profiles p ON p.user_id = u.id
-    WHERE s.requirement_id = ? AND c.instructor_user_id = ?
+    WHERE s.requirement_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
       AND s.version_no = (
         SELECT MAX(latest.version_no)
         FROM requirement_submissions latest
@@ -985,7 +1019,7 @@ export async function listInstructorSubmissions(
       )
     ORDER BY s.submitted_at DESC, s.version_no DESC, s.id DESC
     LIMIT ? OFFSET ?
-  `).bind(requirementId, actor.userId, page.pageSize, page.offset).all<SubmissionRow & {
+  `).bind(requirementId, actor.userId, actor.userId, page.pageSize, page.offset).all<SubmissionRow & {
     internFirstName: string;
     internLastName: string;
     internProfileImageId: string | null;
@@ -998,6 +1032,7 @@ export async function listInstructorSubmissions(
       classroomId: owned.classroomId,
       title: owned.title,
       classroomStatus: owned.classroomStatus,
+      permission: owned.permission,
     },
     submissions: rows.results.map((row) => ({
       ...submissionDto(row, files),
@@ -1017,13 +1052,13 @@ export async function downloadInstructorSubmissionArchive(
   actor: AuthenticatedActor,
   requirementId: string,
 ): Promise<Response> {
-  const owned = await ownedRequirement(database, actor, requirementId);
+  const owned = await accessibleRequirement(database, actor, requirementId);
   const classroom = await database.prepare(`
     SELECT c.name AS classroomName, c.semester
     FROM classrooms c
-    WHERE c.id = ? AND c.instructor_user_id = ?
+    WHERE c.id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
     LIMIT 1
-  `).bind(owned.classroomId, actor.userId).first<{ classroomName: string; semester: string }>();
+  `).bind(owned.classroomId, actor.userId, actor.userId).first<{ classroomName: string; semester: string }>();
   if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
 
   const archiveRows = await database.prepare(`
@@ -1040,7 +1075,7 @@ export async function downloadInstructorSubmissionArchive(
     LEFT JOIN intern_profiles p ON p.user_id = u.id
     INNER JOIN requirement_submission_files sf ON sf.submission_id = s.id
     INNER JOIN file_assets f ON f.id = sf.file_id
-    WHERE s.requirement_id = ? AND c.instructor_user_id = ?
+    WHERE s.requirement_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
       AND s.version_no = (
         SELECT MAX(latest.version_no)
         FROM requirement_submissions latest
@@ -1048,7 +1083,7 @@ export async function downloadInstructorSubmissionArchive(
           AND latest.membership_id = s.membership_id
       )
     ORDER BY u.last_name, u.first_name, s.membership_id, f.original_name, f.id
-  `).bind(requirementId, actor.userId).all<SubmissionArchiveFile>();
+  `).bind(requirementId, actor.userId, actor.userId).all<SubmissionArchiveFile>();
 
   if (!archiveRows.results.length) {
     throw new RequestError(404, "NO_SUBMISSIONS", "There are no submitted files to download.");
@@ -1135,7 +1170,7 @@ export async function approveAllInstructorSubmissions(
   requirementId: string,
   requestId?: string,
 ) {
-  const owned = await ownedRequirement(database, actor, requirementId);
+  const owned = await accessibleRequirement(database, actor, requirementId, "REVIEW");
   if (owned.classroomStatus !== "ACTIVE" || owned.classroomArchivedAt) {
     throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms are read-only.");
   }
@@ -1145,7 +1180,8 @@ export async function approveAllInstructorSubmissions(
     INNER JOIN requirements r ON r.id = s.requirement_id
     INNER JOIN classrooms c ON c.id = r.classroom_id
     WHERE s.requirement_id = ? AND s.status = 'SUBMITTED'
-      AND c.instructor_user_id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+      AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'))
+      AND c.status = 'ACTIVE' AND c.archived_at IS NULL
       AND s.version_no = (
         SELECT MAX(latest.version_no)
         FROM requirement_submissions latest
@@ -1153,7 +1189,7 @@ export async function approveAllInstructorSubmissions(
           AND latest.membership_id = s.membership_id
       )
     ORDER BY s.id
-  `).bind(requirementId, actor.userId).all<{ id: string }>();
+  `).bind(requirementId, actor.userId, actor.userId).all<{ id: string }>();
 
   const timestamp = new Date().toISOString();
   let approvedCount = 0;
@@ -1168,9 +1204,10 @@ export async function approveAllInstructorSubmissions(
             SELECT 1 FROM requirements r
             INNER JOIN classrooms c ON c.id = r.classroom_id
             WHERE r.id = requirement_submissions.requirement_id
-              AND c.instructor_user_id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+              AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'))
+              AND c.status = 'ACTIVE' AND c.archived_at IS NULL
           )
-      `).bind(actor.userId, timestamp, id, requirementId, actor.userId),
+      `).bind(actor.userId, timestamp, id, requirementId, actor.userId, actor.userId),
       database.prepare(`
         INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
         SELECT ?, ?, 'REQUIREMENT_SUBMISSION_REVIEWED', 'REQUIREMENT_SUBMISSION', ?, ?, NULL, ?
@@ -1221,6 +1258,7 @@ export async function reviewRequirementSubmission(
     });
   }
   const current = await instructorSubmission(database, actor, submissionId);
+  await accessibleRequirement(database, actor, current.requirement.id, "REVIEW");
   const canRequestRevision = current.status === "SUBMITTED" || current.status === "ACCEPTED";
   if (status === "ACCEPTED" ? current.status !== "SUBMITTED" : !canRequestRevision) {
     throw new RequestError(409, "SUBMISSION_ALREADY_REVIEWED", "Only a submitted version can be accepted; submitted or accepted versions can be sent for revision.");
@@ -1236,9 +1274,9 @@ export async function reviewRequirementSubmission(
           SELECT 1 FROM requirements r
           INNER JOIN classrooms c ON c.id = r.classroom_id
           WHERE r.id = requirement_submissions.requirement_id
-            AND c.instructor_user_id = ?
+            AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'))
         )
-    `).bind(status, feedback, actor.userId, timestamp, submissionId, previousStatus, actor.userId),
+    `).bind(status, feedback, actor.userId, timestamp, submissionId, previousStatus, actor.userId, actor.userId),
     database.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
       SELECT ?, ?, 'REQUIREMENT_SUBMISSION_REVIEWED', 'REQUIREMENT_SUBMISSION', ?, ?, NULL, ?

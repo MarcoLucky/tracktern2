@@ -63,7 +63,7 @@ export function checkMutation(request: Request, requestId: string): Response | n
 }
 
 export function contentSecurityPolicy(nonce: string): string {
-  return `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'`;
+  return `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io; worker-src 'self'`;
 }
 
 export function secureResponse(response: Response, request: Request, requestId: string, nonce: string): Response {
@@ -77,7 +77,7 @@ export function secureResponse(response: Response, request: Request, requestId: 
   headers.set("X-Frame-Options", isInlinePrivateFilePreview ? "SAMEORIGIN" : "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
   headers.set("X-Request-Id", requestId);
   if (url.pathname.startsWith("/api/v1/")) headers.set("Cache-Control", "no-store");
   headers.delete("Access-Control-Allow-Credentials");

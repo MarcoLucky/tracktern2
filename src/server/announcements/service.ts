@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { announcementFiles, announcements, classroomMemberships, classrooms, fileAssets, users } from "@/db/schema";
 import { createDatabase } from "@/lib/db";
 import { RequestError } from "@/server/http";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import { deleteFile, type FileServiceEnvironment } from "@/server/files/service";
 import { FILE_POLICIES, type FileMetadataDto } from "@/shared/files";
+import { requireInstructorClassroomAccess, requireInstructorClassroomManager } from "@/server/dal/access";
 
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
@@ -103,10 +104,11 @@ async function attachmentsByAnnouncement(
 
 async function ownedClassroom(databaseBinding: D1Database, actor: AuthenticatedActor, classroomId: string) {
   requireRole(actor, "INSTRUCTOR");
+  await requireInstructorClassroomManager(databaseBinding, actor, classroomId);
   const [classroom] = await createDatabase(databaseBinding)
     .select({ id: classrooms.id, status: classrooms.status, archivedAt: classrooms.archivedAt })
     .from(classrooms)
-    .where(and(eq(classrooms.id, classroomId), eq(classrooms.instructorUserId, actor.userId)))
+    .where(eq(classrooms.id, classroomId))
     .limit(1);
   if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   return classroom;
@@ -118,6 +120,7 @@ async function instructorAnnouncement(
   classroomId: string,
   announcementId: string,
 ) {
+  await requireInstructorClassroomAccess(databaseBinding, actor, classroomId);
   const [announcement] = await createDatabase(databaseBinding)
     .select({
       id: announcements.id,
@@ -138,7 +141,10 @@ async function instructorAnnouncement(
     .where(and(
       eq(announcements.id, announcementId),
       eq(announcements.classroomId, classroomId),
-      eq(classrooms.instructorUserId, actor.userId),
+      sql`(${classrooms.instructorUserId} = ${actor.userId} OR EXISTS (
+        SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = ${classrooms.id}
+          AND ci.instructor_user_id = ${actor.userId} AND ci.status = 'ACCEPTED'
+      ))`,
     ))
     .limit(1);
   if (!announcement) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
@@ -164,13 +170,15 @@ export async function listInstructorAnnouncements(
   classroomId: string,
   options: PaginationOptions = {},
 ) {
-  await ownedClassroom(databaseBinding, actor, classroomId);
+  await requireInstructorClassroomAccess(databaseBinding, actor, classroomId);
   const totalResult = await databaseBinding.prepare(
     `SELECT COUNT(*) AS total FROM announcements a
      WHERE a.classroom_id = ? AND EXISTS (
-       SELECT 1 FROM classrooms c WHERE c.id = a.classroom_id AND c.instructor_user_id = ?
+       SELECT 1 FROM classrooms c WHERE c.id = a.classroom_id AND (c.instructor_user_id = ? OR EXISTS (
+         SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'
+       ))
      )`,
-  ).bind(classroomId, actor.userId).first<{ total: number }>();
+  ).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
   const page = pagination(options, totalResult?.total ?? 0);
   const rows = await createDatabase(databaseBinding)
     .select({
@@ -189,7 +197,9 @@ export async function listInstructorAnnouncements(
     .from(announcements)
     .innerJoin(classrooms, eq(classrooms.id, announcements.classroomId))
     .innerJoin(users, eq(users.id, classrooms.instructorUserId))
-    .where(and(eq(announcements.classroomId, classroomId), eq(classrooms.instructorUserId, actor.userId)))
+    .where(and(eq(announcements.classroomId, classroomId), sql`(${classrooms.instructorUserId} = ${actor.userId} OR EXISTS (
+      SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = ${classrooms.id} AND ci.instructor_user_id = ${actor.userId} AND ci.status = 'ACCEPTED'
+    ))`))
     .orderBy(desc(announcements.publishedAt), desc(announcements.createdAt), asc(announcements.id))
     .limit(page.pageSize)
     .offset(page.offset);
@@ -238,8 +248,11 @@ export async function createInstructorAnnouncement(
       )
       SELECT ?, c.id, ?, ?, 'ACTIVE', ?, NULL, ?, ?
       FROM classrooms c
-      WHERE c.id = ? AND c.instructor_user_id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL
-    `).bind(id, input.title, input.body, now, now, now, classroomId, actor.userId),
+      WHERE c.id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL AND (c.instructor_user_id = ? OR EXISTS (
+        SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+          AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+      ))
+    `).bind(id, input.title, input.body, now, now, now, classroomId, actor.userId, actor.userId),
     databaseBinding.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
       SELECT ?, ?, 'ANNOUNCEMENT_CREATED', 'ANNOUNCEMENT', ?, ?, NULL, ?
@@ -291,10 +304,13 @@ export async function updateInstructorAnnouncement(
       WHERE id = ? AND classroom_id = ? AND status = 'ACTIVE' AND archived_at IS NULL
         AND EXISTS (
           SELECT 1 FROM classrooms c
-          WHERE c.id = announcements.classroom_id AND c.instructor_user_id = ?
-            AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+          WHERE c.id = announcements.classroom_id AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+            AND (c.instructor_user_id = ? OR EXISTS (
+              SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+                AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+            ))
         )
-    `).bind(input.title, input.body, now, announcementId, classroomId, actor.userId),
+    `).bind(input.title, input.body, now, announcementId, classroomId, actor.userId, actor.userId),
     databaseBinding.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
       SELECT ?, ?, 'ANNOUNCEMENT_UPDATED', 'ANNOUNCEMENT', ?, ?, NULL, ?
@@ -308,9 +324,12 @@ export async function updateInstructorAnnouncement(
         SELECT 1 FROM announcements a
         INNER JOIN classrooms c ON c.id = a.classroom_id
         WHERE a.id = ? AND a.classroom_id = ? AND a.status = 'ACTIVE' AND a.archived_at IS NULL
-          AND c.instructor_user_id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+          AND c.status = 'ACTIVE' AND c.archived_at IS NULL AND (c.instructor_user_id = ? OR EXISTS (
+            SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+              AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+          ))
       )
-    `).bind(announcementId, announcementId, classroomId, actor.userId),
+    `).bind(announcementId, announcementId, classroomId, actor.userId, actor.userId),
     ...attachmentIds.map((fileId, position) => databaseBinding.prepare(`
       INSERT INTO announcement_files (announcement_id, file_id, position) VALUES (?, ?, ?)
     `).bind(announcementId, fileId, position)),
@@ -355,10 +374,13 @@ export async function archiveInstructorAnnouncement(
       WHERE id = ? AND classroom_id = ? AND status = 'ACTIVE' AND archived_at IS NULL
         AND EXISTS (
           SELECT 1 FROM classrooms c
-          WHERE c.id = announcements.classroom_id AND c.instructor_user_id = ?
-            AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+          WHERE c.id = announcements.classroom_id AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+            AND (c.instructor_user_id = ? OR EXISTS (
+              SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+                AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+            ))
         )
-    `).bind(now, now, announcementId, classroomId, actor.userId),
+    `).bind(now, now, announcementId, classroomId, actor.userId, actor.userId),
     databaseBinding.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
       SELECT ?, ?, 'ANNOUNCEMENT_ARCHIVED', 'ANNOUNCEMENT', ?, ?, NULL, ?

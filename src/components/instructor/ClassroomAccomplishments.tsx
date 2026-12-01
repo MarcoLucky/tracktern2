@@ -33,6 +33,11 @@ type DailyReport = {
   versionNo: number;
   intern: InternRef;
   files: FileMetadataDto[];
+  versions: Array<{
+    versionNo: number; title: string; activities: string; submittedAt: string;
+    reviewStatus: string | null; feedback: string | null; reviewedAt: string | null;
+    files: FileMetadataDto[];
+  }>;
 };
 
 type WeeklyReport = {
@@ -65,6 +70,7 @@ type ReviewTarget =
     title: string;
     activities: string;
     files: FileMetadataDto[];
+    versions: DailyReport["versions"];
   }
   | {
     id: string;
@@ -94,9 +100,11 @@ function errorMessage(error: unknown): string {
 export function ClassroomAccomplishments({
   classroomId,
   classroomStatus,
+  canReview = true,
 }: {
   classroomId: string;
   classroomStatus: "ACTIVE" | "ARCHIVED";
+  canReview?: boolean;
 }) {
   const [dailyReports, setDailyReports] = useState<DailyReport[]>([]);
   const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>([]);
@@ -171,6 +179,7 @@ export function ClassroomAccomplishments({
       title: report.title,
       activities: report.activities,
       files: report.files,
+      versions: report.versions,
     });
     setFeedback("");
     setReviewError("");
@@ -254,7 +263,7 @@ export function ClassroomAccomplishments({
                           {report.reviewedAt && <p className="mt-1 text-xs text-slate-500">{formatDateTime(report.reviewedAt)}</p>}
                         </td>
                         <td>
-                          {report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
+                          {canReview && report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
                             <Button type="button" variant="secondary" onClick={() => openDailyReview(report)}>Review</Button>
                           ) : <span className="text-sm text-slate-500">No action</span>}
                         </td>
@@ -306,7 +315,7 @@ export function ClassroomAccomplishments({
                           {report.reviewedAt && <p className="mt-1 text-xs text-slate-500">{formatDateTime(report.reviewedAt)}</p>}
                         </td>
                         <td>
-                          {report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
+                          {canReview && report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
                             <Button type="button" variant="secondary" onClick={() => openWeeklyReview(report)}>Review</Button>
                           ) : <span className="text-sm text-slate-500">No action</span>}
                         </td>
@@ -330,8 +339,8 @@ export function ClassroomAccomplishments({
         actions={
           <>
             <Button type="button" variant="secondary" disabled={reviewing} onClick={() => { setReviewTarget(null); setFeedback(""); }}>Cancel</Button>
-            <Button type="button" variant="secondary" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("NEEDS_REVISION")}>Request revision</Button>
-            <Button type="button" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("APPROVED")}>Approve report</Button>
+            {canReview && <Button type="button" variant="secondary" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("NEEDS_REVISION")}>Request revision</Button>}
+            {canReview && <Button type="button" loading={reviewing} disabled={reviewing} onClick={() => void submitReview("APPROVED")}>Approve report</Button>}
           </>
         }
       >
@@ -346,6 +355,30 @@ export function ClassroomAccomplishments({
                 <ul className="space-y-1 text-sm">
                   {reviewTarget.files.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}
                 </ul>
+                {reviewTarget.versions.length > 1 && (
+                  <details className="border-t border-slate-200 pt-3">
+                    <summary className="cursor-pointer font-medium text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+                      Earlier versions ({reviewTarget.versions.length - 1})
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {reviewTarget.versions.slice(1).map((version) => (
+                        <article key={version.versionNo} className="rounded-lg border border-slate-200 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="font-semibold">Version {version.versionNo}</h4>
+                            <StatusBadge variant={version.reviewStatus === "APPROVED" ? "success" : version.reviewStatus === "NEEDS_REVISION" ? "danger" : "warning"}>
+                              {version.reviewStatus === "APPROVED" ? "Approved" : version.reviewStatus === "NEEDS_REVISION" ? "Revision needed" : "Submitted"}
+                            </StatusBadge>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-600">Submitted {formatDateTime(version.submittedAt)}</p>
+                          <p className="mt-2 font-medium">{version.title}</p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{version.activities}</p>
+                          {version.feedback && <p className="mt-2 whitespace-pre-wrap text-sm text-red-800">Instructor feedback: {version.feedback}</p>}
+                          {version.files.length > 0 && <ul className="mt-2 space-y-1 text-sm">{version.files.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}</ul>}
+                        </article>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </>
             ) : (
               <div>

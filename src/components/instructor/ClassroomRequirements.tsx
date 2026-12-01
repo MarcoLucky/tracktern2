@@ -110,9 +110,11 @@ function RequirementActionIcon({ name }: { name: "view" | "edit" | "close" | "re
 export function ClassroomRequirements({
   classroomId,
   classroomStatus,
+  ownerOnly = false,
 }: {
   classroomId: string;
   classroomStatus: "ACTIVE" | "ARCHIVED";
+  ownerOnly?: boolean;
 }) {
   const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [page, setPage] = useState(1);
@@ -329,9 +331,9 @@ export function ClassroomRequirements({
           <h2 className="ui-heading-2 text-slate-950">Requirements</h2>
           <p className="mt-1 text-sm text-slate-600">Post classroom work and review Intern submissions.</p>
         </div>
-        <Button className="w-full sm:w-auto" type="button" disabled={classroomStatus !== "ACTIVE"} onClick={openCreateDialog}>
+        {!ownerOnly && <Button className="w-full sm:w-auto" type="button" disabled={classroomStatus !== "ACTIVE"} onClick={openCreateDialog}>
           Create requirement
-        </Button>
+        </Button>}
       </div>
 
       {classroomStatus !== "ACTIVE" && <Alert>This classroom is archived. Requirements and submissions are read-only.</Alert>}
@@ -439,7 +441,7 @@ export function ClassroomRequirements({
                       >
                         <RequirementActionIcon name="view" />
                       </ButtonLink>
-                      {classroomStatus === "ACTIVE" && requirement.status !== "ARCHIVED" && (
+                      {!ownerOnly && classroomStatus === "ACTIVE" && requirement.status !== "ARCHIVED" && (
                         <>
                           <Button
                             type="button"
@@ -482,7 +484,7 @@ export function ClassroomRequirements({
                     >
                       View submissions
                     </ButtonLink>
-                    {classroomStatus === "ACTIVE" && requirement.status !== "ARCHIVED" && (
+                    {!ownerOnly && classroomStatus === "ACTIVE" && requirement.status !== "ARCHIVED" && (
                       <>
                         <Button type="button" variant="secondary" className="min-h-11" onClick={() => openEditDialog(requirement)}>Edit</Button>
                         <Button

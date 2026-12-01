@@ -11,7 +11,10 @@ import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
 import { AnnouncementFeed } from "@/components/shared/announcements";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
+import { InternAccomplishments } from "./InternAccomplishments";
 import { InternRequirements } from "./InternRequirements";
+import { InternLocations } from "./InternLocations";
+import { InternDtr } from "./InternDtr";
 
 type MembershipClassroom = {
   id: string;
@@ -32,15 +35,24 @@ type MembershipClassroom = {
 type ClassroomDetail = MembershipClassroom;
 
 const classroomSections = [
-  { id: "dtr", label: "Daily Time Record" },
+  { id: "dtr", label: "Attendance Logs" },
   { id: "accomplishment-reports", label: "Accomplishment Reports" },
   { id: "requirements", label: "Requirements" },
   { id: "announcements", label: "Announcements" },
   { id: "progress", label: "Progress" },
-  { id: "overview", label: "Overview" },
+  { id: "settings", label: "Settings" },
 ] as const;
 
 type ClassroomSection = (typeof classroomSections)[number]["id"];
+
+function ClassroomTabHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <header className="mb-4">
+      <h2 className="ui-heading-2 text-slate-950">{title}</h2>
+      <p className="mt-1 text-sm text-slate-600">{description}</p>
+    </header>
+  );
+}
 
 function displayTarget(minutes: number): string {
   const hours = Math.floor(minutes / 60);
@@ -82,6 +94,9 @@ export function InternMyClass() {
   const [activeClassroomSection, setActiveClassroomSection] = useState<ClassroomSection>("dtr");
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [leavingClassroom, setLeavingClassroom] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
   const announcementRouteHandled = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -175,6 +190,31 @@ export function InternMyClass() {
     setDetailError("");
   }
 
+  async function leaveClassroom() {
+    if (!classroomDetail) return;
+    setLeavingClassroom(true);
+    setLeaveError("");
+    try {
+      const classroomName = classroomDetail.name;
+      await apiRequest(`/api/v1/intern/classrooms/${encodeURIComponent(classroomDetail.id)}/leave`, { method: "DELETE" });
+      setLeaveDialogOpen(false);
+      closeClassroomDetail();
+      setJoinMessage(`You left ${classroomName}. Your existing classroom records are retained.`);
+      setLoading(true);
+      await refresh();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "ATTENDANCE_OPEN_CANNOT_LEAVE") {
+        setLeaveError(error.serverMessage ?? "Time out before leaving this classroom.");
+      } else if (error instanceof ApiError) {
+        setLeaveError(error.serverMessage ?? error.message);
+      } else {
+        setLeaveError("Unable to leave this classroom. Please try again.");
+      }
+    } finally {
+      setLeavingClassroom(false);
+    }
+  }
+
   return (
     <section>
       {viewingClassroom ? (
@@ -213,47 +253,103 @@ export function InternMyClass() {
               <p>{detailError}</p>
               <Button className="mt-3" type="button" variant="secondary" onClick={() => void retryClassroomDetail()}>Try again</Button>
             </Alert>
-          ) : classroomDetail && activeClassroomSection === "overview" ? (
-            <Card>
-              <h2 className="ui-heading-2 text-slate-950">Classroom information</h2>
-              <div className="mt-4 space-y-4">
-                <Input label="Classroom name" readOnly value={classroomDetail.name} />
-                <Input label="Target hours" readOnly value={displayTarget(classroomDetail.targetMinutes)} />
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input label="Semester" readOnly value={classroomDetail.semester} />
-                  <Input label="Academic year" readOnly value={classroomDetail.academicYear} />
+          ) : classroomDetail && activeClassroomSection === "dtr" ? (
+            classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
+              <InternDtr historyOnly />
+            ) : (
+              <>
+                <ClassroomTabHeading title="Attendance Log" description="Review your recorded time in and time out, rendered hours, and attendance status." />
+                <EmptyState
+                  title="Daily Time Record actions are unavailable"
+                  description="Time in and time out are available only in your active classroom. Review your attendance history from the Daily Time Record page."
+                />
+              </>
+            )
+          ) : classroomDetail && activeClassroomSection === "settings" ? (
+            <div className="space-y-5">
+              <ClassroomTabHeading
+                title="Classroom Settings"
+                description="Review your classroom details, approved locations, and membership settings."
+              />
+              <Card>
+                <div className="mt-4 space-y-4">
+                  <Input label="Classroom name" readOnly value={classroomDetail.name} />
+                  <Input label="Target hours" readOnly value={displayTarget(classroomDetail.targetMinutes)} />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Input label="Semester" readOnly value={classroomDetail.semester} />
+                    <Input label="Academic year" readOnly value={classroomDetail.academicYear} />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Input label="Instructor" readOnly value={`${classroomDetail.instructorFirstName} ${classroomDetail.instructorLastName}`} />
+                    <Input label="Instructor email" readOnly value={classroomDetail.instructorEmail} />
+                    <Input
+                      label="Membership"
+                      readOnly
+                      value={classroomDetail.membershipStatus === "ACTIVE" ? "Active" : classroomDetail.membershipStatus === "COMPLETED" ? "Completed" : "Ended"}
+                    />
+                    <Input label="Joined" readOnly value={formatDate(classroomDetail.joinedAt)} />
+                  </div>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input label="Instructor" readOnly value={`${classroomDetail.instructorFirstName} ${classroomDetail.instructorLastName}`} />
-                  <Input label="Instructor email" readOnly value={classroomDetail.instructorEmail} />
-                  <Input
-                    label="Membership"
-                    readOnly
-                    value={classroomDetail.membershipStatus === "ACTIVE" ? "Active" : classroomDetail.membershipStatus === "COMPLETED" ? "Completed" : "Ended"}
-                  />
-                  <Input
-                    label="Joined"
-                    readOnly
-                    value={formatDate(classroomDetail.joinedAt)}
-                  />
-                </div>
-              </div>
-            </Card>
+              </Card>
+              {classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
+                <InternLocations classroomId={classroomDetail.id} />
+              ) : (
+                <EmptyState title="Locations are unavailable" description="Location setup is available only while you are actively enrolled in an active classroom." />
+              )}
+              {classroomDetail.membershipStatus === "ACTIVE" && (
+                <Card>
+                  <h2 className="text-base font-semibold text-slate-950">Leave classroom</h2>
+                  <p className="mt-1 text-sm text-slate-600">Leaving ends your active membership. Your existing attendance and classroom records are retained.</p>
+                  <Button className="mt-4" type="button" variant="danger" onClick={() => { setLeaveError(""); setLeaveDialogOpen(true); }}>
+                    Leave class
+                  </Button>
+                </Card>
+              )}
+            </div>
+          ) : classroomDetail && activeClassroomSection === "accomplishment-reports" ? (
+            classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
+              <>
+                <ClassroomTabHeading title="Accomplishment Reports" description="Review your daily and weekly reports, submission status, and Instructor feedback." />
+                <InternAccomplishments showPageTitle={false} />
+              </>
+            ) : (
+              <>
+                <ClassroomTabHeading title="Accomplishment Reports" description="Review your daily and weekly reports, submission status, and Instructor feedback." />
+                <EmptyState title="Accomplishment Reports are unavailable" description="Reports are available while you are actively enrolled in an active classroom." />
+              </>
+            )
           ) : classroomDetail && activeClassroomSection === "announcements" ? (
             classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
-              <AnnouncementFeed classroomId={classroomDetail.id} />
+              <AnnouncementFeed
+                classroomId={classroomDetail.id}
+                description="Read updates and instructions shared by your classroom Instructor."
+              />
             ) : (
-              <EmptyState title="Announcements are unavailable" description="Announcements are shown only while you are actively enrolled in an active classroom." />
+              <>
+                <ClassroomTabHeading title="Announcements" description="Read updates and instructions shared by your classroom Instructor." />
+                <EmptyState title="Announcements are unavailable" description="Announcements are shown only while you are actively enrolled in an active classroom." />
+              </>
             )
           ) : classroomDetail && activeClassroomSection === "requirements" ? (
             classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
-              <InternRequirements showPageTitle={false} />
+              <>
+                <ClassroomTabHeading title="Requirements" description="Review classroom requirements, download templates, and submit your files." />
+                <InternRequirements showPageTitle={false} />
+              </>
             ) : (
-              <EmptyState
-                title="Requirements are unavailable"
-                description="Requirement submissions are available only while you are actively enrolled in an active classroom."
-              />
+              <>
+                <ClassroomTabHeading title="Requirements" description="Review classroom requirements, download templates, and submit your files." />
+                <EmptyState
+                  title="Requirements are unavailable"
+                  description="Requirement submissions are available only while you are actively enrolled in an active classroom."
+                />
+              </>
             )
+          ) : classroomDetail && activeClassroomSection === "progress" ? (
+            <>
+              <ClassroomTabHeading title="Progress" description="Review your attendance and training progress for this classroom." />
+              <EmptyState title="Progress is not available yet" description="Progress details will appear here when this classroom workflow is available." />
+            </>
           ) : classroomDetail ? (
             <EmptyState
               title={`${classroomSections.find((item) => item.id === activeClassroomSection)?.label ?? "Classroom section"} is not available yet`}
@@ -370,6 +466,25 @@ export function InternMyClass() {
         description={activeClassroomNotice ?? undefined}
         onClose={() => setActiveClassroomNotice(null)}
       />
+
+      <Dialog
+        open={leaveDialogOpen}
+        title="Leave this classroom?"
+        description="Leaving ends your active membership immediately. You will lose access to active classroom features, but your existing attendance and classroom records will be retained. You cannot rejoin with this classroom’s current invitation code."
+        onClose={() => { if (!leavingClassroom) { setLeaveDialogOpen(false); setLeaveError(""); } }}
+        actions={
+          <>
+            <Button type="button" variant="secondary" disabled={leavingClassroom} onClick={() => { setLeaveDialogOpen(false); setLeaveError(""); }}>
+              Cancel
+            </Button>
+            <Button type="button" variant="danger" loading={leavingClassroom} onClick={() => void leaveClassroom()}>
+              Leave class
+            </Button>
+          </>
+        }
+      >
+        {leaveError && <Alert error><p>{leaveError}</p></Alert>}
+      </Dialog>
 
     </section>
   );

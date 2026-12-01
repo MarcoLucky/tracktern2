@@ -13,6 +13,7 @@ export class ApiError extends Error {
     public readonly fields: FieldErrors = {},
     public readonly code = "REQUEST_FAILED",
     public readonly retryAfterSeconds: number | null = null,
+    public readonly serverMessage: string | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -23,16 +24,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function apiFailure(value: unknown): { code: string; fields: FieldErrors } {
+function apiFailure(value: unknown): { code: string; fields: FieldErrors; message: string | null } {
   const fields: FieldErrors = {};
-  if (!isRecord(value) || !isRecord(value.error)) return { code: "REQUEST_FAILED", fields };
+  if (!isRecord(value) || !isRecord(value.error)) return { code: "REQUEST_FAILED", fields, message: null };
   const code = typeof value.error.code === "string" ? value.error.code : "REQUEST_FAILED";
+  const message = typeof value.error.message === "string" && value.error.message.length <= 500
+    ? value.error.message
+    : null;
   if (isRecord(value.error.fields)) {
     for (const [key, message] of Object.entries(value.error.fields)) {
       if (typeof message === "string") fields[key] = message;
     }
   }
-  return { code, fields };
+  return { code, fields, message };
 }
 
 function paginationMeta(value: unknown): PaginationMeta | null {
@@ -132,7 +136,7 @@ export async function apiRequest<T>(
     return { success: true, data: body.data as T, requestId: id, ...(meta ? { meta } : {}) };
   }
 
-  const { code, fields } = apiFailure(body);
+  const { code, fields, message: serverMessage } = apiFailure(body);
   const retryHeader = response.headers.get("retry-after");
   const retryAfterSeconds = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : null;
   throw new ApiError(
@@ -142,5 +146,6 @@ export async function apiRequest<T>(
     fields,
     code,
     retryAfterSeconds,
+    serverMessage,
   );
 }

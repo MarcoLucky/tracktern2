@@ -1,6 +1,7 @@
 import type {
   AttendanceAction,
   AttendanceCorrectionStatus,
+  AttendanceLocationCapture,
   AttendanceRecordDto,
   AttendanceStatus,
   InstructorAttendanceRecordDto,
@@ -9,10 +10,31 @@ import type {
   PaginationMeta,
   PermittedAttendanceAction,
 } from "@/shared/api";
+import { MAX_ATTENDANCE_LOCATION_ACCURACY_METERS } from "@/shared/api";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import { RequestError } from "@/server/http";
+import { requireInstructorClassroomAccess } from "@/server/dal/access";
 
 const MAX_ATTENDANCE_MILLISECONDS = 8 * 60 * 60 * 1000;
+const MAX_LOCATION_AGE_MILLISECONDS = 60_000;
+const MAX_LOCATION_FUTURE_SKEW_MILLISECONDS = 5_000;
+const EARTH_RADIUS_METERS = 6_371_000;
+
+interface AttendanceLocationCheck {
+  pinId: string;
+  distanceM: number;
+  accuracyM: number;
+  radiusM: number;
+  policyVersion: number;
+  checkedAt: string;
+}
+
+interface EligibleLocationPin {
+  id: string;
+  latitude: number;
+  longitude: number;
+  radius_m: number;
+}
 
 export interface AttendanceEnvironment {
   DB: D1Database;
@@ -24,6 +46,10 @@ interface MembershipRow {
   classroom_id: string;
   classroom_name: string;
   weekend_attendance_enabled: number;
+  location_required: number;
+  location_policy_version: number;
+  registered_slot_count: number;
+  active_pin_count: number;
 }
 
 interface AttendanceRow {
@@ -62,7 +88,7 @@ interface AttendanceState {
   membership: MembershipRow | null;
   localClock: LocalClock;
   isWeekday: boolean;
-  actionBlockedReason: "WEEKEND_ATTENDANCE_DISABLED" | null;
+  actionBlockedReason: "WEEKEND_ATTENDANCE_DISABLED" | "LOCATION_SETUP_REQUIRED" | null;
   permittedAction: PermittedAttendanceAction;
   incompleteAttendance: AttendanceRow | null;
   todayAttendance: AttendanceRow | null;
@@ -218,7 +244,11 @@ function toInstructorDto(row: InstructorAttendanceRow): InstructorAttendanceReco
 
 async function findActiveMembership(database: D1Database, internUserId: string): Promise<MembershipRow | null> {
   return database.prepare(`
-    SELECT m.id, m.classroom_id, c.name AS classroom_name, m.weekend_attendance_enabled
+    SELECT m.id, m.classroom_id, c.name AS classroom_name, m.weekend_attendance_enabled,
+      c.location_required, c.location_policy_version,
+      (SELECT COUNT(*) FROM classroom_location_slots s WHERE s.classroom_id=c.id AND s.active=1) AS registered_slot_count,
+      (SELECT COUNT(*) FROM membership_location_pins p JOIN classroom_location_slots s ON s.id=p.slot_id AND s.active=1
+        WHERE p.membership_id=m.id AND p.revoked_at IS NULL AND s.classroom_id=c.id) AS active_pin_count
     FROM classroom_memberships m
     INNER JOIN classrooms c ON c.id = m.classroom_id
     WHERE m.intern_user_id = ? AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'
@@ -313,6 +343,11 @@ async function readAttendanceState(
     }
   }
 
+  if (membership?.location_required === 1 && membership.active_pin_count === 0
+    && (permittedAction === "TIME_IN" || permittedAction === "TIME_OUT")) {
+    actionBlockedReason = "LOCATION_SETUP_REQUIRED";
+  }
+
   return {
     membership,
     localClock: clock,
@@ -330,6 +365,9 @@ function requirePermittedAction(state: AttendanceState, action: AttendanceAction
     throw new RequestError(409, "ACTIVE_MEMBERSHIP_REQUIRED", "An active classroom membership is required.");
   }
   if (state.actionBlockedReason) {
+    if (state.actionBlockedReason === "LOCATION_SETUP_REQUIRED") {
+      throw new RequestError(409, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
+    }
     throw new RequestError(
       409,
       "ATTENDANCE_WEEKEND",
@@ -347,6 +385,79 @@ function requirePermittedAction(state: AttendanceState, action: AttendanceAction
     throw new RequestError(409, "ATTENDANCE_ACTION_NOT_ALLOWED", "That attendance action is not available in the current state.");
   }
   return state.membership;
+}
+
+async function throwIfLocationPolicyChanged(database: D1Database, membership: MembershipRow, pinId?: string): Promise<void> {
+  const current = await database.prepare(`SELECT c.location_required, c.location_policy_version,
+      EXISTS (SELECT 1 FROM membership_location_pins p JOIN classroom_location_slots s ON s.id=p.slot_id
+        WHERE p.membership_id=? AND p.revoked_at IS NULL AND s.active=1 AND s.classroom_id=c.id AND (? IS NULL OR p.id=?)) AS has_pin
+    FROM classrooms c WHERE c.id=?`).bind(membership.id, pinId ?? null, pinId ?? null, membership.classroom_id)
+    .first<{ location_required: number; location_policy_version: number; has_pin: number }>();
+  if (current && (current.location_required !== membership.location_required
+    || current.location_policy_version !== membership.location_policy_version
+    || (membership.location_required === 1 && current.has_pin === 0))) {
+    throw new RequestError(409, "POLICY_CHANGED", "The classroom location policy changed. Refresh your attendance and try again.");
+  }
+}
+
+function distanceMeters(latitudeA: number, longitudeA: number, latitudeB: number, longitudeB: number): number {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(latitudeB - latitudeA);
+  const longitudeDelta = radians(longitudeB - longitudeA);
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(latitudeA)) * Math.cos(radians(latitudeB)) * Math.sin(longitudeDelta / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, haversine)));
+}
+
+async function validateLocationForAttendance(
+  database: D1Database,
+  membership: MembershipRow,
+  location: AttendanceLocationCapture | undefined,
+  now: Date,
+): Promise<AttendanceLocationCheck> {
+  const pins = await database.prepare(`SELECT p.id, p.latitude, p.longitude, s.radius_m
+    FROM membership_location_pins p JOIN classroom_location_slots s ON s.id=p.slot_id
+    WHERE p.membership_id=? AND s.classroom_id=? AND p.revoked_at IS NULL AND s.active=1
+    ORDER BY p.created_at, p.id`).bind(membership.id, membership.classroom_id).all<EligibleLocationPin>();
+  if (!(pins.results?.length)) {
+    throw new RequestError(409, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
+  }
+  if (!location) {
+    throw new RequestError(422, "LOCATION_REQUIRED", "Allow location access and retry this attendance action.");
+  }
+  if (!Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90
+    || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180
+    || !Number.isFinite(location.accuracyM) || location.accuracyM < 0) {
+    throw new RequestError(422, "LOCATION_REQUIRED", "A valid current location is required for attendance.");
+  }
+  const capturedAt = Date.parse(location.capturedAt);
+  const age = now.getTime() - capturedAt;
+  if (!Number.isFinite(capturedAt) || age > MAX_LOCATION_AGE_MILLISECONDS || age < -MAX_LOCATION_FUTURE_SKEW_MILLISECONDS) {
+    throw new RequestError(422, "LOCATION_REQUIRED", "Your location is no longer current. Retry the attendance action.");
+  }
+  if (location.accuracyM > MAX_ATTENDANCE_LOCATION_ACCURACY_METERS) {
+    throw new RequestError(422, "LOCATION_ACCURACY_LOW", `Your device reports location accuracy of ${Math.ceil(location.accuracyM).toLocaleString()} m. Attendance requires a fresh reading with reported accuracy at or below ${MAX_ATTENDANCE_LOCATION_ACCURACY_METERS.toLocaleString()} m.`);
+  }
+
+  const distances = pins.results.map((pin) => ({
+    pin,
+    distanceM: distanceMeters(location.latitude, location.longitude, Number(pin.latitude), Number(pin.longitude)),
+  }));
+  const candidates = distances.filter(({ pin, distanceM }) => distanceM <= Number(pin.radius_m))
+    .sort((left, right) => left.distanceM - right.distanceM);
+  const match = candidates[0];
+  if (!match) {
+    const nearest = distances.sort((left, right) => left.distanceM - right.distanceM)[0];
+    throw new RequestError(422, "OUTSIDE_ALLOWED_LOCATION", `Your reported position is ${Math.ceil(nearest.distanceM).toLocaleString()} m from the nearest saved location, outside its ${Number(nearest.pin.radius_m).toLocaleString()} m attendance radius.`);
+  }
+  return {
+    pinId: match.pin.id,
+    distanceM: Math.ceil(match.distanceM),
+    accuracyM: Math.ceil(location.accuracyM),
+    radiusM: Number(match.pin.radius_m),
+    policyVersion: membership.location_policy_version,
+    checkedAt: now.toISOString(),
+  };
 }
 
 function localDateTimeValue(date: Date, timezone: string): string {
@@ -449,11 +560,15 @@ async function recordAttendanceAction(
   actor: AuthenticatedActor,
   action: AttendanceAction,
   requestId: string,
+  location?: AttendanceLocationCapture,
 ): Promise<AttendanceRecordDto> {
   const now = new Date();
   const nowIso = now.toISOString();
   const state = await readAttendanceState(environment, actor.userId, now);
   const membership = requirePermittedAction(state, action);
+  const locationCheck = membership.location_required === 1
+    ? await validateLocationForAttendance(environment.DB, membership, location, now)
+    : null;
   const attendanceId = action === "TIME_IN" ? crypto.randomUUID() : state.incompleteAttendance?.id;
   if (!attendanceId) throw new RequestError(409, "ATTENDANCE_ACTION_NOT_ALLOWED", "There is no open attendance record to close.");
 
@@ -499,6 +614,12 @@ async function recordAttendanceAction(
         INNER JOIN classrooms c ON c.id = m.classroom_id
         WHERE m.id = ? AND m.intern_user_id = ? AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'
           AND (? = 1 OR m.weekend_attendance_enabled = 1)
+          AND EXISTS (SELECT 1 FROM classrooms c WHERE c.id = m.classroom_id AND c.location_required = ? AND c.location_policy_version = ?)
+          AND (? = 0 OR EXISTS (
+            SELECT 1 FROM membership_location_pins p JOIN classroom_location_slots s ON s.id=p.slot_id
+            WHERE p.id=? AND p.membership_id=m.id AND p.revoked_at IS NULL AND s.active=1
+              AND s.classroom_id=c.id AND s.radius_m=?
+          ))
           AND NOT EXISTS (
             SELECT 1 FROM attendance_records WHERE intern_user_id = ? AND attendance_date = ?
           )
@@ -517,10 +638,34 @@ async function recordAttendanceAction(
         membership.id,
         actor.userId,
         isWeekday(state.localClock) ? 1 : 0,
+        membership.location_required,
+        membership.location_policy_version,
+        locationCheck ? 1 : 0,
+        locationCheck?.pinId ?? "",
+        locationCheck?.radiusM ?? 1000,
         actor.userId,
         state.localClock.date,
         actor.userId,
       ),
+      ...(locationCheck ? [environment.DB.prepare(`
+        INSERT INTO attendance_location_checks (
+          id, attendance_id, action, matched_pin_id, distance_m, accuracy_m, radius_m, policy_version, checked_at
+        )
+        SELECT ?, ?, 'TIME_IN', ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM attendance_records WHERE id=? AND created_at=?)
+          AND EXISTS (
+            SELECT 1 FROM membership_location_pins p
+            JOIN classroom_location_slots s ON s.id=p.slot_id
+            JOIN classroom_memberships m ON m.id=p.membership_id
+            JOIN classrooms c ON c.id=m.classroom_id
+            WHERE p.id=? AND p.membership_id=? AND p.revoked_at IS NULL AND s.active=1
+              AND s.radius_m=? AND c.location_required=1 AND c.location_policy_version=?
+          )
+      `).bind(
+        crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.distanceM,
+        locationCheck.accuracyM, locationCheck.radiusM, locationCheck.policyVersion, locationCheck.checkedAt,
+        attendanceId, nowIso, locationCheck.pinId, membership.id, locationCheck.radiusM, locationCheck.policyVersion,
+      )] : []),
       environment.DB.prepare(`
         INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
         SELECT ?, ?, 'ATTENDANCE_TIME_IN', 'ATTENDANCE', ?, ?, ?
@@ -541,6 +686,7 @@ async function recordAttendanceAction(
       throw new RequestError(409, "ATTENDANCE_ACTION_NOT_ALLOWED", "The prior open record changed. Refresh and try again.");
     }
     if (result[insertIndex].meta.changes !== 1) {
+      await throwIfLocationPolicyChanged(environment.DB, membership, locationCheck?.pinId);
       throw new RequestError(409, "ATTENDANCE_ACTION_NOT_ALLOWED", "That attendance action is not available in the current state.");
     }
     return readAttendanceById(environment.DB, attendanceId);
@@ -563,7 +709,7 @@ async function recordAttendanceAction(
     open.timezone,
     membership.weekend_attendance_enabled === 1,
   );
-  const result = await environment.DB.batch([
+  const timeoutStatements = [
     environment.DB.prepare(`
       UPDATE attendance_records
       SET time_out_at = ?, duration_minutes = ?, status = 'COMPLETE', updated_at = ?
@@ -576,6 +722,12 @@ async function recordAttendanceAction(
           WHERE m.id = attendance_records.membership_id AND m.intern_user_id = ?
             AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'
             AND (? = 1 OR m.weekend_attendance_enabled = 1)
+            AND c.location_required = ? AND c.location_policy_version = ?
+            AND (? = 0 OR EXISTS (
+              SELECT 1 FROM membership_location_pins p JOIN classroom_location_slots s ON s.id=p.slot_id
+              WHERE p.id=? AND p.membership_id=m.id AND p.revoked_at IS NULL AND s.active=1
+                AND s.classroom_id=c.id AND s.radius_m=?
+            ))
         )
     `).bind(
       nowIso,
@@ -588,7 +740,34 @@ async function recordAttendanceAction(
       nowIso,
       actor.userId,
       isWeekday(timeoutClock) ? 1 : 0,
+      membership.location_required,
+      membership.location_policy_version,
+      locationCheck ? 1 : 0,
+      locationCheck?.pinId ?? "",
+      locationCheck?.radiusM ?? 1000,
     ),
+    ...(locationCheck ? [environment.DB.prepare(`
+      INSERT INTO attendance_location_checks (
+        id, attendance_id, action, matched_pin_id, distance_m, accuracy_m, radius_m, policy_version, checked_at
+      )
+      SELECT ?, ?, 'TIME_OUT', ?, ?, ?, ?, ?, ?
+      WHERE EXISTS (
+        SELECT 1 FROM attendance_records
+        WHERE id=? AND status='COMPLETE' AND time_out_at=? AND updated_at=?
+      )
+        AND EXISTS (
+          SELECT 1 FROM membership_location_pins p
+          JOIN classroom_location_slots s ON s.id=p.slot_id
+          JOIN classroom_memberships m ON m.id=p.membership_id
+          JOIN classrooms c ON c.id=m.classroom_id
+          WHERE p.id=? AND p.membership_id=? AND p.revoked_at IS NULL AND s.active=1
+            AND s.radius_m=? AND c.location_required=1 AND c.location_policy_version=?
+        )
+    `).bind(
+      crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.distanceM,
+      locationCheck.accuracyM, locationCheck.radiusM, locationCheck.policyVersion, locationCheck.checkedAt,
+      attendanceId, nowIso, nowIso, locationCheck.pinId, membership.id, locationCheck.radiusM, locationCheck.policyVersion,
+    )] : []),
     environment.DB.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
       SELECT ?, ?, 'ATTENDANCE_TIME_OUT', 'ATTENDANCE', ?, ?, ?
@@ -606,8 +785,10 @@ async function recordAttendanceAction(
       nowIso,
       nowIso,
     ),
-  ]);
+  ];
+  const result = await environment.DB.batch(timeoutStatements);
   if (result[0].meta.changes !== 1) {
+    await throwIfLocationPolicyChanged(environment.DB, membership, locationCheck?.pinId);
     throw new RequestError(409, "ATTENDANCE_ACTION_NOT_ALLOWED", "That attendance action is not available in the current state.");
   }
   return readAttendanceById(environment.DB, attendanceId);
@@ -618,9 +799,10 @@ export async function recordInternAttendanceAction(
   actor: AuthenticatedActor,
   action: AttendanceAction,
   requestId: string,
+  location?: AttendanceLocationCapture,
 ): Promise<AttendanceRecordDto> {
   requireRole(actor, "INTERN");
-  return recordAttendanceAction(environment, actor, action, requestId);
+  return recordAttendanceAction(environment, actor, action, requestId, location);
 }
 
 export async function undoInternAttendanceTimeIn(
@@ -792,7 +974,7 @@ export async function reviewInstructorAttendanceCorrection(
   feedback: string,
   requestId: string,
 ): Promise<AttendanceRecordDto> {
-  requireRole(actor, "INSTRUCTOR");
+  await requireInstructorClassroomAccess(environment.DB, actor, classroomId, "REVIEW");
   const review = await environment.DB.prepare(`
     SELECT a.id, a.intern_user_id, a.attendance_date, a.time_in_at, a.time_out_at, a.timezone,
       r.id AS correction_id, r.original_time_in_snapshot, r.original_time_out_snapshot,
@@ -801,11 +983,14 @@ export async function reviewInstructorAttendanceCorrection(
     INNER JOIN classroom_memberships m ON m.id = a.membership_id
     INNER JOIN classrooms c ON c.id = m.classroom_id
     INNER JOIN dtr_correction_requests r ON r.attendance_id = a.id
-    WHERE a.id = ? AND c.id = ? AND c.instructor_user_id = ?
+    WHERE a.id = ? AND c.id = ? AND (c.instructor_user_id = ? OR EXISTS (
+      SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+        AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+    ))
       AND r.status = 'PENDING'
     ORDER BY r.created_at DESC, r.rowid DESC
     LIMIT 1
-  `).bind(attendanceId, classroomId, actor.userId).first<{
+  `).bind(attendanceId, classroomId, actor.userId, actor.userId).first<{
     id: string;
     intern_user_id: string;
     attendance_date: string;
@@ -833,8 +1018,14 @@ export async function reviewInstructorAttendanceCorrection(
         WHERE id = ? AND attendance_id = ? AND status = 'PENDING'
           AND EXISTS (
             SELECT 1 FROM attendance_records a
+            INNER JOIN classroom_memberships m ON m.id = a.membership_id
+            INNER JOIN classrooms c ON c.id = m.classroom_id
             WHERE a.id = ? AND a.intern_user_id = ?
               AND a.time_in_at = ? AND a.time_out_at IS ?
+              AND (c.instructor_user_id = ? OR EXISTS (
+                SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+                  AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+              ))
           )
       `).bind(
         normalizedFeedback || null,
@@ -846,6 +1037,8 @@ export async function reviewInstructorAttendanceCorrection(
         review.intern_user_id,
         review.original_time_in_snapshot,
         review.original_time_out_snapshot,
+        actor.userId,
+        actor.userId,
       ),
       environment.DB.prepare(`
         INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
@@ -887,6 +1080,13 @@ export async function reviewInstructorAttendanceCorrection(
           SELECT 1 FROM dtr_correction_requests
           WHERE id = ? AND attendance_id = ? AND status = 'PENDING'
         )
+        AND EXISTS (
+          SELECT 1 FROM classroom_memberships m INNER JOIN classrooms c ON c.id = m.classroom_id
+          WHERE m.id = attendance_records.membership_id AND (c.instructor_user_id = ? OR EXISTS (
+            SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
+              AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
+          ))
+        )
     `).bind(
       approvedTimeInAt,
       approvedTimeOutAt,
@@ -898,6 +1098,8 @@ export async function reviewInstructorAttendanceCorrection(
       review.original_time_out_snapshot,
       review.correction_id,
       attendanceId,
+      actor.userId,
+      actor.userId,
     ),
     environment.DB.prepare(`
       UPDATE dtr_correction_requests SET status = 'APPROVED', instructor_feedback = ?,
@@ -945,7 +1147,7 @@ export async function reviewInstructorAttendanceCorrection(
 export async function listInternAttendance(
   environment: AttendanceEnvironment,
   actor: AuthenticatedActor,
-  filters: { page: number; pageSize: number; dateFrom?: string; dateTo?: string; month?: string },
+  filters: { page: number; pageSize: number; dateFrom?: string; dateTo?: string; month?: string; status?: AttendanceStatus },
 ): Promise<{ attendance: InternAttendanceDto; pagination: PaginationMeta }> {
   requireRole(actor, "INTERN");
   const now = new Date();
@@ -959,8 +1161,10 @@ export async function listInternAttendance(
   }
   const where: string[] = ["a.intern_user_id = ?"];
   const values: (string | number)[] = [actor.userId];
-  where.push("substr(a.attendance_date, 1, 7) = ?");
-  values.push(selectedMonth);
+  if (!filters.dateFrom && !filters.dateTo) {
+    where.push("substr(a.attendance_date, 1, 7) = ?");
+    values.push(selectedMonth);
+  }
   if (filters.dateFrom) {
     where.push("a.attendance_date >= ?");
     values.push(filters.dateFrom);
@@ -968,6 +1172,10 @@ export async function listInternAttendance(
   if (filters.dateTo) {
     where.push("a.attendance_date <= ?");
     values.push(filters.dateTo);
+  }
+  if (filters.status) {
+    where.push("a.status = ?");
+    values.push(filters.status);
   }
   const whereSql = where.join(" AND ");
   const [countRow, recordsResult, summaryRow, weekRows, lastRecordRow] = await Promise.all([
@@ -1050,6 +1258,9 @@ export async function listInternAttendance(
           classroomId: state.membership.classroom_id,
           classroomName: state.membership.classroom_name,
           weekendAttendanceEnabled: state.membership.weekend_attendance_enabled === 1,
+          locationRequired: state.membership.location_required === 1,
+          registeredSlotCount: state.membership.registered_slot_count,
+          activePinCount: state.membership.active_pin_count,
         }
         : null,
       currentAttendance: state.currentAttendance ? toAttendanceDto(state.currentAttendance) : null,
@@ -1101,11 +1312,7 @@ export async function listInstructorAttendance(
   pagination: PaginationMeta;
   summary: InstructorAttendanceSummaryDto;
 }> {
-  requireRole(actor, "INSTRUCTOR");
-  const ownedClassroom = await database.prepare(`
-    SELECT id FROM classrooms WHERE id = ? AND instructor_user_id = ?
-  `).bind(classroomId, actor.userId).first<{ id: string }>();
-  if (!ownedClassroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  await requireInstructorClassroomAccess(database, actor, classroomId);
 
   const where: string[] = ["a.membership_id IN (SELECT m.id FROM classroom_memberships m WHERE m.classroom_id = ?)"];
   const values: (string | number)[] = [classroomId];
@@ -1139,9 +1346,11 @@ export async function listInstructorAttendance(
       SELECT r2.id FROM dtr_correction_requests r2
       WHERE r2.attendance_id = a.id ORDER BY r2.created_at DESC, r2.rowid DESC LIMIT 1
     )
-    WHERE c.id = ? AND c.instructor_user_id = ? AND ${whereSql}
+    WHERE c.id = ? AND (c.instructor_user_id = ? OR EXISTS (
+      SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'
+    )) AND ${whereSql}
   `;
-  const boundValues = [classroomId, actor.userId, ...values];
+  const boundValues = [classroomId, actor.userId, actor.userId, ...values];
   const today = localClock(new Date(), timezone).date;
   const [countRow, recordsResult, summaryRow] = await Promise.all([
     database.prepare(`SELECT COUNT(*) AS total ${from}`)

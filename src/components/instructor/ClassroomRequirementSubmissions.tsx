@@ -39,6 +39,7 @@ type SubmissionListResponse = {
     classroomId: string;
     title: string;
     classroomStatus: string;
+    permission: "OWNER" | "VIEW_ONLY" | "EDIT";
   };
   submissions: Submission[];
 };
@@ -216,9 +217,9 @@ export function ClassroomRequirementSubmissions({
                 >
                   Download all
                 </ButtonLink>
-                <Button type="button" variant="success" onClick={() => setApproveAllOpen(true)}>
+                {requirement?.permission !== "VIEW_ONLY" && <Button type="button" variant="success" onClick={() => setApproveAllOpen(true)}>
                   Approve all
-                </Button>
+                </Button>}
               </div>
             )}
           </div>
@@ -258,7 +259,7 @@ export function ClassroomRequirementSubmissions({
                     </td>
                     <td className="whitespace-nowrap">{formatDateTime(submission.reviewedAt, "—")}</td>
                     <td>
-                      {(submission.status === "SUBMITTED" || submission.status === "ACCEPTED") && classroomActive ? (
+                      {requirement?.permission !== "VIEW_ONLY" && (submission.status === "SUBMITTED" || submission.status === "ACCEPTED") && classroomActive ? (
                         <Button
                           type="button"
                           variant="secondary"
@@ -289,8 +290,8 @@ export function ClassroomRequirementSubmissions({
         actions={
           <>
             <Button type="button" variant="secondary" disabled={reviewingAction} onClick={() => { setReviewing(null); setFeedback(""); }}>Cancel</Button>
-            <Button type="button" variant="danger" loading={reviewingAction} disabled={reviewingAction} onClick={() => void submitReview("NEEDS_REVISION")}>Request revision</Button>
-            {reviewing?.status !== "ACCEPTED" && (
+            {requirement?.permission !== "VIEW_ONLY" && <Button type="button" variant="danger" loading={reviewingAction} disabled={reviewingAction} onClick={() => void submitReview("NEEDS_REVISION")}>Request revision</Button>}
+            {requirement?.permission !== "VIEW_ONLY" && reviewing?.status !== "ACCEPTED" && (
               <Button type="button" variant="success" loading={reviewingAction} disabled={reviewingAction} onClick={() => void submitReview("ACCEPTED")}>Accept submission</Button>
             )}
           </>

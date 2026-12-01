@@ -1,8 +1,6 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
-  classroomMemberships,
   classrooms,
-  dailyAccomplishmentReports,
   fileAssets,
   fileDeletionJobs,
   fileUploadIntents,
@@ -171,16 +169,14 @@ async function authorizeUploadParent(
 
   if (purpose === "DAILY_REPORT_ATTACHMENT") {
     requireRole(actor, "INTERN");
-    const [record] = await database
-      .select({ id: dailyAccomplishmentReports.id })
-      .from(dailyAccomplishmentReports)
-      .innerJoin(classroomMemberships, eq(classroomMemberships.id, dailyAccomplishmentReports.membershipId))
-      .where(and(
-        eq(dailyAccomplishmentReports.id, parentId),
-        eq(classroomMemberships.internUserId, actor.userId),
-        or(eq(dailyAccomplishmentReports.status, "DRAFT"), eq(dailyAccomplishmentReports.status, "NEEDS_REVISION")),
-      ))
-      .limit(1);
+    const record = await environment.DB.prepare(`
+      SELECT a.id FROM attendance_records a
+      INNER JOIN classroom_memberships cm ON cm.id = a.membership_id
+      LEFT JOIN daily_accomplishment_reports d ON d.attendance_id = a.id AND d.membership_id = a.membership_id
+      WHERE a.id = ? AND cm.intern_user_id = ? AND a.status = 'COMPLETE' AND a.time_out_at IS NOT NULL
+        AND (d.id IS NULL OR d.status IN ('DRAFT', 'NEEDS_REVISION'))
+      LIMIT 1
+    `).bind(parentId, actor.userId).first<{ id: string }>();
     if (!record) notPermitted();
     return parentId;
   }
@@ -446,7 +442,7 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
   const db = environment.DB;
   if (asset.category === "CLASSROOM_IMAGE") {
     if (actor.role === "INSTRUCTOR") {
-      const row = await db.prepare(`SELECT id FROM classrooms WHERE image_file_id = ? AND instructor_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
+      const row = await db.prepare(`SELECT c.id FROM classrooms c WHERE c.image_file_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) LIMIT 1`).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
     const row = await db.prepare(`SELECT cm.id FROM classrooms c INNER JOIN classroom_memberships cm ON cm.classroom_id = c.id WHERE c.image_file_id = ? AND cm.intern_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
@@ -458,8 +454,8 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
         SELECT cm.id FROM intern_profiles p
         INNER JOIN classroom_memberships cm ON cm.intern_user_id = p.user_id AND cm.status = 'ACTIVE'
         INNER JOIN classrooms c ON c.id = cm.classroom_id
-        WHERE p.profile_file_id = ? AND c.instructor_user_id = ? LIMIT 1
-      `).bind(asset.id, actor.userId).first<{ id: string }>();
+        WHERE p.profile_file_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) LIMIT 1
+      `).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
     const row = await db.prepare(`
@@ -472,7 +468,7 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
   }
   if (asset.category === "REQUIREMENT_TEMPLATE") {
     if (actor.role === "INSTRUCTOR") {
-      const row = await db.prepare(`SELECT r.id FROM requirements r INNER JOIN classrooms c ON c.id = r.classroom_id WHERE r.template_file_id = ? AND c.instructor_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
+      const row = await db.prepare(`SELECT r.id FROM requirements r INNER JOIN classrooms c ON c.id = r.classroom_id WHERE r.template_file_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) LIMIT 1`).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
     const row = await db.prepare(`SELECT r.id FROM requirements r INNER JOIN classroom_memberships cm ON cm.classroom_id = r.classroom_id WHERE r.template_file_id = ? AND cm.intern_user_id = ? AND cm.status = 'ACTIVE' LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
@@ -483,7 +479,7 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
       const row = await db.prepare(`SELECT rs.id FROM requirement_submission_files rsf INNER JOIN requirement_submissions rs ON rs.id = rsf.submission_id INNER JOIN classroom_memberships cm ON cm.id = rs.membership_id WHERE rsf.file_id = ? AND cm.intern_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
-    const row = await db.prepare(`SELECT rs.id FROM requirement_submission_files rsf INNER JOIN requirement_submissions rs ON rs.id = rsf.submission_id INNER JOIN classroom_memberships cm ON cm.id = rs.membership_id INNER JOIN classrooms c ON c.id = cm.classroom_id WHERE rsf.file_id = ? AND c.instructor_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
+    const row = await db.prepare(`SELECT rs.id FROM requirement_submission_files rsf INNER JOIN requirement_submissions rs ON rs.id = rsf.submission_id INNER JOIN classroom_memberships cm ON cm.id = rs.membership_id INNER JOIN classrooms c ON c.id = cm.classroom_id WHERE rsf.file_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) LIMIT 1`).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
     return Boolean(row);
   }
   if (asset.category === "DAILY_REPORT_ATTACHMENT") {
@@ -491,7 +487,7 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
       const row = await db.prepare(`SELECT d.id FROM daily_report_version_files f INNER JOIN daily_accomplishment_reports d ON d.id = f.daily_report_id INNER JOIN classroom_memberships cm ON cm.id = d.membership_id WHERE f.file_id = ? AND cm.intern_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
-    const row = await db.prepare(`SELECT d.id FROM daily_report_version_files f INNER JOIN daily_accomplishment_reports d ON d.id = f.daily_report_id INNER JOIN classroom_memberships cm ON cm.id = d.membership_id INNER JOIN classrooms c ON c.id = cm.classroom_id WHERE f.file_id = ? AND c.instructor_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
+    const row = await db.prepare(`SELECT d.id FROM daily_report_version_files f INNER JOIN daily_accomplishment_reports d ON d.id = f.daily_report_id INNER JOIN classroom_memberships cm ON cm.id = d.membership_id INNER JOIN classrooms c ON c.id = cm.classroom_id WHERE f.file_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) LIMIT 1`).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
     return Boolean(row);
   }
   if (asset.category === "ANNOUNCEMENT_ATTACHMENT") {
@@ -501,9 +497,9 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
         FROM announcement_files af
         INNER JOIN announcements a ON a.id = af.announcement_id
         INNER JOIN classrooms c ON c.id = a.classroom_id
-        WHERE af.file_id = ? AND c.instructor_user_id = ?
+        WHERE af.file_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
         LIMIT 1
-      `).bind(asset.id, actor.userId).first<{ id: string }>();
+      `).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
     const row = await db.prepare(`
@@ -524,7 +520,7 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
       const row = await db.prepare(`SELECT w.id FROM weekly_accomplishment_reports w INNER JOIN classroom_memberships cm ON cm.id = w.membership_id WHERE w.generated_file_id = ? AND cm.intern_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
-    const row = await db.prepare(`SELECT w.id FROM weekly_accomplishment_reports w INNER JOIN classroom_memberships cm ON cm.id = w.membership_id INNER JOIN classrooms c ON c.id = cm.classroom_id WHERE w.generated_file_id = ? AND c.instructor_user_id = ? LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
+    const row = await db.prepare(`SELECT w.id FROM weekly_accomplishment_reports w INNER JOIN classroom_memberships cm ON cm.id = w.membership_id INNER JOIN classrooms c ON c.id = cm.classroom_id WHERE w.generated_file_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) LIMIT 1`).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
     return Boolean(row);
   }
   return false;

@@ -1,22 +1,68 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Card, EmptyState, Input, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
 import type {
   AttendanceAction,
+  AttendanceLocationCapture,
   AttendanceRecordDto,
   AttendanceStatus,
   InternAttendanceDto,
   PaginationMeta,
 } from "@/shared/api";
+import { MAX_ATTENDANCE_LOCATION_ACCURACY_METERS } from "@/shared/api";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatDate, formatDateTimeInput, formatTime } from "@/shared/date-format";
 
 const PAGE_SIZE = 20;
 const EMPTY_PAGINATION: PaginationMeta = { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 };
+
+class LocationAccuracyError extends Error {
+  constructor(accuracyM: number) {
+    super(`Your device reports location accuracy of ${Math.ceil(accuracyM).toLocaleString()} m. Turn on device Location Services and Precise Location, then retry. If you are using a desktop without GPS, try a GPS-enabled device.`);
+    this.name = "LocationAccuracyError";
+  }
+}
+
+function captureFreshLocation(): Promise<AttendanceLocationCapture> {
+  if (!window.isSecureContext) return Promise.reject(new Error("Location access requires HTTPS or localhost."));
+  if (!navigator.geolocation) return Promise.reject(new Error("This browser does not support location access."));
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude, accuracy } = position.coords;
+        const capturedAt = new Date(position.timestamp);
+        const age = Date.now() - capturedAt.getTime();
+        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+          || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+          || !Number.isFinite(accuracy) || accuracy < 0 || !Number.isFinite(capturedAt.getTime())) {
+          reject(new Error("The browser returned an invalid location. Retry the attendance action."));
+          return;
+        }
+        if (age > 60_000 || age < -5_000) {
+          reject(new Error("Your location is no longer current. Retry the attendance action."));
+          return;
+        }
+        if (accuracy > MAX_ATTENDANCE_LOCATION_ACCURACY_METERS) {
+          reject(new LocationAccuracyError(accuracy));
+          return;
+        }
+        resolve({ latitude, longitude, accuracyM: accuracy, capturedAt: capturedAt.toISOString() });
+      },
+      (error) => reject(new Error(
+          error.code === error.PERMISSION_DENIED
+            ? "Location permission was denied. Allow it in this site’s browser permissions, then retry. Also check that your device’s location services are on."
+            : error.code === error.TIMEOUT
+              ? "Getting your current location timed out. Retry the attendance action."
+              : "Your current location is unavailable. Check your device’s location services and retry.",
+        )),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
+    );
+  });
+}
 
 function attendanceStatus(status: AttendanceStatus): { label: string; variant: "success" | "warning" | "danger" } {
   if (status === "OPEN") return { label: "Open", variant: "warning" };
@@ -43,18 +89,6 @@ function formatLongDate(value: string, timezone: string): string {
     day: "numeric",
     year: "numeric",
   }).format(new Date(value));
-}
-
-function formatMonth(value: string): string {
-  const [year, month] = value.split("-").map(Number);
-  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" })
-    .format(new Date(Date.UTC(year, month - 1, 1)));
-}
-
-function shiftMonth(value: string, offset: number): string {
-  const [year, month] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1 + offset, 1));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 function mondayOfWeek(value: string): string {
@@ -88,7 +122,16 @@ function greetingFor(value: string, timezone: string): string {
 }
 
 function errorMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof ApiError)) return fallback;
+  if (!(error instanceof ApiError)) return error instanceof Error ? error.message || fallback : fallback;
+  if (error.code === "LOCATION_SETUP_REQUIRED") return "Set up an instructor-approved location in My Class before recording attendance.";
+  if (error.code === "LOCATION_REQUIRED") return error.serverMessage ?? "A fresh location is required. Allow location access for this site and retry.";
+  if (error.code === "LOCATION_ACCURACY_LOW") return error.serverMessage ?? error.message;
+  if (error.code === "VALIDATION_FAILED") {
+    const details = Object.values(error.fields);
+    return details.length ? details.join(" ") : error.serverMessage ?? error.message;
+  }
+  if (error.code === "OUTSIDE_ALLOWED_LOCATION") return error.serverMessage ?? error.message;
+  if (error.code === "POLICY_CHANGED") return "The classroom location policy changed. Refresh attendance and try again.";
   if (error.code === "RATE_LIMITED") return "Please wait before submitting another attendance action.";
   if (error.code === "ATTENDANCE_WEEKEND") return "Weekend attendance is disabled for this classroom.";
   if (error.code === "ACTIVE_MEMBERSHIP_REQUIRED") return "An active classroom membership is required to record attendance.";
@@ -99,11 +142,12 @@ function errorMessage(error: unknown, fallback: string): string {
   return error.message || fallback;
 }
 
-export function InternDtr() {
+export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
   const [attendance, setAttendance] = useState<InternAttendanceDto | null>(null);
   const [pagination, setPagination] = useState(EMPTY_PAGINATION);
   const [page, setPage] = useState(1);
   const [selectedMonth, setSelectedMonth] = useState("");
+  const [statusFilter, setStatusFilter] = useState<AttendanceStatus | "">("");
   const [confirmationAction, setConfirmationAction] = useState<AttendanceAction | null>(null);
   const [correctionTarget, setCorrectionTarget] = useState<AttendanceRecordDto | null>(null);
   const [requestedTimeInLocal, setRequestedTimeInLocal] = useState("");
@@ -115,12 +159,18 @@ export function InternDtr() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+  const locationAccuracyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [displayTime, setDisplayTime] = useState<number | null>(null);
+
+  useEffect(() => () => {
+    if (locationAccuracyTimer.current !== null) clearTimeout(locationAccuracyTimer.current);
+  }, []);
 
   const load = useCallback(async (): Promise<InternAttendanceDto | null> => {
     setLoadError("");
     const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
     if (selectedMonth) params.set("month", selectedMonth);
+    if (statusFilter) params.set("status", statusFilter);
     try {
       const response = await apiRequest<InternAttendanceDto>(`/api/v1/intern/attendance?${params}`);
       setAttendance(response.data);
@@ -132,7 +182,7 @@ export function InternDtr() {
     } finally {
       setLoading(false);
     }
-  }, [page, selectedMonth]);
+  }, [page, selectedMonth, statusFilter]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -172,6 +222,10 @@ export function InternDtr() {
     setActionMessage("");
     const refreshed = await load();
     if (!refreshed) return;
+    if (refreshed.actionBlockedReason === "LOCATION_SETUP_REQUIRED") {
+      setActionError("Set up an instructor-approved location in My Class before recording attendance.");
+      return;
+    }
     if (refreshed.permittedAction !== action) {
       setActionError("Your attendance state changed. Refresh the page and try again.");
       return;
@@ -186,7 +240,11 @@ export function InternDtr() {
     setSubmitting(true);
     try {
       const path = confirmationAction === "TIME_IN" ? "time-in" : "time-out";
-      await apiRequest<AttendanceRecordDto>(`/api/v1/intern/attendance/${path}`, { method: "POST" });
+      const location = attendance?.activeMembership?.locationRequired ? await captureFreshLocation() : undefined;
+      await apiRequest<AttendanceRecordDto>(`/api/v1/intern/attendance/${path}`, {
+        method: "POST",
+        body: location ? { location } : {},
+      });
       setActionMessage(confirmationAction === "TIME_IN"
         ? "Time In recorded. You can undo it for 30 seconds."
         : "Time Out recorded.");
@@ -194,7 +252,20 @@ export function InternDtr() {
       setLoading(true);
       await load();
     } catch (error) {
-      setActionError(errorMessage(error, "Unable to record attendance. Please try again."));
+      if (error instanceof LocationAccuracyError || (error instanceof ApiError && error.code === "LOCATION_ACCURACY_LOW")) {
+        const message = error instanceof LocationAccuracyError
+          ? error.message
+          : errorMessage(error, "Your location accuracy is too low. Enable device location services and retry.");
+        setActionError(message);
+        if (locationAccuracyTimer.current !== null) clearTimeout(locationAccuracyTimer.current);
+        locationAccuracyTimer.current = setTimeout(() => {
+          locationAccuracyTimer.current = null;
+          setActionError((current) => current === message ? "" : current);
+        }, 5_000);
+      } else {
+        setActionError(errorMessage(error, "Unable to record attendance. Please try again."));
+      }
+      if (error instanceof ApiError && error.code === "POLICY_CHANGED") void load();
     } finally {
       setSubmitting(false);
     }
@@ -272,10 +343,17 @@ export function InternDtr() {
 
   return (
     <section>
-      <PageTitle
-        title="Daily Time Record"
-        description={`${displayTimestamp ? greetingFor(displayTimestamp, attendance?.timezone ?? "Asia/Manila") : "Welcome"}, ${attendance?.internFirstName ?? "Intern"}. Time in, time out, and check your rendered hours.`}
-      />
+      {historyOnly ? (
+        <header className="mb-4">
+          <h2 className="ui-heading-2 text-slate-950">Attendance Log</h2>
+          <p className="mt-1 text-sm text-slate-600">Review your recorded time in and time out, rendered hours, and attendance status.</p>
+        </header>
+      ) : (
+        <PageTitle
+          title="Daily Time Record"
+          description={`${displayTimestamp ? greetingFor(displayTimestamp, attendance?.timezone ?? "Asia/Manila") : "Welcome"}, ${attendance?.internFirstName ?? "Intern"}. Time in, time out, and check your rendered hours.`}
+        />
+      )}
       {loading && !attendance ? (
         <p role="status" className="py-8 text-slate-600">Loading attendance…</p>
       ) : loadError && !attendance ? (
@@ -285,6 +363,7 @@ export function InternDtr() {
         </Alert>
       ) : attendance ? (
         <div className="space-y-6">
+          {!historyOnly && <>
           <div className="grid gap-4 lg:grid-cols-[1.4fr_0.85fr]">
             <Card className="relative flex min-h-[22rem] flex-col overflow-hidden bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-100 px-5 py-5 sm:px-6">
               <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-white/40" />
@@ -311,6 +390,11 @@ export function InternDtr() {
                   </span>
                 </p>
               )}
+              {attendance.activeMembership?.locationRequired && (
+                <p className="relative z-10 mt-1 text-center text-xs text-amber-800">
+                  A fresh device location is checked against your classroom radius for each action.
+                </p>
+              )}
 
               <div className="relative z-10 mt-4 text-center">
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-600">Current Time</p>
@@ -328,7 +412,7 @@ export function InternDtr() {
                     className="w-full"
                     type="button"
                     variant="primary"
-                    disabled={submitting}
+                    disabled={submitting || attendance.actionBlockedReason === "LOCATION_SETUP_REQUIRED"}
                     onClick={() => { void openActionDialog("TIME_IN"); }}
                   >
                     <span className="flex items-center justify-center gap-2">
@@ -345,7 +429,7 @@ export function InternDtr() {
                     className="w-full !bg-orange-700 hover:!bg-orange-800"
                     type="button"
                     variant="primary"
-                    disabled={submitting || permittedAction !== "TIME_OUT"}
+                    disabled={submitting || permittedAction !== "TIME_OUT" || attendance.actionBlockedReason === "LOCATION_SETUP_REQUIRED"}
                     onClick={() => { void openActionDialog("TIME_OUT"); }}
                   >
                     <span className="flex items-center justify-center gap-2">
@@ -361,9 +445,10 @@ export function InternDtr() {
                   <p className="text-center text-sm text-slate-600">Join an active classroom before recording attendance.</p>
                 )}
                 {attendance.actionBlockedReason === "WEEKEND_ATTENDANCE_DISABLED" && (
-                  <p role="status" className="text-center text-sm text-amber-800">
-                   
-                  </p>
+                  <p role="status" className="text-center text-sm text-amber-800">Weekend attendance is disabled for this classroom.</p>
+                )}
+                {attendance.actionBlockedReason === "LOCATION_SETUP_REQUIRED" && (
+                  <p role="status" className="text-center text-sm text-amber-800">Set up a location in My Class before recording attendance.</p>
                 )}
                 {permittedAction === "REQUEST_TIMEOUT_REVIEW" && (
                   <p className="text-center text-sm text-amber-800">This time-out needs Instructor approval. Request a correction from your attendance log.</p>
@@ -380,7 +465,7 @@ export function InternDtr() {
                     </Button>
                   </div>
                 )}
-                {actionError && <Alert error><p>{actionError}</p></Alert>}
+                {actionError && !confirmationAction && <Alert error><p>{actionError}</p></Alert>}
                 {actionMessage && <Alert><p>{actionMessage}</p></Alert>}
               </div>
 
@@ -427,48 +512,57 @@ export function InternDtr() {
               </div>
             </Card>
           </div>
+          </>}
 
           {loadError && <Alert error><p>{loadError}</p></Alert>}
 
-          <section aria-labelledby="attendance-history-heading" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="attendance-history-heading" className="ui-heading-3 text-slate-950">Attendance Log</h2>
-              <div className="flex items-center gap-2">
-                <Button
-                  aria-label="Previous month"
-                  className="min-h-8 px-2 py-1"
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setPage(1);
-                    setSelectedMonth(shiftMonth(selectedMonth || attendance.selectedMonth, -1));
-                  }}
-                >
-                  <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="m15 18-6-6 6-6" />
-                  </svg>
-                </Button>
-                <span className="min-w-28 text-center text-xs font-medium text-slate-800">
-                  {formatMonth(selectedMonth || attendance.selectedMonth)}
-                </span>
-                <Button
-                  aria-label="Next month"
-                  className="min-h-8 px-2 py-1"
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setPage(1);
-                    setSelectedMonth(shiftMonth(selectedMonth || attendance.selectedMonth, 1));
-                  }}
-                >
-                  <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="m9 18 6-6-6-6" />
-                  </svg>
-                </Button>
+          <section
+            aria-labelledby={historyOnly ? undefined : "attendance-history-heading"}
+            aria-label={historyOnly ? "Attendance Log" : undefined}
+            className="space-y-4"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              {!historyOnly && <h2 id="attendance-history-heading" className="ui-heading-3 text-slate-950">Attendance Log</h2>}
+              <div className={`ml-auto grid w-full gap-3 ${historyOnly ? "sm:w-64" : "sm:w-[26rem] sm:grid-cols-2"}`}>
+                <div>
+                  <label className="sr-only" htmlFor="attendance-month-filter">Month</label>
+                  <input
+                    id="attendance-month-filter"
+                    aria-label="Month"
+                    className="block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm focus-visible:border-blue-600"
+                    type="month"
+                    value={selectedMonth || attendance?.selectedMonth || ""}
+                    onChange={(event) => { setPage(1); setSelectedMonth(event.target.value); }}
+                  />
+                </div>
+                {!historyOnly && (
+                  <label className="block">
+                    <span className="sr-only">Status</span>
+                    <select
+                      aria-label="Status"
+                      className="block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 shadow-sm focus-visible:border-blue-600"
+                      value={statusFilter}
+                      onChange={(event) => { setPage(1); setStatusFilter(event.target.value as AttendanceStatus | ""); }}
+                    >
+                      <option value="">All statuses</option>
+                      <option value="OPEN">Open</option>
+                      <option value="COMPLETE">Complete</option>
+                      <option value="FLAGGED">Flagged</option>
+                    </select>
+                  </label>
+                )}
               </div>
             </div>
+            {!historyOnly && statusFilter && (
+              <div className="flex justify-end">
+                <Button type="button" variant="secondary" onClick={() => { setPage(1); setStatusFilter(""); }}>Clear filters</Button>
+              </div>
+            )}
             {pagination.total === 0 ? (
-              <EmptyState title="No attendance records for this month" description="Choose another month or record attendance to see your DTR history." />
+              <EmptyState
+                title={statusFilter ? "No attendance records match these filters" : "No attendance records for this month"}
+                description={statusFilter ? "Adjust or clear your status filter to see more records." : "Choose another month or record attendance to see your DTR history."}
+              />
             ) : attendance.records.length === 0 ? (
               <EmptyState title="No records on this page" description="Choose another page or adjust the date range." />
             ) : (
@@ -525,10 +619,12 @@ export function InternDtr() {
           </section>
         </div>
       ) : null}
-      <Dialog
+      {!historyOnly && <Dialog
         open={confirmationAction !== null}
         title={confirmationAction === "TIME_IN" ? "Confirm time in" : "Confirm time out"}
-        description="Review the current campus time and attendance details before confirming."
+        description={attendance?.activeMembership?.locationRequired
+          ? "A fresh device location will be checked against your classroom radius when you confirm. Allow location access when your browser asks. If access was blocked before, change this site’s Location permission in your browser settings and retry."
+          : "Review the current campus time and attendance details before confirming."}
         onClose={() => { if (!submitting) setConfirmationAction(null); }}
         actions={
           <>
@@ -541,6 +637,11 @@ export function InternDtr() {
           </>
         }
       >
+        {submitting && attendance?.activeMembership?.locationRequired && (
+          <p role="status" className="mb-4 text-center text-sm text-slate-600">
+            Requesting a fresh location and checking it against your classroom radius.
+          </p>
+        )}
         {attendance && confirmationAction && (
           <div className="space-y-4">
             <div className="text-center">
@@ -586,6 +687,11 @@ export function InternDtr() {
                   </div>
                 </>
               )}
+              {actionError && (
+                <p role="alert" aria-live="assertive" className="border-t border-slate-200 px-4 py-3 font-medium text-red-700">
+                  {actionError}
+                </p>
+              )}
             </div>
             <p className="text-sm text-slate-600">
               {confirmationAction === "TIME_IN"
@@ -594,7 +700,7 @@ export function InternDtr() {
             </p>
           </div>
         )}
-      </Dialog>
+      </Dialog>}
       <Dialog
         open={correctionTarget !== null}
         title="Request attendance correction"

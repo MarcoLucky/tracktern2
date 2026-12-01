@@ -10,6 +10,7 @@ import { InternMyClass } from "../src/components/intern/InternMyClass";
 import { InternRequirementSubmission } from "../src/components/intern/InternRequirementSubmission";
 import { InternRequirements } from "../src/components/intern/InternRequirements";
 import { ClassroomAttendance } from "../src/components/instructor/ClassroomAttendance";
+import { InstructorClassrooms } from "../src/components/instructor/InstructorClassrooms";
 
 Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
   configurable: true,
@@ -35,6 +36,46 @@ function response(data: unknown, meta?: unknown): Response {
 }
 
 describe("classroom requirement and accomplishment views", () => {
+  it("shows pending assigned classroom invitations dimmed and accepts them", async () => {
+    const pending = {
+      id: "assigned-classroom", name: "Field Study", course: "BS Biology", targetMinutes: 6000,
+      semester: "First Semester", academicYear: "2026-2027", inviteCode: null, status: "ACTIVE",
+      accessType: "ASSIGNED", permission: "EDIT", invitationStatus: "PENDING", assignmentId: "assignment-a",
+    };
+    const accepted = { ...pending, invitationStatus: "ACCEPTED" };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response([pending]))
+      .mockResolvedValueOnce(response({ status: "ACCEPTED" }))
+      .mockResolvedValueOnce(response([accepted]));
+    vi.stubGlobal("fetch", fetch);
+    render(<InstructorClassrooms />);
+
+    const classroomHeading = await screen.findByRole("heading", { name: "Field Study" });
+    expect(classroomHeading.closest("li")?.querySelector(".opacity-60")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    expect(await screen.findByRole("link", { name: "Manage classroom" })).toBeTruthy();
+    expect(fetch.mock.calls[1]?.[1]).toMatchObject({ method: "POST" });
+  });
+
+  it("removes a pending classroom invitation after reject", async () => {
+    const pending = {
+      id: "assigned-classroom", name: "Field Study", course: "BS Biology", targetMinutes: 6000,
+      semester: "First Semester", academicYear: "2026-2027", inviteCode: null, status: "ACTIVE",
+      accessType: "ASSIGNED", permission: "VIEW_ONLY", invitationStatus: "PENDING", assignmentId: "assignment-a",
+    };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response([pending]))
+      .mockResolvedValueOnce(response({ status: "REJECTED" }))
+      .mockResolvedValueOnce(response([]));
+    vi.stubGlobal("fetch", fetch);
+    render(<InstructorClassrooms />);
+
+    await screen.findByRole("heading", { name: "Field Study" });
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(await screen.findByRole("heading", { name: "No classrooms yet" })).toBeTruthy();
+    expect(fetch.mock.calls[1]?.[1]).toMatchObject({ method: "POST" });
+  });
+
   it("sorts Intern requirements by due date and can sort by newest posted", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
       requirements: [
