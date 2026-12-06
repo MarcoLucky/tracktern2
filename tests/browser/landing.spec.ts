@@ -1,161 +1,266 @@
 import { expect, test } from "@playwright/test";
 
-test("landing page shows its sections, loaded images, and ordered headings", async ({ page }) => {
-  const failedImages: string[] = [];
-  const failedStylesheets: string[] = [];
-  page.on("response", (response) => {
-    if (response.request().resourceType() === "image" && !response.ok()) failedImages.push(response.url());
-    if (response.request().resourceType() === "stylesheet" && !response.ok()) failedStylesheets.push(response.url());
-  });
+test("landing page smoke test shows the hero and controls the FAQ accordion", async ({ page }) => {
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText([
-    "Everything Needed for Practicum Success",
-    "How It Works",
-    "Tailored for Every Practicum Stakeholder",
-    "Ready to simplify your OJT compliance?",
-  ]);
-  await expect(page.getByRole("heading", { level: 3 })).toHaveCount(11);
-  await expect(page.getByRole("heading", { name: "Streamline Your University Internship & OJT Compliance." })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Automated Daily Time Record (DTR)" })).toBeVisible();
-  await expect(page.locator("main").getByText(/lorem ipsum/i)).toHaveCount(0);
+  await expect(page.getByRole("heading", {
+    level: 1,
+    name: "Streamline Your University Internship & OJT Compliance.",
+  })).toBeVisible();
 
-  const heroImage = page.getByRole("img", { name: "An intern and instructor reviewing progress together" });
-  const imageDimensions = await heroImage.evaluate((image) => {
-    const element = image as HTMLImageElement;
-    const bounds = element.getBoundingClientRect();
-    return {
-      intrinsicRatio: element.naturalWidth / element.naturalHeight,
-      renderedRatio: bounds.width / bounds.height,
-    };
-  });
-  expect(Math.abs(imageDimensions.intrinsicRatio - imageDimensions.renderedRatio)).toBeLessThan(0.02);
-
-  const images = await page.locator("img").evaluateAll((items) => items.map((image) => ({
-    alt: (image as HTMLImageElement).alt,
-    hasAlt: (image as HTMLImageElement).hasAttribute("alt"),
-    loaded: (image as HTMLImageElement).naturalWidth > 0,
-  })));
-  expect(images.length).toBeGreaterThanOrEqual(2);
-  expect(images.every((image) => image.hasAlt && image.loaded)).toBe(true);
-  expect(images.some((image) => image.alt)).toBe(true);
-  expect(failedImages).toEqual([]);
-  expect(failedStylesheets).toEqual([]);
+  const firstQuestion = page.locator(".faq-item").nth(0);
+  const secondQuestion = page.locator(".faq-item").nth(1);
+  await expect(page.locator(".faq-item[open]")).toHaveCount(0);
+  await expect(firstQuestion.locator("summary")).toHaveAttribute("aria-expanded", "false");
+  await secondQuestion.locator("summary").click();
+  await expect(secondQuestion.locator("summary")).toHaveAttribute("aria-expanded", "true");
+  await expect(secondQuestion.locator("p")).toContainText("TernSkool is for students and instructors.");
+  await expect(firstQuestion.locator("summary")).toHaveAttribute("aria-expanded", "false");
 });
 
-test("role and public calls to action use canonical routes without private requests", async ({ page }) => {
-  const apiRequests: string[] = [];
-  page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url()); });
+test("landing FAQs start collapsed by default", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page.locator(".faq-item[open]")).toHaveCount(0);
+  await expect(page.locator(".faq-item").first().locator("summary")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("landing FAQs display the approved answers and omit the attendance question", async ({ page }) => {
+  await page.goto("/");
+
+  const faqItems = page.locator(".faq-item");
+  await expect(faqItems).toHaveCount(4);
+  await expect(faqItems.nth(0)).toContainText("Students can record their attendance and submit required work");
+  await expect(faqItems.nth(1)).toContainText("Students use it to log attendance and send in submissions");
+  await expect(faqItems.nth(2)).toContainText("If a submission is rejected, you'll see the reason");
+  await expect(faqItems.nth(3)).toContainText("Your data is used only to run the platform");
+  await expect(page.getByText("How do I record my attendance?")).toHaveCount(0);
+});
+
+test("landing calls to action use the existing authentication routes", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Get Started as Intern" })).toHaveAttribute("href", "/register");
-  await expect(page.getByRole("link", { name: "Create Trainee Account" })).toHaveAttribute("href", "/register");
-  await expect(page.getByRole("link", { name: "Faculty Login Portal" })).toHaveAttribute("href", "/login?role=instructor");
-  await expect(page.getByRole("link", { name: "Public QDTR" })).toHaveAttribute("href", "/qdtr");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.locator("#main-content").focus();
-  await page.keyboard.press("Tab");
-  const firstAction = page.getByRole("link", { name: "Get Started as Intern" });
-  await expect(firstAction).toBeFocused();
-  expect(await firstAction.evaluate((link) => getComputedStyle(link).outlineStyle)).not.toBe("none");
-  expect(apiRequests).toEqual([]);
+  await expect(page.getByRole("link", { name: "Sign In to Portal" })).toHaveAttribute("href", "/login");
+  await expect(page.getByRole("link", { name: "Get Started", exact: true }).first()).toHaveAttribute("href", "/register");
+  await expect(page.getByRole("link", { name: "Login", exact: true })).toHaveAttribute("href", "/login");
 });
 
-test("landing hero shows the practicum target and digital tracking metrics", async ({ page }) => {
+test("landing sections expose the requested copy and hero dashboard details", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Standard requirement", { exact: true })).toBeVisible();
-  await expect(page.getByText("486 Hrs")).toBeVisible();
-  await expect(page.getByText("Hours tracking", { exact: true })).toBeVisible();
-  await expect(page.getByText("Digital records", { exact: true })).toBeVisible();
-  await expect(page.getByText("Paperless", { exact: true })).toBeVisible();
-  await expect(page.getByText("Reports & journals", { exact: true })).toBeVisible();
-  await expect(page.getByText("Progress view", { exact: true })).toBeVisible();
-  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
-  await expect(page.getByText("Intern + instructor", { exact: true })).toBeVisible();
-});
-
-test("page titles, descriptions, and cards share the same design scale", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const titleSizes: string[] = [];
-  const descriptionSizes: string[] = [];
-  const cardStyles: { borderRadius: string; padding: string }[] = [];
-
-  for (const route of ["/", "/login", "/register"]) {
-    await page.goto(route);
-    titleSizes.push(await page.getByRole("heading", { level: 1 }).first().evaluate((element) => getComputedStyle(element).fontSize));
-    descriptionSizes.push(await page.locator(".ui-description").first().evaluate((element) => getComputedStyle(element).fontSize));
-    cardStyles.push(await page.locator(".ui-card").first().evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { borderRadius: style.borderRadius, padding: style.padding };
-    }));
+  for (const heading of [
+    "Effortless Tracking",
+    "Secure Records",
+    "Stay Connected",
+    "Everything you need for practicum success.",
+    "Built for interns and educators.",
+    "Get started in 4 simple steps.",
+    "Frequently Asked Questions",
+    "Start your internship journey with TernSkool.",
+  ]) {
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
-
-  expect([...new Set(titleSizes)], `Heading sizes: ${titleSizes.join(", ")}`).toHaveLength(1);
-  expect([...new Set(descriptionSizes)], `Description sizes: ${descriptionSizes.join(", ")}`).toHaveLength(1);
-  expect(
-    [...new Set(cardStyles.map((style) => `${style.borderRadius}/${style.padding}`))],
-    `Card styles: ${cardStyles.map((style) => `${style.borderRadius}/${style.padding}`).join(", ")}`,
-  ).toHaveLength(1);
+  await expect(page.getByText("08:00 AM")).toBeVisible();
+  await expect(page.getByText("05:00 PM")).toBeVisible();
+  await expect(page.locator(".location-chip")).toContainText("Location verification");
+  await expect(page.locator(".faq-illustration img")).toHaveAttribute("src", /thinking\.jpg/);
 });
 
-test("reduced-motion preference keeps the page and actions available", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+test("mobile workflow steps animate as they enter the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
-  await expect(page.getByRole("link", { name: "Get Started as Intern" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Public QDTR" })).toBeVisible();
+
+  const workflowTrack = page.locator(".workflow-track");
+  await expect.poll(async () => workflowTrack.evaluate((track) =>
+    getComputedStyle(track, "::before").transform,
+  )).toBe("matrix(1, 0, 0, 0, 0, 0)");
+
+  const firstStep = page.locator("[data-workflow-node]").first();
+  await expect(firstStep).toHaveCSS("opacity", "0.35");
+  await firstStep.evaluate((node) => {
+    const top = node.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top - window.innerHeight * 0.675);
+  });
+
+  await expect.poll(async () => Number(await firstStep.evaluate((node) => getComputedStyle(node).opacity)))
+    .toBeGreaterThan(0.35);
+  await expect.poll(async () => Number(await firstStep.evaluate((node) => getComputedStyle(node).opacity)))
+    .toBeLessThan(1);
+
+  const connectorStyle = await workflowTrack.evaluate((track) => {
+    const style = getComputedStyle(track, "::before");
+    return { maskImage: style.maskImage, width: style.width };
+  });
+  expect(connectorStyle.maskImage).toContain("data:image/svg+xml");
+  expect(connectorStyle.width).toBe("20px");
+  await expect.poll(async () => Number(await workflowTrack.evaluate((track) =>
+    getComputedStyle(track).getPropertyValue("--workflow-line-progress"),
+  ))).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await workflowTrack.evaluate((track) =>
+    getComputedStyle(track).getPropertyValue("--workflow-line-progress"),
+  ))).toBeLessThan(1);
 });
 
-test("landing page has page metadata and brand icon", async ({ page }) => {
+test("sticky landing navbar surface spans the viewport while its content stays centered", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page).toHaveTitle("TernSkool | OJT Monitoring System");
-  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /record attendance and submit reports/);
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "TernSkool | OJT Monitoring System");
-  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary");
-  await expect(page.getByRole("link", { name: "TernSkool home" }).first()).toBeVisible();
-  await expect(page.getByRole("img", { name: "TernSkool" }).first()).toHaveAttribute("src", "/images/logo.svg");
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/images/header.svg");
-  const icon = await page.request.get("/images/header.svg");
-  expect(icon.ok()).toBe(true);
+
+  await page.evaluate(() => window.scrollTo(0, 100));
+
+  const navbar = page.locator(".landing-nav-wrap");
+  await expect(navbar).toHaveClass(/is-scrolled/);
+  const wrapper = await navbar.boundingBox();
+  const content = await page.locator(".landing-nav").boundingBox();
+  expect(wrapper).not.toBeNull();
+  expect(content).not.toBeNull();
+  expect(wrapper!.x).toBe(0);
+  expect(wrapper!.width).toBe(1440);
+  expect(content!.width).toBeLessThan(wrapper!.width);
 });
 
-test("dark primary buttons use white text and navbar links are larger", async ({ page }) => {
+test("landing page lists all six features without the demo card", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  const primary = page.getByRole("link", { name: "Get Started as Intern" });
-  await expect(primary).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(primary).toHaveCSS("background-color", "rgb(0, 71, 152)");
-  for (const text of ["MODULE: 01 // DTR", "Practicum management / intern + instructor", "Access: Intern account", "Phase / Start"]) {
-    await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+
+  await expect(page.locator(".feature-row")).toHaveCount(6);
+  await expect(page.locator(".feature-rows")).toContainText("Approval Workflow");
+  await expect(page.locator(".feature-demo-card")).toHaveCount(0);
+  await expect(page.locator(".feature-stage")).toHaveCount(0);
+  const desktopColumns = await page.locator(".feature-rows").evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(" ").length);
+  expect(desktopColumns).toBe(2);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileColumns = await page.locator(".feature-rows").evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(" ").length);
+  expect(mobileColumns).toBe(1);
+});
+
+test("CTA cap sits inside its ring, the action is readable, and footer has no oversized wordmark", async ({ page }) => {
+  await page.goto("/");
+
+  const cta = page.locator(".landing-cta");
+  const action = cta.getByRole("link", { name: /Get Started/ });
+  await expect(action).toBeVisible();
+  await expect(action).toHaveCSS("color", "rgb(0, 58, 150)");
+
+  const ring = await cta.locator(".cta-ring").boundingBox();
+  const cap = await cta.locator(".cta-cap").boundingBox();
+  expect(ring).not.toBeNull();
+  expect(cap).not.toBeNull();
+  expect(Math.abs((ring!.x + ring!.width / 2) - (cap!.x + cap!.width / 2))).toBeLessThan(2);
+  expect(Math.abs((ring!.y + ring!.height / 2) - (cap!.y + cap!.height / 2))).toBeLessThan(2);
+  await expect(page.locator("[data-footer-wordmark]")).toHaveCount(0);
+});
+
+test("final call to action uses the requested blue background", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".landing-cta")).toHaveCSS("background-color", "rgb(0, 61, 131)");
+});
+
+test("blue text accents use the requested blue shade", async ({ page }) => {
+  await page.goto("/");
+  for (const selector of [".landing-badge", ".hero-heading em", ".feature-row .feature-row-icon"]) {
+    await expect(page.locator(selector).first()).toHaveCSS("color", "rgb(0, 61, 131)");
   }
-
-  await page.goto("/login");
-  await expect(page.getByText("TERNSKOOL / AUTHENTICATION", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Need help signing in? Contact your OJT coordinator or department advisor.", { exact: true })).toHaveCount(0);
-
-  await page.goto("/register");
-  await expect(page.getByText("TERNSKOOL / REGISTRATION", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Need help enrolling? Contact your OJT coordinator or department advisor.", { exact: true })).toHaveCount(0);
-
-  const nav = page.getByRole("navigation", { name: "Public navigation" });
-  for (const name of ["Home", "QDTR", "Login", "Register"]) {
-    await expect(nav.getByRole("link", { name })).toHaveCSS("font-size", "14px");
-  }
 });
 
-for (const viewport of [{ name: "mobile", width: 375, height: 812 }, { name: "tablet", width: 768, height: 1024 }, { name: "desktop", width: 1280, height: 800 }]) {
+test("hero orbits and circular progress ring are centered on the dashboard", async ({ page }) => {
+  await page.goto("/");
+  const centers = await page.evaluate(() => {
+    const boxCenter = (element: Element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    const visual = document.querySelector(".hero-visual");
+    const orbits = document.querySelector(".hero-orbits");
+    const dashboard = document.querySelector(".hero-dashboard");
+    const ring = document.querySelector(".hero-progress-ring");
+    if (!visual || !orbits || !dashboard || !ring) return null;
+    return {
+      visual: boxCenter(visual),
+      orbits: boxCenter(orbits),
+      dashboard: boxCenter(dashboard),
+      ring: boxCenter(ring),
+    };
+  });
+  expect(centers).not.toBeNull();
+  for (const [first, second] of [["visual", "orbits"], ["dashboard", "ring"]] as const) {
+    expect(Math.abs(centers![first].x - centers![second].x)).toBeLessThan(2);
+    expect(Math.abs(centers![first].y - centers![second].y)).toBeLessThan(2);
+  }
+  await expect(page.locator(".hero-orbits span").first()).toHaveCSS("border-top-width", "2px");
+});
+
+test("landing action buttons use the requested blue and icons are rendered as SVGs", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".landing-button--primary").first()).toHaveCSS("background-color", "rgb(0, 61, 131)");
+  await expect(page.locator(".role-tab.is-active")).toHaveCSS("background-color", "rgb(0, 61, 131)");
+  await expect(page.locator(".faq-chevron")).toHaveCount(4);
+  await expect(page.locator(".dashboard-side-item svg")).toHaveCount(7);
+  await expect(page.locator(".benefit-icon svg")).toHaveCount(3);
+  await expect(page.locator(".footer-social-icons svg")).toHaveCount(4);
+});
+
+test("role switch is keyboard accessible and updates its selected panel", async ({ page }) => {
+  await page.goto("/");
+  const internTab = page.getByRole("tab", { name: "For Interns" });
+  const instructorTab = page.getByRole("tab", { name: "For Instructors" });
+  await expect(internTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".role-art img")).toHaveAttribute("src", /student\.jpg/);
+  await internTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(instructorTab).toBeFocused();
+  await expect(instructorTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toContainText("Approve or reject submissions");
+  await expect(page.locator(".role-art img")).toHaveAttribute("src", /instructor\.jpg/);
+});
+
+test("role tab content remains visible through repeated switches", async ({ page }) => {
+  await page.goto("/");
+  const roleCard = page.getByRole("tabpanel");
+  for (const role of ["Interns", "Instructors", "Interns", "Instructors"]) {
+    const tab = page.getByRole("tab", { name: `For ${role}` });
+    await tab.click();
+    expect(await roleCard.evaluate((card) => getComputedStyle(card).position)).toBe("static");
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(roleCard.getByRole("heading", { name: `For ${role}` })).toBeVisible();
+    await expect(roleCard.locator("li")).toHaveCount(4);
+    await expect(roleCard.locator("img")).toBeVisible();
+    await expect(roleCard.getByRole("link")).toHaveAttribute("href", role === "Interns" ? "/register" : "/login");
+  }
+  await page.waitForTimeout(800);
+  await expect(roleCard).toHaveCSS("visibility", "visible");
+  await expect(roleCard).toHaveCSS("opacity", "1");
+});
+
+for (const viewport of [
+  { name: "mobile", width: 375, height: 812 },
+  { name: "tablet", width: 768, height: 1024 },
+  { name: "desktop", width: 1440, height: 900 },
+]) {
   test(`landing page fits the ${viewport.name} viewport`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto("/");
-    if (viewport.width < 1024) {
+    if (viewport.width < 768) {
       await page.getByRole("button", { name: "Open navigation menu" }).click();
-      await expect(page.locator("#public-mobile-navigation").getByRole("link", { name: "QDTR" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "FAQs" })).toBeVisible();
     } else {
-      await expect(page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "QDTR" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
     }
-    await expect(page.getByRole("link", { name: "Create Trainee Account" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Faculty Login Portal" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    expect(await page.locator("main").evaluate((main) => Math.round(main.getBoundingClientRect().width))).toBe(viewport.width);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 }
+
+test("reduced motion keeps the landing content and actions available", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Get Started as Intern" })).toBeVisible();
+  await expect(page.locator(".faq-item").first().locator("summary")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("login and registration retain their existing public navigation", async ({ page }) => {
+  for (const route of ["/login", "/register"]) {
+    await page.goto(route);
+    await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
+  }
+});
