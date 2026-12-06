@@ -52,7 +52,7 @@ test("role and public calls to action use canonical routes without private reque
   await expect(page.getByRole("link", { name: "Get Started as Intern" })).toHaveAttribute("href", "/register");
   await expect(page.getByRole("link", { name: "Create Trainee Account" })).toHaveAttribute("href", "/register");
   await expect(page.getByRole("link", { name: "Faculty Login Portal" })).toHaveAttribute("href", "/login?role=instructor");
-  await expect(page.getByRole("link", { name: "Public QDTR" })).toHaveAttribute("href", "/qdtr");
+  await expect(page.getByRole("link", { name: "Features", exact: true })).toHaveAttribute("href", "/#capabilities");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#main-content").focus();
   await page.keyboard.press("Tab");
@@ -104,7 +104,7 @@ test("reduced-motion preference keeps the page and actions available", async ({ 
   await page.goto("/");
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
   await expect(page.getByRole("link", { name: "Get Started as Intern" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Public QDTR" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Features", exact: true })).toBeVisible();
 });
 
 test("landing page has page metadata and brand icon", async ({ page }) => {
@@ -138,7 +138,7 @@ test("dark primary buttons use white text and navbar links are larger", async ({
   await expect(page.getByText("Need help enrolling? Contact your OJT coordinator or department advisor.", { exact: true })).toHaveCount(0);
 
   const nav = page.getByRole("navigation", { name: "Public navigation" });
-  for (const name of ["Home", "QDTR", "Login", "Register"]) {
+  for (const name of ["Home", "Login", "Start free"]) {
     await expect(nav.getByRole("link", { name })).toHaveCSS("font-size", "14px");
   }
 });
@@ -149,9 +149,9 @@ for (const viewport of [{ name: "mobile", width: 375, height: 812 }, { name: "ta
     await page.goto("/");
     if (viewport.width < 1024) {
       await page.getByRole("button", { name: "Open navigation menu" }).click();
-      await expect(page.locator("#public-mobile-navigation").getByRole("link", { name: "QDTR" })).toBeVisible();
+      await expect(page.locator("#public-mobile-navigation").getByRole("link", { name: "Start free" })).toBeVisible();
     } else {
-      await expect(page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "QDTR" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Start free" })).toBeVisible();
     }
     await expect(page.getByRole("link", { name: "Create Trainee Account" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Faculty Login Portal" })).toBeVisible();

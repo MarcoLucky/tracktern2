@@ -33,7 +33,10 @@ describe("D1 schema migrations", () => {
       "email_challenges", "audit_logs", "classrooms", "classroom_memberships", "attendance_records",
       "classroom_location_slots", "membership_location_pins", "attendance_location_checks",
       "dtr_correction_requests", "requirements", "requirement_submissions", "announcements",
-      "daily_accomplishment_reports", "weekly_accomplishment_reports", "weekly_report_items",
+      "daily_accomplishment_reports", "daily_report_versions", "daily_report_version_files",
+      "weekly_accomplishment_reports", "weekly_report_items", "weekly_report_versions", "weekly_report_version_items",
+      "document_formats", "document_format_versions", "document_format_assets",
+      "report_generation_jobs", "weekly_report_generation_outbox", "weekly_auto_submit_attempts",
       "evaluations", "notifications", "file_assets",
     ]) {
       expect(names.has(table), table).toBe(true);

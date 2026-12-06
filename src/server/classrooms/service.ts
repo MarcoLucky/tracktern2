@@ -23,7 +23,7 @@ export type CreateClassroomInput = {
 export type UpdateClassroomInput = Partial<Pick<
   CreateClassroomInput,
   "name" | "course" | "targetMinutes" | "semester" | "academicYear"
->> & { dailyReportUnsubmitHours?: number };
+>>;
 
 export type RosterPagination = { page: number; pageSize: number; total: number; totalPages: number };
 
@@ -132,7 +132,6 @@ export async function getInstructorClassroomDetail(
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
-      dailyReportUnsubmitHours: classrooms.dailyReportUnsubmitHours,
       inviteCode: classrooms.inviteCode,
       status: classrooms.status,
       archivedAt: classrooms.archivedAt,
@@ -188,7 +187,6 @@ export async function updateInstructorClassroom(
       targetMinutes: classrooms.targetMinutes,
       semester: classrooms.semester,
       academicYear: classrooms.academicYear,
-      dailyReportUnsubmitHours: classrooms.dailyReportUnsubmitHours,
       status: classrooms.status,
     })
     .from(classrooms)
@@ -214,9 +212,6 @@ export async function updateInstructorClassroom(
   if (input.targetMinutes !== undefined) addChange("target_minutes", "targetMinutes", current.targetMinutes, input.targetMinutes);
   if (input.semester !== undefined) addChange("semester", "semester", current.semester, input.semester.trim());
   if (input.academicYear !== undefined) addChange("academic_year", "academicYear", current.academicYear, input.academicYear.trim());
-  if (input.dailyReportUnsubmitHours !== undefined) {
-    addChange("daily_report_unsubmit_hours", "dailyReportUnsubmitHours", current.dailyReportUnsubmitHours, input.dailyReportUnsubmitHours);
-  }
   const targetChanged = current.targetMinutes !== (input.targetMinutes ?? current.targetMinutes);
   if (targetChanged) {
     const evaluation = await databaseBinding.prepare(`

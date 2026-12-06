@@ -154,22 +154,25 @@ Done when: Public data is safe; verified QDTR enforces identical attendance rule
 - Implement ID + approved verification, server-provided permitted actions and conditional geolocation for both Time In/Out; explain weekend/location blocks and retry without exposing pins.
 Done when: Landing is responsive; weather failure is non-blocking; verified QDTR uses same rules as Intern DTR, with accessible error states.
 33. BE-15 — DTR correction requests and Instructor decisions
-- Allow proposed time-in/out and reason on eligible attendance records; preserve original snapshots and one pending request per record.
-- Only owning Instructor approves/rejects with feedback; apply approved effective values atomically, retain historical weekend eligibility and location evidence, validate original local date and eight-hour limit.
+- Allow a proposed time-out and reason on eligible attendance records; time-in is immutable. Preserve original snapshots and one pending request per record.
+- Only owning Instructor approves/rejects with feedback; apply the approved time-out atomically without changing time-in, retain historical weekend eligibility and location evidence, and validate the original local date and eight-hour limit.
 - Record audited exception/support decisions without fabricating location or awarding hours automatically.
 Done when: Pending requests do not alter totals; approved corrections reconcile canonical minutes; wrong owner and duplicate reviews fail.
 34. FE-15 — Intern corrections and Instructor review queue
 - Build request form/history and Instructor decision queue with date, proposed/original times, reason, feedback and status.
 - Include valid weekend records and show guidance for location-blocked clock-out; reuse shared API and confirmations.
 Done when: Correct roles can request/review; approved and rejected states and totals update accurately; errors are actionable.
-35. BE-16 — Daily accomplishment calendar and reports
-- Return calendar eligibility from closed DTR records, including eligible Saturday/Sunday; open/incomplete records remain ineligible.
-- Create/edit/submit/revise one daily report per DTR with title, activities, attachment references, ownership and version/review state.
-Done when: Only eligible DTR dates permit reporting; source date and report ownership are authoritative; revision history persists.
-36. FE-16 — Accomplishment calendar and daily report editor
-- Build No DTR, DTR Only, Submitted, Approved and Revision Needed calendar states; show eligible weekend dates.
-- Integrate report editor, automatic date, title, activities, private attachments, submit/revise and Instructor review feedback.
-Done when: Calendar reflects real server eligibility and status; incomplete dates are disabled and valid weekend entries selectable.
+35. BE-16 — Private daily accomplishment records and calendar APIs
+- Return calendar eligibility from the Intern's own closed DTRs, including eligible weekends; open/incomplete and foreign DTRs remain ineligible.
+- Save and edit one private daily record per DTR; derive date, membership and hours from attendance, version every save with an expectedVersion guard, and verify private attachment ownership.
+- Enforce weekly locks and idempotent create retries; do not emit daily submission events, instructor notifications or review-queue content.
+- Retire daily submit/unsubmit and instructor review APIs while preserving legacy audit history.
+Done when: Eligible saves persist; duplicates, stale edits, locked dates and foreign access are denied; no daily submission or instructor review is created.
+36. FE-16 — Accomplishment calendar and private daily editor
+- Build No DTR, Open/ineligible, DTR only and Saved states; entries included in a weekly PDF remain labeled Saved. Show eligible weekends and server-provided lock reasons.
+- Use a calendar date/DTR summary and shared editor for title, activities and private attachments with Save/Cancel and unsaved-change warning; show the source date and hours read-only.
+- Preserve editor input on failure and refresh canonical calendar state after a confirmed save; keep legacy history read-only where appropriate and remove daily submit/review navigation.
+Done when: Saved content survives reload and remains private; invalid dates cannot open the editor; stale/locked errors support safe recovery and no daily submission action is available.
 37. BE-17-T — Generic document formats and render foundation
 - Create document_formats and document_format_versions; support one draft and one active published version per classroom/type. Publish atomically; preserve older versions and referenced logo assets.
 - Validate layout JSON: text, headings, images (private logo asset IDs), tables, bound scalar fields and repeating rows; enforce page size, margin, style, block/row limits and type-specific field allow-list. Reject raw HTML/JS, remote image URLs and arbitrary expressions.

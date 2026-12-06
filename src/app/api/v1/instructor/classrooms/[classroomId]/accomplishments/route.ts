@@ -6,7 +6,6 @@ import { listInstructorAccomplishments } from "@/server/accomplishments/service"
 
 const pathSchema = z.object({ classroomId: z.string().uuid() }).strict();
 const querySchema = z.object({
-  dailyPage: z.coerce.number().int().min(1).max(100_000).default(1),
   weeklyPage: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
 }).strict();

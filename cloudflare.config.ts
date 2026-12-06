@@ -59,7 +59,17 @@ export default defineConfig(({ mode }) => {
       assets: {
         htmlHandling: "none",
         notFoundHandling: "none",
-        runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+        runWorkerFirst: [
+          "/api/*",
+          "/intern",
+          "/intern/*",
+          "/instructor",
+          "/instructor/*",
+          "/login*",
+          "/register*",
+          "/verify-email*",
+          "/forgot-password*",
+        ],
       },
       env: {
         ASSETS: bindings.assets(),

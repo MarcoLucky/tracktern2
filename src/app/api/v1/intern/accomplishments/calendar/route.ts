@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { resolveSession, requireActor } from "@/server/auth/session";
-import { getInternAccomplishmentCalendar } from "@/server/accomplishments/service";
+import { getInternAccomplishmentCalendar } from "@/server/accomplishments/daily-service";
 import { handleApi, parseQuery, success } from "@/server/http";
 
 const querySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).strict();

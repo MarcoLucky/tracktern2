@@ -2,6 +2,9 @@
 
 TernSkool is a Next.js App Router application scaffolded with vinext for Cloudflare Workers.
 
+For account setup, staged deployment, and the current capacity assessment, see the [Cloudflare deployment guide](docs/cloudflare-deployment.md).
+The GitHub Actions pipeline and release procedure are documented in [CI/CD](docs/ci-cd.md) and [GitHub releases](docs/github-releases.md).
+
 ## Project layout
 
 - `src/app/` — public, intern, instructor, and versioned API routes

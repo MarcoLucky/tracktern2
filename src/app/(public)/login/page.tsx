@@ -20,7 +20,7 @@ export default async function LoginPage() {
     <div className="mx-auto flex w-full max-w-7xl justify-center py-4 sm:py-6">
       <section aria-labelledby="login-form-title" className="w-full max-w-xl min-w-0">
         <Card>
-          <h1 id="login-form-title" className="ui-heading-2 text-center text-slate-950">
+          <h1 id="login-form-title" className="ui-heading-1 text-center text-slate-950">
             Sign In your Account
           </h1>
           <p className="ui-description mt-1 text-slate-600">

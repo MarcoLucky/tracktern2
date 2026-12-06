@@ -5,6 +5,7 @@ export const FILE_PURPOSES = [
   "REQUIREMENT_SUBMISSION",
   "DAILY_REPORT_ATTACHMENT",
   "ANNOUNCEMENT_ATTACHMENT",
+  "DOCUMENT_FORMAT_LOGO",
 ] as const;
 
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
@@ -65,6 +66,14 @@ export const FILE_POLICIES: Record<FilePurpose, {
     accept: ".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp",
     mimeTypes: ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/jpeg", "image/png", "image/webp"],
     extensions: ["pdf", "doc", "docx", "jpg", "jpeg", "png", "webp"],
+  },
+  DOCUMENT_FORMAT_LOGO: {
+    label: "Document format logo",
+    maxBytes: 5 * 1024 * 1024,
+    maxFiles: 10,
+    accept: ".jpg,.jpeg,.png,image/jpeg,image/png",
+    mimeTypes: ["image/jpeg", "image/png"],
+    extensions: ["jpg", "jpeg", "png"],
   },
 };
 

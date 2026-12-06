@@ -11,8 +11,8 @@ const schema = z.object({
 
 export function POST(request: Request) {
   return handleApi(request, async () => {
-    await enforceRateLimit(request, env.QDTR_RATE_LIMITER, "classroom-code");
     const actor = requireActor(await resolveSession(request.headers.get("cookie"), env));
+    await enforceRateLimit(request, env.QDTR_RATE_LIMITER, "classroom-code", actor.userId);
     const input = await parseJson(request, schema);
     const membership = await joinClassroomByCode(env.DB, actor, input.code);
     return success(request, membership, 201);

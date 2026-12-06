@@ -248,12 +248,6 @@ export async function resolveSession(cookieHeader: string | null, environment: S
     || payload.exp * 1000 > Date.parse(record.sessionExpiresAt)
   ) return null;
 
-  const lastSeen = await environment.DB.prepare(`
-    UPDATE auth_sessions SET last_seen_at = ?
-    WHERE id = ? AND user_id = ? AND jti_hash = ? AND revoked_at IS NULL AND expires_at > ?
-  `).bind(now, record.sessionId, record.userId, jtiHash, now).run();
-  if (lastSeen.meta.changes !== 1) return null;
-
   return {
     userId: record.userId,
     sessionId: record.sessionId,

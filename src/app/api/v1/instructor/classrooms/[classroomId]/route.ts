@@ -19,7 +19,6 @@ const updateSchema = z.object({
   targetHours: targetHoursSchema.optional(),
   semester: z.string().trim().min(1).max(60).optional(),
   academicYear: z.string().trim().min(1).max(20).optional(),
-  dailyReportUnsubmitHours: z.number().int().min(0).max(720).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, {
   message: "Provide at least one classroom setting to update.",
 }).transform(({ targetHours, ...details }) => ({

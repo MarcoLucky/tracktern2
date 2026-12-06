@@ -8,17 +8,16 @@ test("public navigation works with keyboard and unknown pages are branded", asyn
   await expect(page.locator("#main-content")).toBeFocused();
   const nav = page.getByRole("navigation", { name: "Public navigation" });
   await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("link", { name: "QDTR" })).toHaveAttribute("href", "/qdtr");
   await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
   await expect(nav.getByRole("link", { name: "Start free" })).toHaveAttribute("href", "/register");
-  await expect(nav.getByRole("link")).toHaveCount(4);
-  await page.goto("/qdtr");
-  await expect(nav.getByRole("link", { name: "QDTR" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link")).toHaveCount(3);
   await page.goto("/login");
   await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("aria-current", "page");
   await page.goto("/register");
   await expect(nav.getByRole("link", { name: "Start free" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("navigation", { name: "Footer navigation" })).toHaveCount(0);
+  await page.goto("/qdtr");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.goto("/does-not-exist");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.getByRole("link", { name: "Go home" }).click();
@@ -38,9 +37,9 @@ test("public navigation collapses into an accessible menu on mobile and tablet",
     await expect(page.getByRole("button", { name: "Close navigation menu" })).toHaveAttribute("aria-expanded", "true");
     const menu = page.locator("#public-mobile-navigation");
     await expect(menu.getByRole("link", { name: "Home" })).toBeVisible();
-    await expect(menu.getByRole("link", { name: "QDTR" })).toHaveAttribute("href", "/qdtr");
     await expect(menu.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
     await expect(menu.getByRole("link", { name: "Start free" })).toHaveAttribute("href", "/register");
+    await expect(menu.getByRole("link")).toHaveCount(3);
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
@@ -81,10 +80,10 @@ test("public navigation aligns its links and styles Start free as a black button
       };
     }));
 
-    expect(metrics).toHaveLength(4);
+    expect(metrics).toHaveLength(3);
     expect(metrics.every((item) => item.display === "flex" && item.alignItems === "center")).toBe(true);
     expect(Math.max(...metrics.map((item) => item.height)) - Math.min(...metrics.map((item) => item.height))).toBeLessThanOrEqual(1);
-    expect(metrics[3]).toMatchObject({ backgroundColor: "rgb(0, 0, 0)", color: "rgb(255, 255, 255)" });
+    expect(metrics[2]).toMatchObject({ backgroundColor: "rgb(0, 0, 0)", color: "rgb(255, 255, 255)" });
 
     if (width >= 1024) {
       const centers = metrics.map((item) => item.top + item.height / 2);
@@ -93,38 +92,21 @@ test("public navigation aligns its links and styles Start free as a black button
   }
 });
 
-test("footer is visible on mobile and tablet only on the home page", async ({ page }) => {
+test("footer is visible only on the home page at every viewport size", async ({ page }) => {
   const footer = page.locator("footer");
 
-  for (const width of [375, 768]) {
+  for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    await expect(footer).toBeVisible();
-
-    for (const path of ["/login", "/register", "/forgot-password"]) {
+    for (const path of ["/", "/login", "/register", "/forgot-password"]) {
       await page.goto(path);
-      await expect(footer).toBeHidden();
+      if (path === "/") await expect(footer).toBeVisible();
+      else await expect(footer).toBeHidden();
     }
-  }
-
-  await page.setViewportSize({ width: 1280, height: 900 });
-  for (const path of ["/", "/login", "/register", "/forgot-password"]) {
-    await page.goto(path);
-    await expect(footer).toBeVisible();
   }
 });
 
-test("navigation stays on the current page when a destination is unavailable", async ({ page }) => {
+test("public navigation takes users from login to registration", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "QDTR" }).click();
-
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("alert")).toContainText(
-    "That page isn't available yet. You're still on this page.",
-  );
-  await page.getByRole("button", { name: "Dismiss page navigation message" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
-
   await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Start free" }).click();
   await expect(page).toHaveURL(/\/register$/);
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
@@ -158,7 +140,7 @@ test("health endpoints expose liveness and protect readiness", async ({ request 
 
 test("authorized readiness checks the local D1 and R2 bindings", async ({ request }) => {
   const ready = await request.get("/api/v1/health/ready", {
-    headers: { authorization: "Bearer tracktern-browser-test-health-token-000000000000" },
+    headers: { authorization: `Bearer ${process.env.HEALTH_CHECK_TOKEN ?? ""}` },
   });
   expect(ready.status()).toBe(200);
   expect(await ready.json()).toMatchObject({ success: true, data: { status: "ready", environment: "local" } });

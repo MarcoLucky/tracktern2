@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { Button } from "./button";
 
 type DialogProps = {
@@ -9,12 +9,13 @@ type DialogProps = {
   hideTitle?: boolean;
   description?: string;
   className?: string;
+  style?: CSSProperties;
   children?: ReactNode;
   actions?: ReactNode;
   onClose: () => void;
 };
 
-export function Dialog({ open, title, hideTitle = false, description, className, children, actions, onClose }: DialogProps) {
+export function Dialog({ open, title, hideTitle = false, description, className, style, children, actions, onClose }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -29,6 +30,7 @@ export function Dialog({ open, title, hideTitle = false, description, className,
   return (
     <dialog ref={ref} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
+      style={style}
       className={`ui-card m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto text-slate-950 shadow-xl backdrop:bg-slate-950/50 ${className ?? ""}`}>
       <h2 id={titleId} className={hideTitle ? "sr-only" : "ui-heading-2 min-w-0 break-words"}>{title}</h2>
       {description && <p id={descriptionId} className="ui-description mt-2 break-words text-slate-600">{description}</p>}

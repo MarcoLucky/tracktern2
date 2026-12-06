@@ -2,6 +2,7 @@ import { RequestError } from "@/server/http";
 import { requireInstructorClassroomAccess } from "@/server/dal/access";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import type { FileMetadataDto } from "@/shared/files";
+import { addDays, weeklyReportDueDate } from "@/server/accomplishments/weekly-service";
 
 type ReviewStatus = "APPROVED" | "NEEDS_REVISION";
 type PaginationOptions = { page?: number; dailyPage?: number; weeklyPage?: number; pageSize?: number };
@@ -21,6 +22,16 @@ type DailyReportSubmission = {
   title: string;
   activities: string;
   attachmentIds: string[];
+};
+
+type WeeklyDashboardStatus = "ALL" | "SUBMITTED" | "REVIEWED" | "NEEDS_REVISION";
+type WeeklyDashboardOptions = {
+  month?: string;
+  weekStart?: string;
+  search?: string;
+  status?: WeeklyDashboardStatus;
+  page?: number;
+  pageSize?: number;
 };
 
 function makeId(): string {
@@ -86,7 +97,306 @@ async function reportFiles(
 }
 
 async function instructorOwnsClassroom(database: D1Database, actor: AuthenticatedActor, classroomId: string) {
-  await requireInstructorClassroomAccess(database, actor, classroomId);
+  await requireInstructorClassroomAccess(database, actor, classroomId, "REVIEW");
+}
+
+function validDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function validMonth(value: string): boolean {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return false;
+  const date = new Date(`${value}-01T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 7) === value;
+}
+
+function isMonday(value: string): boolean {
+  return new Date(`${value}T00:00:00.000Z`).getUTCDay() === 1;
+}
+
+function manilaToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) throw new Error("Unable to determine the current date in Asia/Manila.");
+  return `${year}-${month}-${day}`;
+}
+
+function mondayOf(value: string): string {
+  const dayOfWeek = new Date(`${value}T00:00:00.000Z`).getUTCDay();
+  return addDays(value, -(dayOfWeek === 0 ? 6 : dayOfWeek - 1));
+}
+
+function weekStartsOverlappingMonth(month: string): string[] {
+  const monthStart = `${month}-01`;
+  const nextMonth = new Date(`${monthStart}T00:00:00.000Z`);
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+  const monthEnd = addDays(nextMonth.toISOString().slice(0, 10), -1);
+  const weekStarts: string[] = [];
+  for (let weekStart = mondayOf(monthStart); weekStart <= monthEnd; weekStart = addDays(weekStart, 7)) {
+    weekStarts.push(weekStart);
+  }
+  return weekStarts;
+}
+
+export async function listInstructorWeeklyReportDashboard(
+  database: D1Database,
+  actor: AuthenticatedActor,
+  classroomId: string,
+  options: WeeklyDashboardOptions = {},
+) {
+  await instructorOwnsClassroom(database, actor, classroomId);
+  if (options.month && !validMonth(options.month)) {
+    throw new RequestError(422, "VALIDATION_FAILED", "Choose a valid month to view report weeks.", {
+      month: "Use YYYY-MM format.",
+    });
+  }
+  if (options.weekStart && (!validDate(options.weekStart) || !isMonday(options.weekStart))) {
+    throw new RequestError(422, "VALIDATION_FAILED", "Choose a Monday to view weekly reports.", {
+      weekStart: "Use a valid Monday date in YYYY-MM-DD format.",
+    });
+  }
+
+  const classroom = await database.prepare(`
+    SELECT weekly_report_due_day AS dueDay FROM classrooms WHERE id = ? LIMIT 1
+  `).bind(classroomId).first<{ dueDay: number }>();
+  if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+
+  const currentWeekStart = mondayOf(manilaToday());
+  const defaultWeekStart = addDays(currentWeekStart, -7);
+  const month = options.month ?? options.weekStart?.slice(0, 7) ?? defaultWeekStart.slice(0, 7);
+  const visibleWeekStarts = options.month
+    ? weekStartsOverlappingMonth(month)
+    : [defaultWeekStart, currentWeekStart, addDays(currentWeekStart, 7)];
+  let selectedWeekStart = options.weekStart;
+  if (!selectedWeekStart) {
+    if (options.month) {
+      const currentOrPastWeeks = visibleWeekStarts.filter((weekStart) => weekStart <= currentWeekStart);
+      selectedWeekStart = currentOrPastWeeks[currentOrPastWeeks.length - 1] ?? visibleWeekStarts[0];
+    } else {
+      selectedWeekStart = defaultWeekStart;
+    }
+  } else if (options.month && !visibleWeekStarts.includes(selectedWeekStart)) {
+    throw new RequestError(422, "VALIDATION_FAILED", "Choose a report week that overlaps the selected month.", {
+      weekStart: "Choose a week shown for the selected month.",
+    });
+  }
+  const summaryWeekStarts = [...new Set([...visibleWeekStarts, selectedWeekStart])];
+  const totalInternsRow = await database.prepare(`
+    SELECT COUNT(DISTINCT cm.id) AS total
+    FROM classroom_memberships cm
+    INNER JOIN users u ON u.id = cm.intern_user_id
+    INNER JOIN intern_profiles p ON p.user_id = u.id
+    WHERE cm.classroom_id = ? AND cm.status = 'ACTIVE' AND u.status = 'ACTIVE'
+  `).bind(classroomId).first<{ total: number }>();
+  const placeholders = summaryWeekStarts.map(() => "?").join(", ");
+  const summaryRows = await database.prepare(`
+    SELECT w.week_start AS weekStart,
+      COUNT(*) AS submitted,
+      SUM(CASE WHEN w.status = 'SUBMITTED' THEN 1 ELSE 0 END) AS pendingReview,
+      SUM(CASE WHEN w.status IN ('APPROVED', 'NEEDS_REVISION') THEN 1 ELSE 0 END) AS reviewed
+    FROM weekly_accomplishment_reports w
+    INNER JOIN classroom_memberships cm ON cm.id = w.membership_id
+    WHERE cm.classroom_id = ? AND w.week_start IN (${placeholders})
+      AND w.status IN ('SUBMITTED', 'APPROVED', 'NEEDS_REVISION')
+    GROUP BY w.week_start
+  `).bind(classroomId, ...summaryWeekStarts).all<{
+    weekStart: string;
+    submitted: number;
+    pendingReview: number;
+    reviewed: number;
+  }>();
+  const summariesByWeek = new Map(summaryRows.results.map((row) => [row.weekStart, row]));
+  const totalInterns = totalInternsRow?.total ?? 0;
+  const weekSummary = (weekStart: string) => {
+    const counts = summariesByWeek.get(weekStart);
+    const submitted = counts?.submitted ?? 0;
+    return {
+      weekStart,
+      weekEnd: addDays(weekStart, 6),
+      dueDate: weeklyReportDueDate(weekStart, classroom.dueDay),
+      totalInterns,
+      submitted,
+      pending: weekStart === currentWeekStart ? Math.max(0, totalInterns - submitted) : 0,
+      pendingReview: counts?.pendingReview ?? 0,
+      reviewed: counts?.reviewed ?? 0,
+    };
+  };
+  const weeks = visibleWeekStarts.map(weekSummary);
+  const selectedWeek = weekSummary(selectedWeekStart);
+
+  const where = [
+    "cm.classroom_id = ?",
+    "(c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))",
+    "w.week_start = ?",
+    "w.status IN ('SUBMITTED', 'APPROVED', 'NEEDS_REVISION')",
+  ];
+  const bindings: (string | number)[] = [
+    classroomId,
+    actor.userId,
+    actor.userId,
+    selectedWeekStart,
+  ];
+  const status = options.status ?? "ALL";
+  if (status !== "ALL") {
+    where.push("w.status = ?");
+    bindings.push(status === "REVIEWED" ? "APPROVED" : status);
+  }
+  const search = options.search?.trim() ?? "";
+  if (search) {
+    where.push("(instr(lower(u.first_name || ' ' || u.last_name), lower(?)) > 0 OR instr(lower(p.intern_code), lower(?)) > 0)");
+    bindings.push(search, search);
+  }
+  const whereClause = where.join(" AND ");
+  const reportCount = await database.prepare(`
+    SELECT COUNT(*) AS total
+    FROM weekly_accomplishment_reports w
+    INNER JOIN classroom_memberships cm ON cm.id = w.membership_id
+    INNER JOIN classrooms c ON c.id = cm.classroom_id
+    INNER JOIN users u ON u.id = cm.intern_user_id
+    INNER JOIN intern_profiles p ON p.user_id = u.id
+    WHERE ${whereClause}
+  `).bind(...bindings).first<{ total: number }>();
+  const reportPage = pagination(
+    { page: options.page, pageSize: options.pageSize },
+    reportCount?.total ?? 0,
+  );
+  const reportRows = await database.prepare(`
+    SELECT w.id, w.membership_id AS membershipId, w.week_start AS weekStart,
+      w.week_end AS weekEnd, COALESCE(sv.generated_file_id, w.generated_file_id) AS generatedFileId,
+      w.status, w.submitted_at AS submittedAt, w.feedback,
+      w.reviewed_at AS reviewedAt, w.generated_at AS generatedAt,
+      w.version AS expectedVersion, sv.id AS versionId, sv.version_no AS versionNo,
+      cm.intern_user_id AS internUserId, u.first_name AS internFirstName,
+      u.last_name AS internLastName, p.intern_code AS internCode,
+      CASE WHEN cm.status = 'ACTIVE' THEN p.profile_file_id ELSE NULL END AS internProfileImageId,
+      COALESCE(
+        (SELECT MIN(versionItem.attendance_date)
+          FROM weekly_report_version_items versionItem
+          WHERE versionItem.weekly_version_id = sv.id
+            AND versionItem.attendance_date IS NOT NULL),
+        (SELECT MIN(attendance.attendance_date)
+          FROM weekly_report_items legacyItem
+          INNER JOIN daily_accomplishment_reports daily
+            ON daily.id = legacyItem.daily_report_id
+            AND daily.membership_id = legacyItem.membership_id
+          INNER JOIN attendance_records attendance
+            ON attendance.id = daily.attendance_id
+            AND attendance.membership_id = daily.membership_id
+          WHERE legacyItem.weekly_report_id = w.id
+            AND legacyItem.membership_id = cm.id),
+        w.week_start
+      ) AS firstEntryDate,
+      COALESCE(
+        (SELECT MAX(versionItem.attendance_date)
+          FROM weekly_report_version_items versionItem
+          WHERE versionItem.weekly_version_id = sv.id
+            AND versionItem.attendance_date IS NOT NULL),
+        (SELECT MAX(attendance.attendance_date)
+          FROM weekly_report_items legacyItem
+          INNER JOIN daily_accomplishment_reports daily
+            ON daily.id = legacyItem.daily_report_id
+            AND daily.membership_id = legacyItem.membership_id
+          INNER JOIN attendance_records attendance
+            ON attendance.id = daily.attendance_id
+            AND attendance.membership_id = daily.membership_id
+          WHERE legacyItem.weekly_report_id = w.id
+            AND legacyItem.membership_id = cm.id),
+        w.week_end
+      ) AS lastEntryDate,
+      f.original_name AS fileName, f.mime_type AS fileMimeType,
+      f.size_bytes AS fileSizeBytes, f.category AS fileCategory, f.created_at AS fileCreatedAt
+    FROM weekly_accomplishment_reports w
+    INNER JOIN classroom_memberships cm ON cm.id = w.membership_id
+    INNER JOIN classrooms c ON c.id = cm.classroom_id
+    INNER JOIN users u ON u.id = cm.intern_user_id
+    INNER JOIN intern_profiles p ON p.user_id = u.id
+    LEFT JOIN weekly_report_versions sv ON sv.id = w.latest_submitted_version_id
+    INNER JOIN file_assets f ON f.id = COALESCE(sv.generated_file_id, w.generated_file_id)
+    WHERE ${whereClause}
+    ORDER BY w.submitted_at DESC, w.id DESC
+    LIMIT ? OFFSET ?
+  `).bind(...bindings, reportPage.pageSize, reportPage.offset).all<{
+    id: string;
+    membershipId: string;
+    weekStart: string;
+    weekEnd: string;
+    generatedFileId: string;
+    status: string;
+    submittedAt: string | null;
+    feedback: string | null;
+    reviewedAt: string | null;
+    generatedAt: string;
+    expectedVersion: number;
+    versionId: string | null;
+    versionNo: number | null;
+    internUserId: string;
+    internFirstName: string;
+    internLastName: string;
+    internCode: string;
+    internProfileImageId: string | null;
+    firstEntryDate: string;
+    lastEntryDate: string;
+    fileName: string;
+    fileMimeType: string;
+    fileSizeBytes: number;
+    fileCategory: string;
+    fileCreatedAt: string;
+  }>();
+
+  return {
+    classroomId,
+    month,
+    weeks,
+    selectedWeek,
+    weeklyReports: reportRows.results.map((row) => ({
+      id: row.id,
+      membershipId: row.membershipId,
+      weekStart: row.weekStart,
+      weekEnd: row.weekEnd,
+      firstEntryDate: row.firstEntryDate,
+      lastEntryDate: row.lastEntryDate,
+      status: row.status,
+      submittedAt: row.submittedAt,
+      feedback: row.feedback,
+      reviewedAt: row.reviewedAt,
+      generatedAt: row.generatedAt,
+      expectedVersion: row.expectedVersion,
+      versionId: row.versionId,
+      versionNo: row.versionNo,
+      intern: {
+        userId: row.internUserId,
+        firstName: row.internFirstName,
+        lastName: row.internLastName,
+        internCode: row.internCode,
+        profileImageId: row.internProfileImageId,
+      },
+      file: fileDto({
+        id: row.generatedFileId,
+        originalName: row.fileName,
+        mimeType: row.fileMimeType,
+        sizeBytes: row.fileSizeBytes,
+        category: row.fileCategory,
+        createdAt: row.fileCreatedAt,
+      }),
+    })),
+    pagination: {
+      weeklyReports: {
+        page: reportPage.page,
+        pageSize: reportPage.pageSize,
+        total: reportPage.total,
+        totalPages: reportPage.totalPages,
+      },
+    },
+  };
 }
 
 export async function listInstructorAccomplishments(
@@ -96,13 +406,6 @@ export async function listInstructorAccomplishments(
   options: PaginationOptions = {},
 ) {
   await instructorOwnsClassroom(database, actor, classroomId);
-  const dailyCount = await database.prepare(`
-    SELECT COUNT(*) AS total
-    FROM daily_accomplishment_reports d
-    INNER JOIN classroom_memberships cm ON cm.id = d.membership_id
-    INNER JOIN classrooms c ON c.id = cm.classroom_id
-    WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND d.status <> 'DRAFT'
-  `).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
   const weeklyCount = await database.prepare(`
     SELECT COUNT(*) AS total
     FROM weekly_accomplishment_reports w
@@ -110,85 +413,13 @@ export async function listInstructorAccomplishments(
     INNER JOIN classrooms c ON c.id = cm.classroom_id
     WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND w.status <> 'GENERATED'
   `).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
-  const dailyPage = pagination(options, dailyCount?.total ?? 0, options.dailyPage);
   const weeklyPage = pagination(options, weeklyCount?.total ?? 0, options.weeklyPage);
-
-  const dailyRows = await database.prepare(`
-    SELECT d.id, d.membership_id AS membershipId, d.title, d.activities,
-      d.status, d.submitted_at AS submittedAt, d.feedback, d.reviewed_at AS reviewedAt,
-      d.version_no AS versionNo, a.attendance_date AS reportDate,
-      cm.intern_user_id AS internUserId, u.first_name AS internFirstName,
-      u.last_name AS internLastName, p.intern_code AS internCode
-    FROM daily_accomplishment_reports d
-    INNER JOIN attendance_records a ON a.id = d.attendance_id AND a.membership_id = d.membership_id
-    INNER JOIN classroom_memberships cm ON cm.id = d.membership_id
-    INNER JOIN classrooms c ON c.id = cm.classroom_id
-    INNER JOIN users u ON u.id = cm.intern_user_id
-    INNER JOIN intern_profiles p ON p.user_id = u.id
-    WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND d.status <> 'DRAFT'
-    ORDER BY d.submitted_at DESC, d.id DESC
-    LIMIT ? OFFSET ?
-  `).bind(classroomId, actor.userId, actor.userId, dailyPage.pageSize, dailyPage.offset).all<{
-    id: string;
-    membershipId: string;
-    title: string;
-    activities: string;
-    status: string;
-    submittedAt: string | null;
-    feedback: string | null;
-    reviewedAt: string | null;
-    versionNo: number;
-    reportDate: string;
-    internUserId: string;
-    internFirstName: string;
-    internLastName: string;
-    internCode: string;
-  }>();
-  const dailyFiles = await reportFiles(database, dailyRows.results.map((row) => row.id), new Map(
-    dailyRows.results.map((row) => [row.id, row.versionNo]),
-  ));
-  const versionRows = dailyRows.results.length
-    ? await database.prepare(`
-      SELECT v.daily_report_id AS reportId, v.version_no AS versionNo, v.title, v.activities,
-        v.submitted_at AS submittedAt, v.review_status AS reviewStatus, v.feedback,
-        v.reviewed_at AS reviewedAt
-      FROM daily_report_versions v
-      WHERE v.daily_report_id IN (${dailyRows.results.map(() => "?").join(",")})
-      ORDER BY v.daily_report_id, v.version_no DESC
-    `).bind(...dailyRows.results.map((row) => row.id)).all<{
-      reportId: string; versionNo: number; title: string; activities: string;
-      submittedAt: string; reviewStatus: string | null; feedback: string | null; reviewedAt: string | null;
-    }>()
-    : { results: [] };
-  const versionFiles = await reportFiles(
-    database,
-    versionRows.results.map((row) => `${row.reportId}:${row.versionNo}`),
-    new Map(versionRows.results.map((row) => [`${row.reportId}:${row.versionNo}`, row.versionNo])),
-  );
-  const versionsByReport = new Map<string, Array<{
-    versionNo: number; title: string; activities: string; submittedAt: string;
-    reviewStatus: string | null; feedback: string | null; reviewedAt: string | null; files: FileMetadataDto[];
-  }>>();
-  for (const row of versionRows.results) {
-    const versions = versionsByReport.get(row.reportId) ?? [];
-    versions.push({
-      versionNo: row.versionNo,
-      title: row.title,
-      activities: row.activities,
-      submittedAt: row.submittedAt,
-      reviewStatus: row.reviewStatus,
-      feedback: row.feedback,
-      reviewedAt: row.reviewedAt,
-      files: versionFiles.get(`${row.reportId}:${row.versionNo}`) ?? [],
-    });
-    versionsByReport.set(row.reportId, versions);
-  }
-
   const weeklyRows = await database.prepare(`
     SELECT w.id, w.membership_id AS membershipId, w.week_start AS weekStart,
-      w.week_end AS weekEnd, w.generated_file_id AS generatedFileId,
+      w.week_end AS weekEnd, COALESCE(sv.generated_file_id, w.generated_file_id) AS generatedFileId,
       w.status, w.submitted_at AS submittedAt, w.feedback,
       w.reviewed_at AS reviewedAt, w.generated_at AS generatedAt,
+      w.version AS expectedVersion, sv.id AS versionId, sv.version_no AS versionNo,
       cm.intern_user_id AS internUserId, u.first_name AS internFirstName,
       u.last_name AS internLastName, p.intern_code AS internCode,
       f.original_name AS fileName, f.mime_type AS fileMimeType,
@@ -198,7 +429,8 @@ export async function listInstructorAccomplishments(
     INNER JOIN classrooms c ON c.id = cm.classroom_id
     INNER JOIN users u ON u.id = cm.intern_user_id
     INNER JOIN intern_profiles p ON p.user_id = u.id
-    INNER JOIN file_assets f ON f.id = w.generated_file_id
+    LEFT JOIN weekly_report_versions sv ON sv.id = w.latest_submitted_version_id
+    INNER JOIN file_assets f ON f.id = COALESCE(sv.generated_file_id, w.generated_file_id)
     WHERE cm.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED')) AND w.status <> 'GENERATED'
     ORDER BY w.submitted_at DESC, w.week_start DESC, w.id DESC
     LIMIT ? OFFSET ?
@@ -213,6 +445,9 @@ export async function listInstructorAccomplishments(
     feedback: string | null;
     reviewedAt: string | null;
     generatedAt: string;
+    expectedVersion: number;
+    versionId: string | null;
+    versionNo: number | null;
     internUserId: string;
     internFirstName: string;
     internLastName: string;
@@ -226,21 +461,6 @@ export async function listInstructorAccomplishments(
 
   return {
     classroomId,
-    dailyReports: dailyRows.results.map((row) => ({
-      id: row.id,
-      membershipId: row.membershipId,
-      title: row.title,
-      activities: row.activities,
-      reportDate: row.reportDate,
-      status: row.status,
-      submittedAt: row.submittedAt,
-      feedback: row.feedback,
-      reviewedAt: row.reviewedAt,
-      versionNo: row.versionNo,
-      intern: { userId: row.internUserId, firstName: row.internFirstName, lastName: row.internLastName, internCode: row.internCode },
-      files: dailyFiles.get(row.id) ?? [],
-      versions: versionsByReport.get(row.id) ?? [],
-    })),
     weeklyReports: weeklyRows.results.map((row) => ({
       id: row.id,
       membershipId: row.membershipId,
@@ -251,6 +471,9 @@ export async function listInstructorAccomplishments(
       feedback: row.feedback,
       reviewedAt: row.reviewedAt,
       generatedAt: row.generatedAt,
+      expectedVersion: row.expectedVersion,
+      versionId: row.versionId,
+      versionNo: row.versionNo,
       intern: { userId: row.internUserId, firstName: row.internFirstName, lastName: row.internLastName, internCode: row.internCode },
       file: fileDto({
         id: row.generatedFileId,
@@ -262,7 +485,6 @@ export async function listInstructorAccomplishments(
       }),
     })),
     pagination: {
-      dailyReports: { page: dailyPage.page, pageSize: dailyPage.pageSize, total: dailyPage.total, totalPages: dailyPage.totalPages },
       weeklyReports: { page: weeklyPage.page, pageSize: weeklyPage.pageSize, total: weeklyPage.total, totalPages: weeklyPage.totalPages },
     },
   };

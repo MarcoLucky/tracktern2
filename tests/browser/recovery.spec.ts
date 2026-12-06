@@ -32,7 +32,7 @@ test("verification offers resend and accessible invalid-code feedback", async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/verify-email");
   await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
-  await expect(page.getByRole("img", { name: "An intern and instructor reviewing a dashboard together." })).toBeVisible();
+  await expect(page.getByRole("img", { name: "An Intern and Instructor reviewing progress together." })).toBeVisible();
   await expect(page.getByLabel("Email address")).toHaveCount(0);
   await page.getByLabel("Verification code").fill("12345678");
   await page.getByRole("button", { name: "Verify code" }).click();

@@ -7,7 +7,17 @@ import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { formatFileSize, PrivateFileLink } from "./FileUpload";
 
-export function PrivateFilePreviewCard({ file, layout = "card" }: { file: FileMetadataDto; layout?: "card" | "row" }) {
+export function PrivateFilePreviewCard({
+  file,
+  layout = "card",
+  showMetadata = true,
+  largePreview = false,
+}: {
+  file: FileMetadataDto;
+  layout?: "card" | "row";
+  showMetadata?: boolean;
+  largePreview?: boolean;
+}) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewUrl = `/api/v1/files/${encodeURIComponent(file.id)}/download?inline=1`;
   const previewSupported = file.mimeType.startsWith("image/") || file.mimeType === "application/pdf";
@@ -24,7 +34,9 @@ export function PrivateFilePreviewCard({ file, layout = "card" }: { file: FileMe
             </span>
             <div className="min-w-0">
               <p className="break-words text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">{file.originalName}</p>
-              <p className="mt-1 text-sm text-slate-600">{file.mimeType} · {formatFileSize(file.sizeBytes)}</p>
+              {showMetadata && (
+                <p className="mt-1 text-sm text-slate-600">{file.mimeType} · {formatFileSize(file.sizeBytes)}</p>
+              )}
             </div>
           </div>
           <div className="flex w-full shrink-0 gap-2 sm:w-auto">
@@ -48,9 +60,11 @@ export function PrivateFilePreviewCard({ file, layout = "card" }: { file: FileMe
         >
           <span className="min-w-0">
             <span className="block break-words [overflow-wrap:anywhere] font-semibold">{file.originalName}</span>
-            <span className="mt-1 block text-xs font-normal text-slate-600">
-              {file.mimeType} · {formatFileSize(file.sizeBytes)}
-            </span>
+            {showMetadata && (
+              <span className="mt-1 block text-xs font-normal text-slate-600">
+                {file.mimeType} · {formatFileSize(file.sizeBytes)}
+              </span>
+            )}
           </span>
         </Button>
       )}
@@ -58,6 +72,7 @@ export function PrivateFilePreviewCard({ file, layout = "card" }: { file: FileMe
         open={previewOpen}
         title="File preview"
         hideTitle
+        style={largePreview ? { width: "96vw", maxWidth: "96rem" } : undefined}
         onClose={() => setPreviewOpen(false)}
         actions={
           <Button type="button" variant="secondary" onClick={() => setPreviewOpen(false)}>
@@ -70,7 +85,8 @@ export function PrivateFilePreviewCard({ file, layout = "card" }: { file: FileMe
             <iframe
               src={previewUrl}
               title="Document preview"
-              className="h-[65vh] min-h-80 w-full rounded-lg border border-slate-200"
+              style={largePreview ? { height: "calc(100dvh - 12rem)" } : undefined}
+              className={`${largePreview ? "" : "h-[65vh]"} min-h-80 w-full rounded-lg border border-slate-200`}
             />
           ) : (
             <img
