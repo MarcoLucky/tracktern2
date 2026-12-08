@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { Zip, ZipPassThrough } from "fflate";
-import { createDatabase } from "@/lib/db";
+import { createDatabase, type D1QueryBinding } from "@/lib/db";
 import {
   fileAssets,
   requirementSubmissionFiles,
@@ -411,7 +411,7 @@ async function validateSubmissionFiles(
   }
 }
 
-async function activeInternMembership(database: D1Database, actor: AuthenticatedActor) {
+async function activeInternMembership(database: D1QueryBinding, actor: AuthenticatedActor) {
   requireRole(actor, "INTERN");
   return database.prepare(`
     SELECT cm.id AS membershipId, cm.classroom_id AS classroomId
@@ -423,7 +423,7 @@ async function activeInternMembership(database: D1Database, actor: Authenticated
   `).bind(actor.userId).first<{ membershipId: string; classroomId: string }>();
 }
 
-async function filesBySubmission(database: D1Database, submissionIds: string[]) {
+async function filesBySubmission(database: D1QueryBinding, submissionIds: string[]) {
   const grouped = new Map<string, FileMetadataDto[]>();
   if (!submissionIds.length) return grouped;
   const rows = await createDatabase(database)
@@ -517,14 +517,15 @@ export async function listInstructorRequirements(
   classroomId: string,
   options: PaginationOptions = {},
 ) {
-  await requireInstructorClassroomAccess(database, actor, classroomId);
-  const count = await database.prepare(`
+  const session = database.withSession("first-primary");
+  await requireInstructorClassroomAccess(session, actor, classroomId);
+  const count = await session.prepare(`
     SELECT COUNT(*) AS total FROM requirements r
     INNER JOIN classrooms c ON c.id = r.classroom_id
     WHERE r.classroom_id = ? AND (c.instructor_user_id = ? OR EXISTS (SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED'))
   `).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
   const page = pageValues(options, count?.total ?? 0);
-  const rows = await database.prepare(`
+  const rows = await session.prepare(`
     SELECT r.id, r.classroom_id AS classroomId, r.title, r.instructions,
       r.deadline_at AS deadlineAt, r.template_file_id AS templateFileId,
       f.original_name AS templateName, f.mime_type AS templateMimeType,
@@ -726,9 +727,10 @@ export async function archiveInstructorRequirement(
 }
 
 export async function listInternRequirements(database: D1Database, actor: AuthenticatedActor) {
-  const membership = await activeInternMembership(database, actor);
+  const session = database.withSession("first-primary");
+  const membership = await activeInternMembership(session, actor);
   if (!membership) return { classroomId: null, requirements: [] };
-  const rows = await database.prepare(`
+  const rows = await session.prepare(`
     SELECT r.id, r.classroom_id AS classroomId, r.title, r.instructions,
       r.deadline_at AS deadlineAt, r.template_file_id AS templateFileId,
       tf.original_name AS templateName, tf.mime_type AS templateMimeType,
@@ -757,7 +759,7 @@ export async function listInternRequirements(database: D1Database, actor: Authen
     versionNo: number | null;
   }>();
   const ids = rows.results.map((row) => row.submissionId).filter((id): id is string => Boolean(id));
-  const files = await filesBySubmission(database, ids);
+  const files = await filesBySubmission(session, ids);
   return {
     classroomId: membership.classroomId,
     requirements: rows.results.map((row) => ({

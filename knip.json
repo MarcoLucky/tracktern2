@@ -1,0 +1,34 @@
+{
+  "entry": [
+    "src/app/**/*.{ts,tsx}",
+    "src/worker.ts",
+    "cloudflare.config.ts",
+    "tests/**/*.{test,spec}.{ts,tsx}"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "src/**/*.css",
+    "tests/**/*.{test,spec}.{ts,tsx}"
+  ],
+  "ignore": [
+    "src/components/shared/server-clock.tsx",
+    "src/lib/env.ts"
+  ],
+  "ignoreDependencies": ["next"],
+  "ignoreIssues": {
+    "src/components/shared/controls.tsx": ["exports"],
+    "src/server/accomplishments/service.ts": ["exports"],
+    "src/server/auth/registrationState.ts": ["exports"],
+    "src/server/auth/session.ts": ["exports"],
+    "src/server/documents/layout.ts": ["exports"],
+    "src/server/http.ts": ["exports"],
+    "src/lib/db.ts": ["types"],
+    "src/server/announcements/service.ts": ["types"],
+    "src/server/classrooms/service.ts": ["types"],
+    "src/server/documents/render.ts": ["types"],
+    "src/server/locations/service.ts": ["types"],
+    "src/server/profiles/service.ts": ["types"],
+    "src/server/requirements/service.ts": ["types"],
+    "src/shared/api.ts": ["types"]
+  }
+}

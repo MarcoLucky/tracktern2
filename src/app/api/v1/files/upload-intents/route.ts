@@ -16,8 +16,8 @@ const schema = z.object({
 
 export function POST(request: Request) {
   return handleApi(request, async () => {
-    await enforceRateLimit(request, env.FILES_RATE_LIMITER, "file-upload-intent");
     const actor = requireActor(await resolveSession(request.headers.get("cookie"), env));
+    await enforceRateLimit(request, env.FILES_RATE_LIMITER, "file-upload-intent", actor.userId);
     const input = await parseJson(request, schema);
     if (input.purpose === "PROFILE_IMAGE" && input.parentId && input.parentId !== actor.userId) {
       throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");

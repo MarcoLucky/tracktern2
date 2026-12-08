@@ -68,7 +68,7 @@ export const fileUploadIntents = sqliteTable("file_upload_intents", {
   index("file_upload_intents_parent_purpose_status_idx").on(table.parentId, table.purpose, table.status),
   check("file_upload_intents_size_check", sql`${table.expectedSizeBytes} > 0`),
   check("file_upload_intents_status_check", sql`${table.status} IN ('OPEN', 'UPLOADING', 'UPLOADED', 'COMPLETED', 'EXPIRED')`),
-  check("file_upload_intents_purpose_check", sql`${table.purpose} IN ('PROFILE_IMAGE', 'CLASSROOM_IMAGE', 'REQUIREMENT_TEMPLATE', 'REQUIREMENT_SUBMISSION', 'DAILY_REPORT_ATTACHMENT', 'ANNOUNCEMENT_ATTACHMENT')`),
+  check("file_upload_intents_purpose_check", sql`${table.purpose} IN ('PROFILE_IMAGE', 'CLASSROOM_IMAGE', 'REQUIREMENT_TEMPLATE', 'REQUIREMENT_SUBMISSION', 'DAILY_REPORT_ATTACHMENT', 'ANNOUNCEMENT_ATTACHMENT', 'DOCUMENT_FORMAT_LOGO')`),
 ]);
 
 export const fileDeletionJobs = sqliteTable("file_deletion_jobs", {
@@ -167,6 +167,7 @@ export const classrooms = sqliteTable("classrooms", {
   locationRequired: integer("location_required", { mode: "boolean" }).notNull().default(false),
   locationPolicyVersion: integer("location_policy_version").notNull().default(1),
   dailyReportUnsubmitHours: integer("daily_report_unsubmit_hours").notNull().default(24),
+  weeklyReportDueDay: integer("weekly_report_due_day").notNull().default(7),
 }, (table) => [
   uniqueIndex("classrooms_invite_code_unique").on(table.inviteCode),
   index("classrooms_instructor_status_idx").on(table.instructorUserId, table.status),
@@ -202,6 +203,7 @@ export const classroomMemberships = sqliteTable("classroom_memberships", {
   joinedAt: text("joined_at").notNull(),
   endedAt: text("ended_at"),
   weekendAttendanceEnabled: integer("weekend_attendance_enabled", { mode: "boolean" }).notNull().default(false),
+  weeklyAutoSubmitEnabled: integer("weekly_auto_submit_enabled", { mode: "boolean" }).notNull().default(false),
 }, (table) => [
   uniqueIndex("classroom_memberships_class_intern_unique").on(table.classroomId, table.internUserId),
   uniqueIndex("classroom_memberships_id_intern_unique").on(table.id, table.internUserId),
@@ -262,7 +264,14 @@ export const attendanceLocationChecks = sqliteTable("attendance_location_checks"
   uniqueIndex("attendance_location_checks_action_unique").on(table.attendanceId, table.action),
   index("attendance_location_checks_pin_idx").on(table.matchedPinId, table.checkedAt),
   check("attendance_location_checks_action_check", sql`${table.action} IN ('TIME_IN', 'TIME_OUT')`),
-  check("attendance_location_checks_metrics_check", sql`typeof(${table.distanceM}) = 'integer' AND ${table.distanceM} >= 0 AND typeof(${table.accuracyM}) = 'integer' AND ${table.accuracyM} BETWEEN 0 AND 3000 AND typeof(${table.radiusM}) = 'integer' AND ${table.radiusM} BETWEEN 1000 AND 3000`),
+  check("attendance_location_checks_metrics_check", sql`
+    typeof(${table.distanceM}) = 'integer'
+    AND ${table.distanceM} >= 0
+    AND typeof(${table.accuracyM}) = 'integer'
+    AND ${table.accuracyM} BETWEEN 0 AND 3000
+    AND typeof(${table.radiusM}) = 'integer'
+    AND ${table.radiusM} BETWEEN 1000 AND 3000
+  `),
 ]);
 
 export const attendanceRecords = sqliteTable("attendance_records", {
@@ -288,7 +297,21 @@ export const attendanceRecords = sqliteTable("attendance_records", {
   index("attendance_records_time_out_idx").on(table.timeOutAt),
   check("attendance_records_date_check", sql`${table.attendanceDate} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${table.attendanceDate}, '+0 days') IS NOT NULL AND date(${table.attendanceDate}, '+0 days') = ${table.attendanceDate}`),
   check("attendance_records_status_check", sql`${table.status} IN ('OPEN', 'COMPLETE', 'FLAGGED')`),
-  check("attendance_records_duration_check", sql`julianday(${table.timeInAt}) IS NOT NULL AND ((${table.timeOutAt} IS NULL AND ${table.durationMinutes} IS NULL) OR (${table.timeOutAt} IS NOT NULL AND typeof(${table.durationMinutes}) = 'integer' AND ${table.durationMinutes} >= 0 AND ${table.durationMinutes} <= 480 AND julianday(${table.timeOutAt}) IS NOT NULL AND julianday(${table.timeOutAt}) > julianday(${table.timeInAt}) AND julianday(${table.timeOutAt}) <= julianday(${table.timeInAt}, '+8 hours')))`),
+  check("attendance_records_duration_check", sql`
+    julianday(${table.timeInAt}) IS NOT NULL
+    AND (
+      (${table.timeOutAt} IS NULL AND ${table.durationMinutes} IS NULL)
+      OR (
+        ${table.timeOutAt} IS NOT NULL
+        AND typeof(${table.durationMinutes}) = 'integer'
+        AND ${table.durationMinutes} >= 0
+        AND ${table.durationMinutes} <= 480
+        AND julianday(${table.timeOutAt}) IS NOT NULL
+        AND julianday(${table.timeOutAt}) > julianday(${table.timeInAt})
+        AND julianday(${table.timeOutAt}) <= julianday(${table.timeInAt}, '+8 hours')
+      )
+    )
+  `),
   check("attendance_records_open_check", sql`(${table.status} <> 'OPEN' OR ${table.timeOutAt} IS NULL) AND (${table.status} <> 'COMPLETE' OR ${table.timeOutAt} IS NOT NULL)`),
 ]);
 
@@ -309,7 +332,19 @@ export const dtrCorrectionRequests = sqliteTable("dtr_correction_requests", {
   index("dtr_correction_requests_attendance_status_idx").on(table.attendanceId, table.status),
   uniqueIndex("dtr_correction_requests_one_pending_unique").on(table.attendanceId).where(sql`${table.status} = 'PENDING'`),
   check("dtr_correction_requests_status_check", sql`${table.status} IN ('PENDING', 'APPROVED', 'REJECTED')`),
-  check("dtr_correction_requests_time_check", sql`julianday(${table.requestedTimeIn}) IS NOT NULL AND julianday(${table.requestedTimeOut}) IS NOT NULL AND julianday(${table.originalTimeInSnapshot}) IS NOT NULL AND julianday(${table.requestedTimeOut}) >= julianday(${table.requestedTimeIn}) AND (${table.originalTimeOutSnapshot} IS NULL OR (julianday(${table.originalTimeOutSnapshot}) IS NOT NULL AND julianday(${table.originalTimeOutSnapshot}) >= julianday(${table.originalTimeInSnapshot})))`),
+  check("dtr_correction_requests_time_check", sql`
+    julianday(${table.requestedTimeIn}) IS NOT NULL
+    AND julianday(${table.requestedTimeOut}) IS NOT NULL
+    AND julianday(${table.originalTimeInSnapshot}) IS NOT NULL
+    AND julianday(${table.requestedTimeOut}) >= julianday(${table.requestedTimeIn})
+    AND (
+      ${table.originalTimeOutSnapshot} IS NULL
+      OR (
+        julianday(${table.originalTimeOutSnapshot}) IS NOT NULL
+        AND julianday(${table.originalTimeOutSnapshot}) >= julianday(${table.originalTimeInSnapshot})
+      )
+    )
+  `),
 ]);
 
 export const announcements = sqliteTable("announcements", {
@@ -391,12 +426,14 @@ export const dailyAccomplishmentReports = sqliteTable("daily_accomplishment_repo
   feedback: text("feedback"),
   reviewedAt: text("reviewed_at"),
   versionNo: integer("version_no").notNull().default(1),
+  createIdempotencyKey: text("create_idempotency_key"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
   foreignKey({ columns: [table.attendanceId, table.membershipId], foreignColumns: [attendanceRecords.id, attendanceRecords.membershipId] }),
   uniqueIndex("daily_reports_attendance_unique").on(table.attendanceId),
   uniqueIndex("daily_reports_id_membership_unique").on(table.id, table.membershipId),
+  uniqueIndex("daily_reports_membership_idempotency_unique").on(table.membershipId, table.createIdempotencyKey),
   index("daily_reports_membership_status_submitted_idx").on(table.membershipId, table.status, table.submittedAt),
   check("daily_reports_version_check", sql`${table.versionNo} > 0`),
   check("daily_reports_status_check", sql`${table.status} IN ('DRAFT', 'SUBMITTED', 'APPROVED', 'NEEDS_REVISION')`),
@@ -407,11 +444,14 @@ export const dailyReportVersions = sqliteTable("daily_report_versions", {
   versionNo: integer("version_no").notNull(),
   title: text("title").notNull(),
   activities: text("activities").notNull(),
-  submittedAt: text("submitted_at").notNull(),
+  submittedAt: text("submitted_at"),
   reviewStatus: text("review_status"),
   reviewedBy: text("reviewed_by").references(() => users.id),
   feedback: text("feedback"),
   reviewedAt: text("reviewed_at"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: text("created_at"),
+  legacyVerificationState: text("legacy_verification_state"),
 }, (table) => [
   primaryKey({ columns: [table.dailyReportId, table.versionNo] }),
   check("daily_report_versions_version_check", sql`${table.versionNo} > 0`),
@@ -439,10 +479,21 @@ export const weeklyAccomplishmentReports = sqliteTable("weekly_accomplishment_re
   feedback: text("feedback"),
   generatedAt: text("generated_at").notNull(),
   reviewedAt: text("reviewed_at"),
+  currentVersionId: text("current_version_id"),
+  latestSubmittedVersionId: text("latest_submitted_version_id"),
+  version: integer("version").notNull().default(0),
 }, (table) => [
   uniqueIndex("weekly_reports_membership_week_unique").on(table.membershipId, table.weekStart),
   uniqueIndex("weekly_reports_id_membership_unique").on(table.id, table.membershipId),
-  check("weekly_reports_dates_check", sql`${table.weekStart} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND ${table.weekEnd} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(${table.weekStart}, '+0 days') IS NOT NULL AND date(${table.weekStart}, '+0 days') = ${table.weekStart} AND date(${table.weekEnd}, '+0 days') IS NOT NULL AND date(${table.weekEnd}, '+0 days') = ${table.weekEnd} AND ${table.weekEnd} >= ${table.weekStart}`),
+  check("weekly_reports_dates_check", sql`
+    ${table.weekStart} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+    AND ${table.weekEnd} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+    AND date(${table.weekStart}, '+0 days') IS NOT NULL
+    AND date(${table.weekStart}, '+0 days') = ${table.weekStart}
+    AND date(${table.weekEnd}, '+0 days') IS NOT NULL
+    AND date(${table.weekEnd}, '+0 days') = ${table.weekEnd}
+    AND ${table.weekEnd} >= ${table.weekStart}
+  `),
   check("weekly_reports_status_check", sql`${table.status} IN ('GENERATED', 'SUBMITTED', 'APPROVED', 'NEEDS_REVISION')`),
 ]);
 
@@ -456,6 +507,160 @@ export const weeklyReportItems = sqliteTable("weekly_report_items", {
   foreignKey({ columns: [table.weeklyReportId, table.membershipId], foreignColumns: [weeklyAccomplishmentReports.id, weeklyAccomplishmentReports.membershipId] }),
   foreignKey({ columns: [table.dailyReportId, table.membershipId], foreignColumns: [dailyAccomplishmentReports.id, dailyAccomplishmentReports.membershipId] }),
   foreignKey({ columns: [table.dailyReportId, table.dailyVersionNo], foreignColumns: [dailyReportVersions.dailyReportId, dailyReportVersions.versionNo] }),
+]);
+
+export const documentFormats = sqliteTable("document_formats", {
+  id: text("id").primaryKey().notNull(),
+  classroomId: text("classroom_id").notNull().references(() => classrooms.id),
+  type: text("type").notNull(),
+  publishedVersionId: text("published_version_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("document_formats_classroom_type_unique").on(table.classroomId, table.type),
+  check("document_formats_type_check", sql`${table.type} IN ('MONTHLY_DTR', 'WEEKLY_ACCOMPLISHMENT')`),
+]);
+
+export const documentFormatVersions = sqliteTable("document_format_versions", {
+  id: text("id").primaryKey().notNull(),
+  formatId: text("format_id").notNull().references(() => documentFormats.id),
+  versionNo: integer("version_no").notNull(),
+  state: text("state").notNull(),
+  layoutJson: text("layout_json").notNull(),
+  createdBy: text("created_by").notNull().references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  publishedAt: text("published_at"),
+}, (table) => [
+  uniqueIndex("document_format_versions_format_version_unique").on(table.formatId, table.versionNo),
+  uniqueIndex("document_format_versions_one_draft_unique").on(table.formatId).where(sql`${table.state} = 'DRAFT'`),
+  uniqueIndex("document_format_versions_one_published_unique").on(table.formatId).where(sql`${table.state} = 'PUBLISHED'`),
+  check("document_format_versions_version_check", sql`typeof(${table.versionNo}) = 'integer' AND ${table.versionNo} > 0`),
+  check("document_format_versions_state_check", sql`${table.state} IN ('DRAFT', 'PUBLISHED', 'SUPERSEDED')`),
+  check("document_format_versions_layout_json_check", sql`json_valid(${table.layoutJson})`),
+]);
+
+export const documentFormatAssets = sqliteTable("document_format_assets", {
+  versionId: text("version_id").notNull().references(() => documentFormatVersions.id),
+  fileAssetId: text("file_asset_id").notNull().references(() => fileAssets.id),
+}, (table) => [
+  primaryKey({ columns: [table.versionId, table.fileAssetId] }),
+  index("document_format_assets_file_idx").on(table.fileAssetId),
+]);
+
+export const weeklyReportVersions = sqliteTable("weekly_report_versions", {
+  id: text("id").primaryKey().notNull(),
+  weeklyReportId: text("weekly_report_id").notNull(),
+  membershipId: text("membership_id").notNull(),
+  versionNo: integer("version_no").notNull(),
+  generationState: text("generation_state").notNull(),
+  generatedFileId: text("generated_file_id").notNull().references(() => fileAssets.id),
+  formatVersionId: text("format_version_id").references(() => documentFormatVersions.id),
+  rendererVersion: text("renderer_version").notNull(),
+  sourceFingerprint: text("source_fingerprint"),
+  snapshotIdentityJson: text("snapshot_identity_json"),
+  pdfChecksum: text("pdf_checksum").notNull(),
+  generatedAt: text("generated_at").notNull(),
+  submittedAt: text("submitted_at"),
+  reviewStatus: text("review_status"),
+  reviewedBy: text("reviewed_by").references(() => users.id),
+  reviewedAt: text("reviewed_at"),
+  feedback: text("feedback"),
+  idempotencyKey: text("idempotency_key"),
+  submitIdempotencyKey: text("submit_idempotency_key"),
+}, (table) => [
+  foreignKey({ columns: [table.weeklyReportId, table.membershipId], foreignColumns: [weeklyAccomplishmentReports.id, weeklyAccomplishmentReports.membershipId] }),
+  uniqueIndex("weekly_report_versions_id_membership_unique").on(table.id, table.membershipId),
+  uniqueIndex("weekly_report_versions_report_version_unique").on(table.weeklyReportId, table.versionNo),
+  uniqueIndex("weekly_report_versions_generation_idempotency_unique").on(table.weeklyReportId, table.idempotencyKey),
+  uniqueIndex("weekly_report_versions_submit_idempotency_unique").on(table.weeklyReportId, table.submitIdempotencyKey),
+  index("weekly_report_versions_file_idx").on(table.generatedFileId),
+  check("weekly_report_versions_version_check", sql`typeof(${table.versionNo}) = 'integer' AND ${table.versionNo} > 0`),
+  check("weekly_report_versions_generation_state_check", sql`${table.generationState} IN ('READY', 'LEGACY_UNVERIFIED')`),
+  check("weekly_report_versions_review_status_check", sql`${table.reviewStatus} IS NULL OR ${table.reviewStatus} IN ('SUBMITTED', 'APPROVED', 'NEEDS_REVISION')`),
+]);
+
+export const weeklyReportVersionItems = sqliteTable("weekly_report_version_items", {
+  weeklyVersionId: text("weekly_version_id").notNull(),
+  membershipId: text("membership_id").notNull(),
+  dailyReportId: text("daily_report_id").notNull(),
+  dailyVersionNo: integer("daily_version_no"),
+  attendanceId: text("attendance_id"),
+  attendanceDate: text("attendance_date"),
+  effectiveMinutes: integer("effective_minutes"),
+  snapshotTitle: text("snapshot_title"),
+  snapshotActivities: text("snapshot_activities"),
+  attachmentManifestJson: text("attachment_manifest_json"),
+}, (table) => [
+  primaryKey({ columns: [table.weeklyVersionId, table.dailyReportId] }),
+  index("weekly_report_version_items_daily_idx").on(table.dailyReportId),
+  foreignKey({ columns: [table.weeklyVersionId, table.membershipId], foreignColumns: [weeklyReportVersions.id, weeklyReportVersions.membershipId] }),
+  foreignKey({ columns: [table.dailyReportId, table.membershipId], foreignColumns: [dailyAccomplishmentReports.id, dailyAccomplishmentReports.membershipId] }),
+  foreignKey({ columns: [table.dailyReportId, table.dailyVersionNo], foreignColumns: [dailyReportVersions.dailyReportId, dailyReportVersions.versionNo] }),
+  foreignKey({ columns: [table.attendanceId, table.membershipId], foreignColumns: [attendanceRecords.id, attendanceRecords.membershipId] }),
+  check("weekly_report_version_items_minutes_check", sql`${table.effectiveMinutes} IS NULL OR (typeof(${table.effectiveMinutes}) = 'integer' AND ${table.effectiveMinutes} >= 0)`),
+  check("weekly_report_version_items_manifest_json_check", sql`${table.attachmentManifestJson} IS NULL OR json_valid(${table.attachmentManifestJson})`),
+]);
+
+export const reportGenerationJobs = sqliteTable("report_generation_jobs", {
+  id: text("id").primaryKey().notNull(),
+  membershipId: text("membership_id").notNull().references(() => classroomMemberships.id),
+  weekStart: text("week_start").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  sourceFingerprint: text("source_fingerprint").notNull(),
+  requestSnapshotJson: text("request_snapshot_json").notNull(),
+  state: text("state").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: text("next_attempt_at").notNull(),
+  leaseToken: text("lease_token"),
+  leaseExpiresAt: text("lease_expires_at"),
+  weeklyReportId: text("weekly_report_id"),
+  weeklyVersionId: text("weekly_version_id"),
+  failureCode: text("failure_code"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("report_generation_jobs_scoped_idempotency_unique").on(table.membershipId, table.weekStart, table.idempotencyKey),
+  index("report_generation_jobs_state_retry_idx").on(table.state, table.nextAttemptAt),
+  check("report_generation_jobs_state_check", sql`${table.state} IN ('QUEUED', 'RUNNING', 'READY', 'FAILED', 'STALE')`),
+  check("report_generation_jobs_attempts_check", sql`typeof(${table.attempts}) = 'integer' AND ${table.attempts} >= 0`),
+  check("report_generation_jobs_snapshot_json_check", sql`json_valid(${table.requestSnapshotJson})`),
+]);
+
+export const weeklyReportGenerationOutbox = sqliteTable("weekly_report_generation_outbox", {
+  id: text("id").primaryKey().notNull(),
+  jobId: text("job_id").notNull().references(() => reportGenerationJobs.id),
+  state: text("state").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: text("next_attempt_at").notNull(),
+  leaseToken: text("lease_token"),
+  leaseExpiresAt: text("lease_expires_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("weekly_report_generation_outbox_job_unique").on(table.jobId),
+  index("weekly_report_generation_outbox_state_retry_idx").on(table.state, table.nextAttemptAt),
+  check("weekly_report_generation_outbox_state_check", sql`${table.state} IN ('PENDING', 'PROCESSING', 'DELIVERED', 'FAILED')`),
+  check("weekly_report_generation_outbox_attempts_check", sql`typeof(${table.attempts}) = 'integer' AND ${table.attempts} >= 0`),
+]);
+
+export const weeklyAutoSubmitAttempts = sqliteTable("weekly_auto_submit_attempts", {
+  id: text("id").primaryKey().notNull(),
+  membershipId: text("membership_id").notNull().references(() => classroomMemberships.id),
+  weekStart: text("week_start").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  state: text("state").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: text("next_attempt_at"),
+  leaseExpiresAt: text("lease_expires_at"),
+  reason: text("reason"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("weekly_auto_submit_attempts_membership_week_unique").on(table.membershipId, table.weekStart),
+  uniqueIndex("weekly_auto_submit_attempts_idempotency_unique").on(table.idempotencyKey),
+  index("weekly_auto_submit_attempts_state_idx").on(table.state, table.updatedAt),
+  check("weekly_auto_submit_attempts_state_check", sql`${table.state} IN ('PENDING', 'PROCESSING', 'SUBMITTED', 'SKIPPED')`),
+  check("weekly_auto_submit_attempts_attempts_check", sql`typeof(${table.attempts}) = 'integer' AND ${table.attempts} >= 0`),
 ]);
 
 export const evaluations = sqliteTable("evaluations", {

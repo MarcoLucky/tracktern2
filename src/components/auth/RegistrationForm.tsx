@@ -151,7 +151,7 @@ export function RegistrationForm() {
         Create account
       </Button>
       <div className="space-y-3">
-        <div className="flex items-center gap-3 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+        <div className="flex items-center gap-3 text-[10px] font-medium uppercase tracking-wide text-slate-600">
           <span className="h-px flex-1 bg-slate-200" />
           Or register with
           <span className="h-px flex-1 bg-slate-200" />

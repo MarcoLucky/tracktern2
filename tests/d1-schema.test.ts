@@ -33,7 +33,10 @@ describe("D1 schema migrations", () => {
       "email_challenges", "audit_logs", "classrooms", "classroom_memberships", "attendance_records",
       "classroom_location_slots", "membership_location_pins", "attendance_location_checks",
       "dtr_correction_requests", "requirements", "requirement_submissions", "announcements",
-      "daily_accomplishment_reports", "weekly_accomplishment_reports", "weekly_report_items",
+      "daily_accomplishment_reports", "daily_report_versions", "daily_report_version_files",
+      "weekly_accomplishment_reports", "weekly_report_items", "weekly_report_versions", "weekly_report_version_items",
+      "document_formats", "document_format_versions", "document_format_assets",
+      "report_generation_jobs", "weekly_report_generation_outbox", "weekly_auto_submit_attempts",
       "evaluations", "notifications", "file_assets",
     ]) {
       expect(names.has(table), table).toBe(true);
@@ -78,6 +81,24 @@ describe("D1 schema migrations", () => {
     await expect(insertUser("duplicate-email", "intern@example.invalid")).rejects.toThrow();
     await expect(insertUser("invalid-role", "invalid-role@example.invalid", "ADMIN")).rejects.toThrow();
     await expect(insertUser("invalid-status", "invalid-status@example.invalid", "INTERN", "LOCKED")).rejects.toThrow();
+  });
+
+  it("rolls back earlier writes when a later D1 batch statement violates a constraint", async () => {
+    const insert = (id: string, email: string) => database.prepare(`
+      INSERT INTO users (
+        id, first_name, last_name, email, normalized_email, password_hash,
+        role, email_verified_at, status, created_at, updated_at
+      ) VALUES (?, 'Rollback', 'Test', ?, ?, NULL, 'INTERN', NULL, 'DISABLED', ?, ?)
+    `).bind(id, email, email.toLowerCase(), createdAt, createdAt);
+
+    await expect(database.batch([
+      insert("rollback-batch-user", "rollback-batch@example.invalid"),
+      insert("rollback-batch-duplicate", "intern@example.invalid"),
+    ])).rejects.toThrow();
+
+    const rolledBackUser = await database.prepare("SELECT id FROM users WHERE id = 'rollback-batch-user'")
+      .first<{ id: string }>();
+    expect(rolledBackUser).toBeNull();
   });
 
   it("enforces unique classroom assignments and valid co-instructor invitation states", async () => {

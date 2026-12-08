@@ -15,6 +15,7 @@ describe("runtime environment validation", () => {
     AUTH_RATE_LIMITER: {},
     OTP_RATE_LIMITER: {},
     QDTR_RATE_LIMITER: {},
+    FILES_RATE_LIMITER: {},
   };
 
   it("accepts configured environment values and bindings", () => {
@@ -34,11 +35,12 @@ describe("runtime environment validation", () => {
       AUTH_RATE_LIMITER: undefined,
       OTP_RATE_LIMITER: undefined,
       QDTR_RATE_LIMITER: undefined,
+      FILES_RATE_LIMITER: undefined,
     })).toEqual([
       "APP_ENV", "APP_TIMEZONE", "HEALTH_CHECK_TOKEN", "AUTH_SECRET",
       "OTP_HMAC_SECRET", "RESEND_API_KEY",
       "RESEND_FROM_EMAIL",
-      "DB", "FILES", "AUTH_RATE_LIMITER", "OTP_RATE_LIMITER", "QDTR_RATE_LIMITER",
+      "DB", "FILES", "AUTH_RATE_LIMITER", "OTP_RATE_LIMITER", "QDTR_RATE_LIMITER", "FILES_RATE_LIMITER",
     ]);
   });
 

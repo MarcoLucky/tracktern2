@@ -1,0 +1,2 @@
+ALTER TABLE `daily_accomplishment_reports` ADD `create_idempotency_key` text;--> statement-breakpoint
+CREATE UNIQUE INDEX `daily_reports_membership_idempotency_unique` ON `daily_accomplishment_reports` (`membership_id`,`create_idempotency_key`);

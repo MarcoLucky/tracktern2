@@ -15,8 +15,8 @@ const bodySchema = z.object({ location: locationSchema.optional() }).strict();
 
 export function POST(request: Request) {
   return handleApi(request, async () => {
-    await enforceRateLimit(request, env.OTP_RATE_LIMITER, "attendance-action");
     const actor = requireActor(await resolveSession(request.headers.get("cookie"), env));
+    await enforceRateLimit(request, env.OTP_RATE_LIMITER, "attendance-action", actor.userId);
     const body = await parseJson(request, bodySchema);
     const attendance = await recordInternAttendanceAction(env, actor, "TIME_OUT", requestId(request), body.location);
     return success(request, attendance);

@@ -11,5 +11,6 @@ next-env.d.ts
 .dev.vars*
 test-results/
 playwright-report/
+coverage/
 !.dev.vars.example
 !.env.example

@@ -48,7 +48,6 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
               <li><Link className="hover:text-blue-800 hover:underline" href="/register">Intern Registration</Link></li>
               <li><Link className="hover:text-blue-800 hover:underline" href="/login?role=intern">Intern Login</Link></li>
               <li><Link className="hover:text-blue-800 hover:underline" href="/login?role=instructor">Instructor Login</Link></li>
-              <li><Link className="hover:text-blue-800 hover:underline" href="/qdtr">Public QDTR</Link></li>
             </ul>
           </div>
 

@@ -881,7 +881,6 @@ export async function requestInternAttendanceCorrection(
   environment: AttendanceEnvironment,
   actor: AuthenticatedActor,
   attendanceId: string,
-  requestedTimeInLocal: string,
   requestedTimeOutLocal: string,
   reason: string,
   requestId: string,
@@ -900,7 +899,7 @@ export async function requestInternAttendanceCorrection(
   if (row.correction_status === "PENDING") {
     throw new RequestError(409, "ATTENDANCE_REVIEW_PENDING", "This attendance record already has a pending correction.");
   }
-  const requestedTimeInAt = localDateTimeToIso(requestedTimeInLocal, row.timezone);
+  const requestedTimeInAt = row.time_in_at;
   const requestedTimeOutAt = localDateTimeToIso(requestedTimeOutLocal, row.timezone);
   if (localClock(new Date(requestedTimeInAt), row.timezone).date !== row.attendance_date) {
     throw new RequestError(409, "ATTENDANCE_DATE_CHANGE_NOT_ALLOWED", "A correction must keep the original attendance date.");
@@ -954,7 +953,7 @@ export async function requestInternAttendanceCorrection(
       crypto.randomUUID(),
       actor.userId,
       correctionId,
-      JSON.stringify({ attendanceId, requestedTimeInAt, requestedTimeOutAt, requestId }),
+      JSON.stringify({ attendanceId, requestedTimeOutAt, requestId }),
       nowIso,
       correctionId,
     ),
@@ -976,9 +975,9 @@ export async function reviewInstructorAttendanceCorrection(
 ): Promise<AttendanceRecordDto> {
   await requireInstructorClassroomAccess(environment.DB, actor, classroomId, "REVIEW");
   const review = await environment.DB.prepare(`
-    SELECT a.id, a.intern_user_id, a.attendance_date, a.time_in_at, a.time_out_at, a.timezone,
+    SELECT a.id, a.intern_user_id, a.attendance_date, a.timezone,
       r.id AS correction_id, r.original_time_in_snapshot, r.original_time_out_snapshot,
-      r.requested_time_in, r.requested_time_out
+      r.requested_time_out
     FROM attendance_records a
     INNER JOIN classroom_memberships m ON m.id = a.membership_id
     INNER JOIN classrooms c ON c.id = m.classroom_id
@@ -994,13 +993,10 @@ export async function reviewInstructorAttendanceCorrection(
     id: string;
     intern_user_id: string;
     attendance_date: string;
-    time_in_at: string;
-    time_out_at: string | null;
     timezone: string;
     correction_id: string;
     original_time_in_snapshot: string;
     original_time_out_snapshot: string | null;
-    requested_time_in: string;
     requested_time_out: string;
   }>();
   if (!review) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
@@ -1061,7 +1057,7 @@ export async function reviewInstructorAttendanceCorrection(
     }
     return readAttendanceById(environment.DB, attendanceId);
   }
-  const approvedTimeInAt = review.requested_time_in;
+  const approvedTimeInAt = review.original_time_in_snapshot;
   const approvedTimeOutAt = review.requested_time_out;
   if (localClock(new Date(approvedTimeInAt), review.timezone).date !== review.attendance_date) {
     throw new RequestError(409, "ATTENDANCE_DATE_CHANGE_NOT_ALLOWED", "A correction must keep the original attendance date.");
@@ -1073,7 +1069,7 @@ export async function reviewInstructorAttendanceCorrection(
   const result = await environment.DB.batch([
     environment.DB.prepare(`
       UPDATE attendance_records
-      SET time_in_at = ?, time_out_at = ?, duration_minutes = ?, status = 'COMPLETE', updated_at = ?
+      SET time_out_at = ?, duration_minutes = ?, status = 'COMPLETE', updated_at = ?
       WHERE id = ? AND intern_user_id = ? AND status IN ('OPEN', 'FLAGGED', 'COMPLETE')
         AND time_in_at = ? AND time_out_at IS ?
         AND EXISTS (
@@ -1088,7 +1084,6 @@ export async function reviewInstructorAttendanceCorrection(
           ))
         )
     `).bind(
-      approvedTimeInAt,
       approvedTimeOutAt,
       durationMinutes,
       nowIso,
@@ -1107,7 +1102,7 @@ export async function reviewInstructorAttendanceCorrection(
       WHERE id = ? AND attendance_id = ? AND status = 'PENDING'
         AND EXISTS (
           SELECT 1 FROM attendance_records
-        WHERE id = ? AND status = 'COMPLETE' AND time_in_at = ? AND time_out_at = ?
+      WHERE id = ? AND status = 'COMPLETE' AND time_in_at = ? AND time_out_at = ?
           AND duration_minutes = ? AND updated_at = ?
         )
     `).bind(
@@ -1132,7 +1127,7 @@ export async function reviewInstructorAttendanceCorrection(
       crypto.randomUUID(),
       actor.userId,
       review.correction_id,
-      JSON.stringify({ attendanceId, approvedTimeInAt, approvedTimeOutAt, durationMinutes, requestId }),
+      JSON.stringify({ attendanceId, approvedTimeOutAt, durationMinutes, requestId }),
       nowIso,
       review.correction_id,
       nowIso,

@@ -23,6 +23,7 @@ function googleEnvironment() {
 async function stateCookie(state: string, expiresAt: number, role: "INTERN" | "INSTRUCTOR" = "INTERN") {
   const token = await new SignJWT({
     nonce: "test-nonce",
+    intent: "register",
     role,
     verifier: "test-code-verifier",
   })
@@ -109,7 +110,7 @@ describe("Google sign-in identity handling", () => {
   });
 
   it("starts a role-hinted Authorization Code + PKCE flow with a protected state cookie", async () => {
-    const response = await beginGoogleOAuth(new Request("http://localhost:5173/api/v1/auth/google?role=INSTRUCTOR"), googleEnvironment());
+    const response = await beginGoogleOAuth(new Request("http://localhost:5173/api/v1/auth/google?intent=register&role=INSTRUCTOR"), googleEnvironment());
     const authorization = new URL(response.headers.get("location") ?? "");
     expect(authorization.origin).toBe("https://accounts.google.com");
     expect(authorization.searchParams.get("response_type")).toBe("code");

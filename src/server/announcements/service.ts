@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { announcementFiles, announcements, classroomMemberships, classrooms, fileAssets, users } from "@/db/schema";
-import { createDatabase } from "@/lib/db";
+import { createDatabase, type D1QueryBinding } from "@/lib/db";
 import { RequestError } from "@/server/http";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import { deleteFile, type FileServiceEnvironment } from "@/server/files/service";
@@ -73,7 +73,7 @@ async function validateAnnouncementAttachments(
 }
 
 async function attachmentsByAnnouncement(
-  databaseBinding: D1Database,
+  databaseBinding: D1QueryBinding,
   announcementIds: string[],
 ): Promise<Map<string, FileMetadataDto[]>> {
   const grouped = new Map<string, FileMetadataDto[]>();
@@ -170,8 +170,9 @@ export async function listInstructorAnnouncements(
   classroomId: string,
   options: PaginationOptions = {},
 ) {
-  await requireInstructorClassroomAccess(databaseBinding, actor, classroomId);
-  const totalResult = await databaseBinding.prepare(
+  const session = databaseBinding.withSession("first-primary");
+  await requireInstructorClassroomAccess(session, actor, classroomId);
+  const totalResult = await session.prepare(
     `SELECT COUNT(*) AS total FROM announcements a
      WHERE a.classroom_id = ? AND EXISTS (
        SELECT 1 FROM classrooms c WHERE c.id = a.classroom_id AND (c.instructor_user_id = ? OR EXISTS (
@@ -180,7 +181,7 @@ export async function listInstructorAnnouncements(
      )`,
   ).bind(classroomId, actor.userId, actor.userId).first<{ total: number }>();
   const page = pagination(options, totalResult?.total ?? 0);
-  const rows = await createDatabase(databaseBinding)
+  const rows = await createDatabase(session)
     .select({
       id: announcements.id,
       classroomId: announcements.classroomId,
@@ -204,7 +205,7 @@ export async function listInstructorAnnouncements(
     .limit(page.pageSize)
     .offset(page.offset);
 
-  const attachments = await attachmentsByAnnouncement(databaseBinding, rows.map((row) => row.id));
+  const attachments = await attachmentsByAnnouncement(session, rows.map((row) => row.id));
 
   return {
     announcements: rows.map((row) => ({
@@ -402,7 +403,8 @@ export async function listInternAnnouncements(
   options: PaginationOptions & { classroomId?: string } = {},
 ) {
   requireRole(actor, "INTERN");
-  const database = createDatabase(databaseBinding);
+  const session = databaseBinding.withSession("first-primary");
+  const database = createDatabase(session);
   let classroomId = options.classroomId;
 
   if (classroomId) {
@@ -439,7 +441,7 @@ export async function listInternAnnouncements(
     return { announcements: [], pagination: { page: page.page, pageSize: page.pageSize, total: 0, totalPages: 0 } satisfies AnnouncementPagination };
   }
 
-  const totalResult = await databaseBinding.prepare(`
+  const totalResult = await session.prepare(`
     SELECT COUNT(*) AS total
     FROM announcements a
     INNER JOIN classrooms c ON c.id = a.classroom_id
@@ -481,7 +483,7 @@ export async function listInternAnnouncements(
     .limit(page.pageSize)
     .offset(page.offset);
 
-  const attachments = await attachmentsByAnnouncement(databaseBinding, rows.map((row) => row.id));
+  const attachments = await attachmentsByAnnouncement(session, rows.map((row) => row.id));
 
   return {
     announcements: rows.map((row) => ({

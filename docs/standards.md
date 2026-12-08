@@ -81,24 +81,40 @@ GET
 /api/v1/intern/accomplishments/cale
 ndar?month=YYYY-MM
 Intern
-Return calendar cells and derived
-legend status.
+Return No DTR, Open/ineligible, DTR only,
+Saved and Included cells from the Intern's
+own DTRs and weekly snapshots.
+GET
+/api/v1/intern/accomplishments/{report
+Id}
+Owning Intern
+Read the saved daily record and its
+read-only version history.
 POST
 /api/v1/intern/accomplishments Intern
-Create daily report tied to
-completed DTR.
+Save a private daily record tied to the
+Intern's eligible closed DTR.
 PATCH
 /api/v1/intern/accomplishments/{re
 portId}
-Owning Intern Edit allowed draft/revision report.
-POST
-/api/v1/intern/accomplishments/{re
-portId}/submit
-Owning Intern Submit daily report.
+Owning Intern
+Save a new immutable version using
+expectedVersion; enforce weekly locks.
 GET
 /api/v1/instructor/classrooms/{classr
 oomId}/accomplishments
-Owning Instructor Review daily reports for class.
+Owning Instructor
+List weekly reports only; never return
+private daily content.
+POST
+/api/v1/intern/accomplishments/{re
+portId}/submit
+Retired
+Return 410 DAILY_SUBMISSION_RETIRED;
+no writes.
+Legacy instructor daily review routes Retired
+Return 410 DAILY_SUBMISSION_RETIRED;
+no writes or notifications.
 POST /api/v1/intern/weeklyreports/generate Intern
 Generate weekly report PDF
 snapshot.
@@ -860,10 +876,11 @@ A correction request is tracked
 separately and does not erase
 original attendance.
 Correction status PENDING, APPROVED, REJECTED Review is one-time and audited.
-Daily report status DRAFT, SUBMITTED, APPROVED,
+Daily report status (legacy audit only) DRAFT, SUBMITTED, APPROVED,
 NEEDS_REVISION
-Revision/resubmission version
-retained.
+Retain historical values and versions;
+active calendar state is derived from
+saved versions and weekly snapshots.
 Weekly report status GENERATED, SUBMITTED,
 APPROVED, NEEDS_REVISION
 Generated PDF is a report snapshot.

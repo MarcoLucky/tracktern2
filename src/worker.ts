@@ -4,11 +4,35 @@ import { checkMutation, contentSecurityPolicy, secureResponse } from "./server/s
 import { processOutbox, type DispatchEnvironment } from "./server/integrations/resend";
 import { cleanupFileStorage } from "./server/files/service";
 import { cleanupExpiredRecipients } from "./server/auth/registrationState";
+import {
+  processWeeklyAutoSubmissions,
+  processWeeklyReportGenerationJobs,
+} from "./server/accomplishments/weekly-workers";
+
+function generationJobFromPayload(payload: unknown): { jobId: string; state: string } | null {
+  if (typeof payload !== "object" || payload === null || !("data" in payload)) return null;
+  const data = payload.data;
+  if (typeof data !== "object" || data === null || !("jobId" in data) || !("state" in data)) return null;
+  if (typeof data.jobId !== "string" || typeof data.state !== "string") return null;
+  return { jobId: data.jobId, state: data.state };
+}
 
 export default {
   async scheduled(event: ScheduledController, env: DispatchEnvironment): Promise<void> {
     await processOutbox(env).catch(() => {
       console.error(JSON.stringify({ event: "email_outbox_processing_failed" }));
+    });
+    await processWeeklyReportGenerationJobs(env).catch((error) => {
+      console.error(JSON.stringify({
+        event: "weekly_pdf_generation_worker_failed",
+        errorType: error instanceof Error ? error.name : "unknown",
+      }));
+    });
+    await processWeeklyAutoSubmissions(env, event.scheduledTime).catch((error) => {
+      console.error(JSON.stringify({
+        event: "weekly_auto_submit_worker_failed",
+        errorType: error instanceof Error ? error.name : "unknown",
+      }));
     });
     if (env.FILES && new Date(event.scheduledTime).getUTCMinutes() === 0) {
       await cleanupExpiredRecipients(env).catch(() => {
@@ -31,6 +55,37 @@ export default {
     try {
       let response = await handler.fetch(new Request(request, { headers }), env, ctx);
       const path = new URL(request.url).pathname;
+      const prefersAsyncGeneration = request.headers.get("prefer")?.split(",")
+        .some((value) => value.split(";")[0].trim().toLowerCase() === "respond-async") ?? false;
+      const isAsyncGenerationRequest = request.method === "POST"
+        && path === "/api/v1/intern/weekly-reports/generate"
+        && response.status === 202
+        && prefersAsyncGeneration;
+      const isGenerationJobStatusRequest = request.method === "GET"
+        && /^\/api\/v1\/intern\/weekly-reports\/jobs\/[^/]+$/i.test(path)
+        && response.status === 200;
+      if (isAsyncGenerationRequest || isGenerationJobStatusRequest) {
+        ctx.waitUntil((async () => {
+          const payload: unknown = await response.clone().json();
+          const job = generationJobFromPayload(payload);
+          if (!job) {
+            console.error(JSON.stringify({
+              event: "weekly_pdf_generation_dispatch_missing_job",
+              requestId: id,
+            }));
+            return;
+          }
+          if (job.state === "QUEUED" || job.state === "RUNNING") {
+            await processWeeklyReportGenerationJobs(env, 1, job.jobId);
+          }
+        })().catch((error) => {
+          console.error(JSON.stringify({
+            event: "weekly_pdf_generation_request_dispatch_failed",
+            requestId: id,
+            errorType: error instanceof Error ? error.name : "unknown",
+          }));
+        }));
+      }
       if (request.method === "POST" && (
         path.startsWith("/api/v1/auth/register/")
         || path === "/api/v1/auth/login"
@@ -44,7 +99,7 @@ export default {
           console.error(JSON.stringify({ event: "email_outbox_processing_failed", requestId: id }));
         }));
       }
-      if (new URL(request.url).pathname.startsWith("/api/v1/") && response.status >= 400) {
+      if (path.startsWith("/api/v1/") && response.status >= 400) {
         const retryAfter = response.headers.get("retry-after");
         const errorHeaders = retryAfter ? { "Retry-After": retryAfter } : undefined;
         const isJson = response.headers.get("content-type")?.includes("application/json") ?? false;

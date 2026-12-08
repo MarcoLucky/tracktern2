@@ -23,6 +23,26 @@ export function formatDate(value: string, timezone = DEFAULT_TIMEZONE): string {
   return dateFormatter(isLocalDate ? "UTC" : timezone).format(parseDate(value));
 }
 
+export function formatAccomplishmentPdfFileName(firstEntryDate: string, lastEntryDate: string): string {
+  const first = parseDate(firstEntryDate);
+  const last = parseDate(lastEntryDate);
+  const firstMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(first);
+  const lastMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(last);
+  const firstDay = first.getUTCDate();
+  const lastDay = last.getUTCDate();
+  const firstYear = first.getUTCFullYear();
+  const lastYear = last.getUTCFullYear();
+
+  if (firstYear !== lastYear) {
+    return `Weekly Accomplishment Report - ${firstMonth} ${firstDay}, ${firstYear}-${lastMonth} ${lastDay}, ${lastYear}.pdf`;
+  }
+  if (firstMonth !== lastMonth) {
+    return `Weekly Accomplishment Report - ${firstMonth} ${firstDay}-${lastMonth} ${lastDay}, ${firstYear}.pdf`;
+  }
+  const dateRange = firstDay === lastDay ? `${firstDay}` : `${firstDay}-${lastDay}`;
+  return `Weekly Accomplishment Report - ${firstMonth},${dateRange}, ${firstYear}.pdf`;
+}
+
 export function formatTime(value: string, timezone = DEFAULT_TIMEZONE, includeSeconds = false): string {
   return timeFormatter(timezone, includeSeconds).format(new Date(value));
 }

@@ -1,5 +1,32 @@
 import { expect, test } from "@playwright/test";
 
+test("landing page has metadata and makes no private API requests", async ({ page }) => {
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url());
+  });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await expect(page).toHaveTitle("TernSkool | OJT Monitoring System");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /record attendance and submit reports/);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "TernSkool | OJT Monitoring System");
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/images/header.svg");
+  expect((await page.request.get("/images/header.svg")).ok()).toBe(true);
+  expect(apiRequests).toEqual([]);
+});
+
+test("authentication pages retain their public navigation and concise copy", async ({ page }) => {
+  for (const [route, label] of [["/login", "AUTHENTICATION"], ["/register", "REGISTRATION"]]) {
+    await page.goto(route);
+    await expect(page.getByText(`TERNSKOOL / ${label}`, { exact: true })).toHaveCount(0);
+    const nav = page.getByRole("navigation", { name: "Public navigation" });
+    for (const name of ["Home", "Login", "Start free"]) {
+      await expect(nav.getByRole("link", { name }).first()).toHaveCSS("font-size", "14px");
+    }
+  }
+});
+
 test("landing page smoke test shows the hero and controls the FAQ accordion", async ({ page }) => {
   await page.goto("/");
 
