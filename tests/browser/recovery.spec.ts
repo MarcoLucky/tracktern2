@@ -36,7 +36,7 @@ test("verification offers resend and accessible invalid-code feedback", async ({
   await expect(page.getByLabel("Email address")).toHaveCount(0);
   await page.getByLabel("Verification code").fill("12345678");
   await page.getByRole("button", { name: "Verify code" }).click();
-  await expect(page.getByRole("alert")).toContainText("incorrect or expired");
+  await expect(page.getByRole("alert").filter({ hasText: "incorrect or expired" })).toContainText("incorrect or expired");
   await expect(page.getByRole("button", { name: "Resend code" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

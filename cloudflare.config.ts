@@ -18,7 +18,7 @@ function environmentResources(environment: DeploymentEnvironment) {
     };
   }
 
-  const prefix = environment === "staging" ? "TRACKTERN_STAGING" : "TRACKTERN_PRODUCTION";
+  const prefix = environment === "staging" ? "TERNSKOOL_STAGING" : "TERNSKOOL_PRODUCTION";
   const placeholderId = environment === "staging"
     ? "00000000-0000-4000-8000-000000000002"
     : "00000000-0000-4000-8000-000000000003";
@@ -35,7 +35,7 @@ function googleCallbackUrl(environment: DeploymentEnvironment): string {
     return process.env.GOOGLE_CALLBACK_URL
       ?? "http://localhost:5173/api/v1/auth/google/callback";
   }
-  const prefix = environment === "staging" ? "TRACKTERN_STAGING" : "TRACKTERN_PRODUCTION";
+  const prefix = environment === "staging" ? "TERNSKOOL_STAGING" : "TERNSKOOL_PRODUCTION";
   return process.env[`${prefix}_GOOGLE_CALLBACK_URL`] ?? "";
 }
 

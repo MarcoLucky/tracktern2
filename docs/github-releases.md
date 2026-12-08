@@ -28,7 +28,7 @@ The production pipeline is triggered only when a GitHub Release is **published**
 ## What happens next
 
 1. GitHub starts the `CI/CD` workflow for the published tag.
-2. The workflow checks the tag against `package.json`, then runs install, Cloudflare type generation, typecheck, lint, tests, build, and deploy dry-run.
+2. The workflow checks the tag against `package.json`, then verifies fresh local D1 migrations and seed data, generates Cloudflare types, runs typecheck and lint, checks environment/binding parity and unused code, runs unit/API contract tests with at least 60% statement, branch, function, and line coverage across `src/server` and `src/shared`, runs browser accessibility and link checks, builds, and performs a Cloudflare deploy dry-run plus a 2,500 KiB compressed Worker bundle budget check.
 3. If all checks pass, GitHub requests approval from the `production` environment's required reviewers.
 4. After approval, the workflow deploys with `npm run deploy:production` and checks `/api/v1/health/ready`.
 5. Check the workflow's **Actions** run and the Cloudflare Worker deployment/metrics. Follow up with the application's login, OAuth, and important user-flow smoke tests.

@@ -11,5 +11,15 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     hookTimeout: 30_000,
+    coverage: {
+      provider: "v8",
+      include: ["src/server/**/*.ts", "src/shared/**/*.ts"],
+      thresholds: {
+        lines: 60,
+        functions: 60,
+        branches: 60,
+        statements: 60,
+      },
+    },
   },
 });

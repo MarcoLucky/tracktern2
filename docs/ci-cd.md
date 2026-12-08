@@ -23,10 +23,10 @@ For each environment, add the following **variables**. Values must match the cor
 | Variable | Staging | Production |
 | --- | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for staging | Cloudflare account ID for production |
-| `TRACKTERN_STAGING_D1_ID` / `TRACKTERN_PRODUCTION_D1_ID` | D1 UUID | D1 UUID |
-| `TRACKTERN_STAGING_D1_NAME` / `TRACKTERN_PRODUCTION_D1_NAME` | D1 database name | D1 database name |
-| `TRACKTERN_STAGING_FILES_BUCKET` / `TRACKTERN_PRODUCTION_FILES_BUCKET` | Private R2 bucket name | Private R2 bucket name |
-| `TRACKTERN_STAGING_GOOGLE_CALLBACK_URL` / `TRACKTERN_PRODUCTION_GOOGLE_CALLBACK_URL` | Exact staging OAuth callback URL | Exact production OAuth callback URL |
+| `TERNSKOOL_STAGING_D1_ID` / `TERNSKOOL_PRODUCTION_D1_ID` | D1 UUID | D1 UUID |
+| `TERNSKOOL_STAGING_D1_NAME` / `TERNSKOOL_PRODUCTION_D1_NAME` | D1 database name | D1 database name |
+| `TERNSKOOL_STAGING_FILES_BUCKET` / `TERNSKOOL_PRODUCTION_FILES_BUCKET` | Private R2 bucket name | Private R2 bucket name |
+| `TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL` / `TERNSKOOL_PRODUCTION_GOOGLE_CALLBACK_URL` | Exact staging OAuth callback URL | Exact production OAuth callback URL |
 | `STAGING_BASE_URL` / `PRODUCTION_BASE_URL` | Staging origin, without a trailing slash | Production origin, without a trailing slash |
 
 For each environment, add these **secrets**:

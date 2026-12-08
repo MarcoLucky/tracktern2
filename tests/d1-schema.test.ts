@@ -83,6 +83,24 @@ describe("D1 schema migrations", () => {
     await expect(insertUser("invalid-status", "invalid-status@example.invalid", "INTERN", "LOCKED")).rejects.toThrow();
   });
 
+  it("rolls back earlier writes when a later D1 batch statement violates a constraint", async () => {
+    const insert = (id: string, email: string) => database.prepare(`
+      INSERT INTO users (
+        id, first_name, last_name, email, normalized_email, password_hash,
+        role, email_verified_at, status, created_at, updated_at
+      ) VALUES (?, 'Rollback', 'Test', ?, ?, NULL, 'INTERN', NULL, 'DISABLED', ?, ?)
+    `).bind(id, email, email.toLowerCase(), createdAt, createdAt);
+
+    await expect(database.batch([
+      insert("rollback-batch-user", "rollback-batch@example.invalid"),
+      insert("rollback-batch-duplicate", "intern@example.invalid"),
+    ])).rejects.toThrow();
+
+    const rolledBackUser = await database.prepare("SELECT id FROM users WHERE id = 'rollback-batch-user'")
+      .first<{ id: string }>();
+    expect(rolledBackUser).toBeNull();
+  });
+
   it("enforces unique classroom assignments and valid co-instructor invitation states", async () => {
     await insertUser("co-instructor-schema-user", "co-instructor-schema@example.invalid", "INSTRUCTOR", "ACTIVE");
     await database.prepare("INSERT INTO instructor_profiles (user_id) VALUES (?)").bind("co-instructor-schema-user").run();

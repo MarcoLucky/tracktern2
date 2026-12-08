@@ -130,10 +130,10 @@ The deploy config reads these environment-specific values:
 
 | GitHub environment variable | Staging | Production |
 | --- | --- | --- |
-| D1 UUID | `TRACKTERN_STAGING_D1_ID` | `TRACKTERN_PRODUCTION_D1_ID` |
-| D1 name | `TRACKTERN_STAGING_D1_NAME` | `TRACKTERN_PRODUCTION_D1_NAME` |
-| R2 bucket | `TRACKTERN_STAGING_FILES_BUCKET` | `TRACKTERN_PRODUCTION_FILES_BUCKET` |
-| Google callback | `TRACKTERN_STAGING_GOOGLE_CALLBACK_URL` | `TRACKTERN_PRODUCTION_GOOGLE_CALLBACK_URL` |
+| D1 UUID | `TERNSKOOL_STAGING_D1_ID` | `TERNSKOOL_PRODUCTION_D1_ID` |
+| D1 name | `TERNSKOOL_STAGING_D1_NAME` | `TERNSKOOL_PRODUCTION_D1_NAME` |
+| R2 bucket | `TERNSKOOL_STAGING_FILES_BUCKET` | `TERNSKOOL_PRODUCTION_FILES_BUCKET` |
+| Google callback | `TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL` | `TERNSKOOL_PRODUCTION_GOOGLE_CALLBACK_URL` |
 
 `cloudflare.config.ts` uses those values for `cf deploy`. `wrangler.jsonc` is also used for remote D1 migration commands and currently contains placeholders for the remote environments. Before running a remote migration, replace the selected environment's D1 name/UUID and R2 bucket name in `wrangler.jsonc` with the actual provisioned resources. Compare them character-for-character with the matching GitHub variables. Do not run a remote migration while the selected config still has a zero UUID or a `replace-me` name. Do not change local resource bindings to production.
 
@@ -204,10 +204,10 @@ In the environment page, scroll to **Environment variables**, click **Add variab
 | Variable | `staging` value | `production` value |
 | --- | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare staging account ID | Cloudflare production account ID |
-| `TRACKTERN_STAGING_D1_ID` / `TRACKTERN_PRODUCTION_D1_ID` | Staging D1 UUID | Production D1 UUID |
-| `TRACKTERN_STAGING_D1_NAME` / `TRACKTERN_PRODUCTION_D1_NAME` | Staging D1 name | Production D1 name |
-| `TRACKTERN_STAGING_FILES_BUCKET` / `TRACKTERN_PRODUCTION_FILES_BUCKET` | Staging private bucket | Production private bucket |
-| `TRACKTERN_STAGING_GOOGLE_CALLBACK_URL` / `TRACKTERN_PRODUCTION_GOOGLE_CALLBACK_URL` | Exact staging callback URI | Exact production callback URI |
+| `TERNSKOOL_STAGING_D1_ID` / `TERNSKOOL_PRODUCTION_D1_ID` | Staging D1 UUID | Production D1 UUID |
+| `TERNSKOOL_STAGING_D1_NAME` / `TERNSKOOL_PRODUCTION_D1_NAME` | Staging D1 name | Production D1 name |
+| `TERNSKOOL_STAGING_FILES_BUCKET` / `TERNSKOOL_PRODUCTION_FILES_BUCKET` | Staging private bucket | Production private bucket |
+| `TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL` / `TERNSKOOL_PRODUCTION_GOOGLE_CALLBACK_URL` | Exact staging callback URI | Exact production callback URI |
 | `STAGING_BASE_URL` / `PRODUCTION_BASE_URL` | Staging origin, no trailing slash | Production origin, no trailing slash |
 
 The names in the table are deliberately environment-specific: enter only the names for the environment being edited. `STAGING_BASE_URL` and `PRODUCTION_BASE_URL` are origins such as `https://staging.example.com`, not health endpoint paths.
@@ -357,10 +357,10 @@ The preferred path is the existing GitHub Actions workflow:
 To deploy staging manually, use a PowerShell terminal at the release checkout, authenticate with `npx cf auth login`, and set the staging process variables from the private worksheet. The D1 UUID and bucket must be real values:
 
 ```powershell
-$env:TRACKTERN_STAGING_D1_ID = '<staging-d1-uuid>'
-$env:TRACKTERN_STAGING_D1_NAME = 'tracktern-staging'
-$env:TRACKTERN_STAGING_FILES_BUCKET = 'tracktern-staging-files'
-$env:TRACKTERN_STAGING_GOOGLE_CALLBACK_URL = 'https://staging.example.com/api/v1/auth/google/callback'
+$env:TERNSKOOL_STAGING_D1_ID = '<staging-d1-uuid>'
+$env:TERNSKOOL_STAGING_D1_NAME = 'tracktern-staging'
+$env:TERNSKOOL_STAGING_FILES_BUCKET = 'tracktern-staging-files'
+$env:TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL = 'https://staging.example.com/api/v1/auth/google/callback'
 npm run deploy:staging
 ```
 

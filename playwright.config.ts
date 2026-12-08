@@ -14,6 +14,7 @@ process.env.HEALTH_CHECK_TOKEN = healthCheckToken;
 
 export default defineConfig({
   testDir: "./tests/browser",
+  workers: process.env.CI ? 1 : undefined,
   use: { baseURL: "http://127.0.0.1:41739", browserName: "chromium" },
   webServer: {
     command: "npm run start -- --host 127.0.0.1 --port 41739 --strictPort",

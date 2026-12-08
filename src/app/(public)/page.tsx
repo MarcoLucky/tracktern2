@@ -152,17 +152,17 @@ export default function Home() {
             <div>
               <dt className="font-mono text-[9px] uppercase leading-4 text-slate-500">Standard requirement</dt>
               <dd className="mt-1 text-base font-bold tabular-nums text-slate-950 sm:text-lg">486 Hrs</dd>
-              <p className="mt-1 text-xs leading-4 text-slate-500">Hours tracking</p>
+              <dd className="mt-1 text-xs leading-4 text-slate-500">Hours tracking</dd>
             </div>
             <div>
               <dt className="font-mono text-[9px] uppercase leading-4 text-slate-500">Digital records</dt>
               <dd className="mt-1 text-base font-bold tabular-nums text-slate-950 sm:text-lg">Paperless</dd>
-              <p className="mt-1 text-xs leading-4 text-slate-500">Reports &amp; journals</p>
+              <dd className="mt-1 text-xs leading-4 text-slate-500">Reports &amp; journals</dd>
             </div>
             <div>
               <dt className="font-mono text-[9px] uppercase leading-4 text-slate-500">Progress view</dt>
               <dd className="mt-1 text-base font-bold tabular-nums text-slate-950 sm:text-lg">Connected</dd>
-              <p className="mt-1 text-xs leading-4 text-slate-500">Intern + instructor</p>
+              <dd className="mt-1 text-xs leading-4 text-slate-500">Intern + instructor</dd>
             </div>
           </dl>
         </div>
@@ -236,7 +236,7 @@ export default function Home() {
               </p>
             </li>
             <li className="ui-card">
-              <span className="grid size-7 place-items-center bg-green-600 font-mono text-xs font-bold text-white">03</span>
+              <span className="grid size-7 place-items-center bg-green-700 font-mono text-xs font-bold text-white">03</span>
               <h3 className="ui-heading-3 mt-3 text-slate-950">Review Progress Together</h3>
               <p className="ui-card-description mt-2 text-slate-600">
                 Follow logged hours, report status, and instructor feedback throughout the practicum.
