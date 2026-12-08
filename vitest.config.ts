@@ -8,5 +8,18 @@ export default defineConfig({
     "@": fileURLToPath(new URL("./src", import.meta.url)),
     "next/link": fileURLToPath(new URL("./node_modules/vinext/dist/shims/link.js", import.meta.url)),
   } },
-  test: { include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"] },
+  test: {
+    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    hookTimeout: 30_000,
+    coverage: {
+      provider: "v8",
+      include: ["src/server/**/*.ts", "src/shared/**/*.ts"],
+      thresholds: {
+        lines: 60,
+        functions: 60,
+        branches: 60,
+        statements: 60,
+      },
+    },
+  },
 });

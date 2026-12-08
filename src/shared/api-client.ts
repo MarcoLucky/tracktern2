@@ -79,7 +79,7 @@ const messages: Record<number, string> = {
 
 export async function apiRequest<T>(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+  options: { method?: string; body?: unknown; headers?: HeadersInit; signal?: AbortSignal } = {},
 ): Promise<ApiSuccess<T>> {
   const origin = typeof window === "undefined" ? null : window.location.origin;
   if (!origin) throw new Error("API requests are available only in the browser.");
@@ -88,7 +88,8 @@ export async function apiRequest<T>(
     throw new Error("API requests must use a same-origin /api/v1/ URL.");
   }
   const method = (options.method ?? "GET").toUpperCase();
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers(options.headers);
+  headers.set("Accept", "application/json");
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) headers.set("X-Tracktern-Request", "1");
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
 

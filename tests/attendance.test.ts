@@ -185,9 +185,8 @@ describe("shared attendance service", () => {
       environment(),
       internActor,
       opened.id,
-      "2026-11-27T09:30",
-      "2026-11-27T17:00",
-      "My recorded start time needs correction.",
+      "2026-11-27T16:30",
+      "My recorded time out needs correction.",
       "request-completed-correction",
     );
     expect(pending).toMatchObject({
@@ -198,8 +197,8 @@ describe("shared attendance service", () => {
       status: "COMPLETE",
       correctionStatus: "PENDING",
       correctionRequest: {
-        requestedTimeInAt: "2026-11-27T01:30:00.000Z",
-        requestedTimeOutAt: "2026-11-27T09:00:00.000Z",
+        requestedTimeInAt: completed.timeInAt,
+        requestedTimeOutAt: "2026-11-27T08:30:00.000Z",
       },
     });
     expect((await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 })).attendance.renderedMinutes)
@@ -233,8 +232,7 @@ describe("shared attendance service", () => {
       environment(),
       internActor,
       opened.id,
-      "2026-11-27T09:30",
-      "2026-11-27T17:00",
+      "2026-11-27T16:30",
       "The correction details are now confirmed.",
       "request-correction-after-rejection",
     );
@@ -249,8 +247,8 @@ describe("shared attendance service", () => {
       "approve-completed-correction",
     );
     expect(approved).toMatchObject({
-      timeInAt: "2026-11-27T01:30:00.000Z",
-      timeOutAt: "2026-11-27T09:00:00.000Z",
+      timeInAt: completed.timeInAt,
+      timeOutAt: "2026-11-27T08:30:00.000Z",
       renderedMinutes: 450,
       status: "COMPLETE",
       correctionStatus: "APPROVED",
@@ -281,7 +279,6 @@ describe("shared attendance service", () => {
       environment(),
       internActor,
       opened.id,
-      "2026-11-24T09:00",
       "2026-11-24T16:00",
       "I forgot to record my time out.",
       "request-late-correction",
@@ -292,6 +289,10 @@ describe("shared attendance service", () => {
       renderedMinutes: null,
       status: "FLAGGED",
       correctionStatus: "PENDING",
+      correctionRequest: {
+        requestedTimeInAt: opened.timeInAt,
+        requestedTimeOutAt: "2026-11-24T08:00:00.000Z",
+      },
     });
     const historyBeforeApproval = await listInternAttendance(environment(), internActor, { page: 1, pageSize: 50 });
     expect(historyBeforeApproval.attendance.renderedMinutes).toBe(totalBeforeReview);
@@ -334,6 +335,7 @@ describe("shared attendance service", () => {
       "request-approved-review",
     );
     expect(approved).toMatchObject({
+      timeInAt: opened.timeInAt,
       timeOutAt: "2026-11-24T08:00:00.000Z",
       renderedMinutes: 420,
       status: "COMPLETE",
@@ -366,7 +368,6 @@ describe("shared attendance service", () => {
       environment(),
       internActor,
       priorDay.id,
-      "2026-11-25T09:00",
       "2026-11-25T16:00",
       "I forgot to record my prior-day time out.",
       "request-prior-day-correction",

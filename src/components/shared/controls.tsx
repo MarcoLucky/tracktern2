@@ -12,18 +12,21 @@ import { Button } from "./button";
 const fieldClass = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-950 shadow-sm placeholder:text-slate-500 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600";
 type FieldProps = { label: string; hint?: string; error?: string; required?: boolean };
 
-export function FormField({ id, label, hint, error, required, children }: FieldProps & {
+export function FormField({ id, label, hint, error, required, children, labelLayout = "top" }: FieldProps & {
   id: string;
   children: ReactNode;
+  labelLayout?: "top" | "inline";
 }) {
   return (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-slate-900" htmlFor={id}>
+    <div className={labelLayout === "inline"
+      ? "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5"
+      : "space-y-1.5"}>
+      <label className={`text-sm font-medium text-slate-900 ${labelLayout === "inline" ? "shrink-0" : "block"}`} htmlFor={id}>
         {label}{required && <span aria-hidden="true" className="ml-1 text-red-700">*</span>}
       </label>
       {children}
-      {hint && <p id={`${id}-hint`} className="text-sm text-slate-600">{hint}</p>}
-      {error && <p id={`${id}-error`} className="text-sm text-red-700">{error}</p>}
+      {hint && <p id={`${id}-hint`} className={`text-sm text-slate-600 ${labelLayout === "inline" ? "col-span-2" : ""}`}>{hint}</p>}
+      {error && <p id={`${id}-error`} className={`text-sm text-red-700 ${labelLayout === "inline" ? "col-span-2" : ""}`}>{error}</p>}
     </div>
   );
 }
@@ -118,11 +121,13 @@ export function Textarea({ label, hint, error, id, ...props }: FieldProps & Text
   );
 }
 
-export function Select({ label, hint, error, id, children, ...props }: FieldProps & SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ label, hint, error, id, children, labelLayout, ...props }: FieldProps & SelectHTMLAttributes<HTMLSelectElement> & {
+  labelLayout?: "top" | "inline";
+}) {
   const generated = useId();
   const fieldId = id ?? generated;
   return (
-    <FormField id={fieldId} label={label} hint={hint} error={error} required={props.required}>
+    <FormField id={fieldId} label={label} hint={hint} error={error} required={props.required} labelLayout={labelLayout}>
       <select {...props} id={fieldId} className={props.className ?? fieldClass} aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(fieldId, hint, error, props["aria-describedby"])}>{children}</select>
     </FormField>

@@ -79,11 +79,16 @@ describe("session, access control, and rate-limit foundations", () => {
   it("resolves only signed, active, unexpired D1 sessions", async () => {
     const sessionEnvironment = { DB: platform.env.DB, SESSION_JWT_SECRET: secret };
     const token = await createSession("intern-one", "session-one", "jti-one");
+    await platform.env.DB.prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE id = ?")
+      .bind(createdAt, "session-one").run();
     await expect(resolveSession(`${SESSION_COOKIE_NAME}=${token}`, sessionEnvironment)).resolves.toMatchObject({
       userId: "intern-one",
       role: "INTERN",
       identity: { internCode: "01001" },
     });
+    const lastSeen = await platform.env.DB.prepare("SELECT last_seen_at FROM auth_sessions WHERE id = ?")
+      .bind("session-one").first<{ last_seen_at: string }>();
+    expect(lastSeen?.last_seen_at).toBe(createdAt);
     await expect(resolveSession(null, sessionEnvironment)).resolves.toBeNull();
     await expect(resolveSession(`${SESSION_COOKIE_NAME}=not-a-jwt`, sessionEnvironment)).resolves.toBeNull();
 
@@ -231,5 +236,21 @@ describe("session, access control, and rate-limit foundations", () => {
       error: { code: "RATE_LIMITED", message: "Too many requests. Please try again later." },
       requestId: "rate-limit-test",
     });
+  });
+
+  it("isolates authenticated rate limits for users behind the same IP", async () => {
+    const request = new Request("https://tracktern.example/api/v1/intern/attendance/time-in", {
+      headers: { "cf-connecting-ip": "192.0.2.46" },
+    });
+    const scope = `attendance-test-${crypto.randomUUID()}`;
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await enforceRateLimit(request, platform.env.AUTH_RATE_LIMITER, scope, "intern-one");
+    }
+    await enforceRateLimit(request, platform.env.AUTH_RATE_LIMITER, scope, "intern-two");
+
+    await expect(
+      enforceRateLimit(request, platform.env.AUTH_RATE_LIMITER, scope, "intern-one"),
+    ).rejects.toMatchObject({ status: 429, code: "RATE_LIMITED" });
   });
 });

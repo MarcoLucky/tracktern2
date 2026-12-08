@@ -158,13 +158,32 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
 
   return <section className="space-y-5" aria-labelledby="intern-locations-heading">
     <div><h2 id="intern-locations-heading" className="ui-heading-2 text-slate-950">Classroom locations</h2>
-      <p className="mt-1 text-sm text-slate-600">{data.locationRequired ? "Location checks are enabled. Your fresh browser location must be within an approved radius for each time-in and time-out; browser GPS can be spoofed." : "Location checks are disabled. Saved pins will be used only if your Instructor enables them."} Saved pins are not live attendance evidence.</p>
+      <p className="mt-1 text-sm text-slate-600">
+        {data.locationRequired
+          ? "Location checks are enabled. Your fresh browser location must be within an approved radius for each time-in and time-out; browser GPS can be spoofed."
+          : "Location checks are disabled. Saved pins will be used only if your Instructor enables them."}
+        {" "}Saved pins are not live attendance evidence.
+      </p>
       <p className="mt-2 text-sm font-medium text-slate-700">{data.remainingSlots} location {data.remainingSlots === 1 ? "setup" : "setups"} remaining</p>
     </div>
     {message && <Alert>{message}</Alert>}{error && <Alert error>{error}</Alert>}
     {savedPoints.length > 0 && <Card><h3 className="text-base font-semibold text-slate-950">Saved locations</h3><div className="mt-3"><LocationMap points={savedPoints} focusedPoint={focusedPoint} /></div>
       <ul className="mt-3 grid gap-3 sm:grid-cols-2">{data.slots.filter((slot) => slot.pin).map((slot) => <li key={slot.id} className="rounded-lg border border-slate-200 p-3 text-sm">
-        <button type="button" className="text-left font-semibold text-blue-800 underline decoration-transparent underline-offset-2 hover:decoration-current focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" aria-label={`Show ${slot.label} at ${slot.pin!.companyName} on map`} onClick={() => setFocusedPoint({ latitude: slot.pin!.latitude, longitude: slot.pin!.longitude, label: `${slot.label} · ${slot.pin!.companyName}`, radiusM: slot.radiusM })}>{slot.label} · {slot.pin!.companyName}</button><p className="mt-1 text-slate-600">Radius: {slot.radiusM.toLocaleString()} m</p><p className="mt-1 text-xs text-slate-500">Saved location cannot be moved. Contact your Instructor to reset it.</p>
+        <button
+          type="button"
+          className="text-left font-semibold text-blue-800 underline decoration-transparent underline-offset-2 hover:decoration-current focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          aria-label={`Show ${slot.label} at ${slot.pin!.companyName} on map`}
+          onClick={() => setFocusedPoint({
+            latitude: slot.pin!.latitude,
+            longitude: slot.pin!.longitude,
+            label: `${slot.label} · ${slot.pin!.companyName}`,
+            radiusM: slot.radiusM,
+          })}
+        >
+          {slot.label} · {slot.pin!.companyName}
+        </button>
+        <p className="mt-1 text-slate-600">Radius: {slot.radiusM.toLocaleString()} m</p>
+        <p className="mt-1 text-xs text-slate-500">Saved location cannot be moved. Contact your Instructor to reset it.</p>
       </li>)}</ul>
     </Card>}
     {available.length > 0 && data.canConfigure ? <Card>
@@ -172,20 +191,74 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
       <p className="mt-1 text-sm text-slate-600">Search for the company and select a result. Review its position and radius on the map before saving.</p>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div className="space-y-4">
-          <label className="block text-sm font-medium text-slate-800">Location slot<select className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2" value={chosenSlot?.id ?? ""} onChange={(event) => setSelectedSlot(event.target.value)}>
+          <label className="block text-sm font-medium text-slate-800">
+            Location slot
+            <select
+              className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2"
+              value={chosenSlot?.id ?? ""}
+              onChange={(event) => setSelectedSlot(event.target.value)}
+            >
             {available.map((slot) => <option key={slot.id} value={slot.id}>{slot.label} · {slot.radiusM.toLocaleString()} m</option>)}
-          </select></label>
+            </select>
+          </label>
           <Input label="Company name" maxLength={120} value={companyName} onChange={(event) => setCompanyName(event.target.value)} placeholder="Enter the company name" />
           <form className="space-y-2" onSubmit={(event) => void searchLocation(event)}>
-            <div className="flex items-end gap-2"><div className="min-w-0 flex-1"><Input label="Search company location" type="search" maxLength={160} value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search address, company, or place" /></div><Button type="submit" variant="secondary" disabled={searching || searchText.trim().length < 2} loading={searching}>Search</Button></div>
-            {searchResults.length > 0 && <ul aria-label="Location search results" className="max-h-44 overflow-y-auto rounded-md border border-slate-200 bg-white">{searchResults.map((result, index) => <li key={`${result.latitude}-${result.longitude}-${index}`}><button type="button" className="w-full border-b border-slate-100 px-3 py-2 text-left text-sm hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none" onClick={() => { selectPoint(result); setSearchText(result.label); setSearchResults([]); }}>{result.label}</button></li>)}</ul>}
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  label="Search company location"
+                  type="search"
+                  maxLength={160}
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                  placeholder="Search address, company, or place"
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="secondary"
+                disabled={searching || searchText.trim().length < 2}
+                loading={searching}
+              >
+                Search
+              </Button>
+            </div>
+            {searchResults.length > 0 && (
+              <ul aria-label="Location search results" className="max-h-44 overflow-y-auto rounded-md border border-slate-200 bg-white">
+                {searchResults.map((result, index) => (
+                  <li key={`${result.latitude}-${result.longitude}-${index}`}>
+                    <button
+                      type="button"
+                      className="w-full border-b border-slate-100 px-3 py-2 text-left text-sm hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none"
+                      onClick={() => {
+                        selectPoint(result);
+                        setSearchText(result.label);
+                        setSearchResults([]);
+                      }}
+                    >
+                      {result.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <p className="text-[11px] text-slate-500">Place search by Photon; map data © OpenStreetMap contributors.</p>
           </form>
           <Button type="button" variant="secondary" disabled={locating || searching} loading={locating} onClick={useCurrentLocation}>
             Use Current Location
           </Button>
           <p className="text-xs text-slate-500">Choose a search result to preview the location. The red circle shows the selected pin’s allowed attendance radius.</p>
-          {point && <div className="rounded-md bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-800">Position to save</p><p className="mt-1 text-slate-600">{point.latitude.toFixed(6)}, {point.longitude.toFixed(6)}</p><p className="mt-1 text-slate-600">Radius: {chosenSlot?.radiusM.toLocaleString()} m</p></div>}
+          {point && (
+            <div className="rounded-md bg-slate-50 p-3 text-sm">
+              <p className="font-medium text-slate-800">Position to save</p>
+              <p className="mt-1 text-slate-600">
+                {point.latitude.toFixed(6)}, {point.longitude.toFixed(6)}
+              </p>
+              <p className="mt-1 text-slate-600">
+                Radius: {chosenSlot?.radiusM.toLocaleString()} m
+              </p>
+            </div>
+          )}
           <Button type="button" disabled={!point || !companyName.trim() || saving} onClick={() => { setError(""); setConfirmSaveOpen(true); }}>Review and save location</Button>
         </div>
         <LocationMap selected={point} points={savedPoints} radiusM={chosenSlot?.radiusM} />

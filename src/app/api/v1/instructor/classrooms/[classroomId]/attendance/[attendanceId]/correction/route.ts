@@ -19,8 +19,8 @@ export async function POST(
   context: { params: Promise<{ classroomId: string; attendanceId: string }> },
 ) {
   return handleApi(request, async () => {
-    await enforceRateLimit(request, env.OTP_RATE_LIMITER, "attendance-review");
     const actor = requireActor(await resolveSession(request.headers.get("cookie"), env));
+    await enforceRateLimit(request, env.OTP_RATE_LIMITER, "attendance-review", actor.userId);
     const parsedPath = pathSchema.safeParse(await context.params);
     if (!parsedPath.success) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
     const input = await parseJson(request, bodySchema);

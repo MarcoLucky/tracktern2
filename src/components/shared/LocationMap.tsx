@@ -56,7 +56,25 @@ export function LocationMap({ selected, points = [], radiusM = 1000, focusedPoin
         if (!active) return;
         map.addSource("saved-pins", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "saved-pin-circles", type: "circle", source: "saved-pins", paint: { "circle-radius": 7, "circle-color": "#1d4ed8", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
-        map.addLayer({ id: "saved-pin-labels", type: "symbol", source: "saved-pins", layout: { "text-field": ["get", "label"], "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top", "text-max-width": 16, "text-allow-overlap": true }, paint: { "text-color": "#172554", "text-halo-color": "#ffffff", "text-halo-width": 2 } });
+        map.addLayer({
+          id: "saved-pin-labels",
+          type: "symbol",
+          source: "saved-pins",
+          layout: {
+            "text-field": ["get", "label"],
+            "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+            "text-size": 12,
+            "text-offset": [0, 1.2],
+            "text-anchor": "top",
+            "text-max-width": 16,
+            "text-allow-overlap": true,
+          },
+          paint: {
+            "text-color": "#172554",
+            "text-halo-color": "#ffffff",
+            "text-halo-width": 2,
+          },
+        });
         map.addSource("saved-radii", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "saved-radius-fill", type: "fill", source: "saved-radii", paint: { "fill-color": "#2563eb", "fill-opacity": 0.12 } });
         map.addLayer({ id: "saved-radius-outline", type: "line", source: "saved-radii", paint: { "line-color": "#1d4ed8", "line-width": 2 } });
@@ -129,8 +147,37 @@ export function LocationMap({ selected, points = [], radiusM = 1000, focusedPoin
   return (
     <div className="space-y-1">
       <div ref={container} className="h-64 w-full overflow-hidden rounded-lg border border-slate-300 bg-slate-100" aria-label="Map showing the selected or saved location and radius" />
-      {selected && <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600"><span><span className="mr-1 inline-block size-2 rounded-full bg-red-600" />Selected position and {radiusM.toLocaleString()} m radius</span>{points.length > 0 && <span><span className="mr-1 inline-block size-2 rounded-full bg-blue-700" />Saved attendance radius</span>}</div>}
-      {tileError && <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800"><span>Map tiles are unavailable. Retry the map or use search and current location; attendance checks remain enforced.</span><button type="button" className="rounded border border-amber-700 px-2 py-1 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { setTileError(false); setAttempt((value) => value + 1); }}>Retry map</button></div>}
+      {selected && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+          <span>
+            <span className="mr-1 inline-block size-2 rounded-full bg-red-600" />
+            Selected position and {radiusM.toLocaleString()} m radius
+          </span>
+          {points.length > 0 && (
+            <span>
+              <span className="mr-1 inline-block size-2 rounded-full bg-blue-700" />
+              Saved attendance radius
+            </span>
+          )}
+        </div>
+      )}
+      {tileError && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800">
+          <span>
+            Map tiles are unavailable. Retry the map or use search and current location; attendance checks remain enforced.
+          </span>
+          <button
+            type="button"
+            className="rounded border border-amber-700 px-2 py-1 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            onClick={() => {
+              setTileError(false);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            Retry map
+          </button>
+        </div>
+      )}
       <p className="text-right text-[10px] text-slate-500">© OpenFreeMap · © OpenStreetMap contributors</p>
     </div>
   );

@@ -1,13 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { classroomMemberships, classrooms } from "@/db/schema";
-import { createDatabase } from "@/lib/db";
+import { createDatabase, type D1QueryBinding } from "@/lib/db";
 import { RequestError } from "@/server/http";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 
 export type ClassroomInstructorAccess = "OWNER" | "VIEW_ONLY" | "EDIT";
 
 export async function requireInstructorClassroomAccess(
-  databaseBinding: D1Database,
+  databaseBinding: D1QueryBinding,
   actor: AuthenticatedActor,
   classroomId: string,
   level: "VIEW" | "REVIEW" = "VIEW",
@@ -29,7 +29,7 @@ export async function requireInstructorClassroomAccess(
 }
 
 export async function requireInstructorClassroomOwner(
-  databaseBinding: D1Database,
+  databaseBinding: D1QueryBinding,
   actor: AuthenticatedActor,
   classroomId: string,
 ) {
@@ -44,7 +44,7 @@ export async function requireInstructorClassroomOwner(
 }
 
 export async function requireInstructorClassroomManager(
-  databaseBinding: D1Database,
+  databaseBinding: D1QueryBinding,
   actor: AuthenticatedActor,
   classroomId: string,
 ) {
@@ -52,7 +52,7 @@ export async function requireInstructorClassroomManager(
 }
 
 export async function requireInstructorClassroom(
-  databaseBinding: D1Database,
+  databaseBinding: D1QueryBinding,
   actor: AuthenticatedActor,
   classroomId: string,
 ) {
@@ -67,7 +67,7 @@ export async function requireInstructorClassroom(
 }
 
 export async function requireInternMembership(
-  databaseBinding: D1Database,
+  databaseBinding: D1QueryBinding,
   actor: AuthenticatedActor,
   membershipId: string,
 ) {
@@ -85,7 +85,7 @@ export async function requireInternMembership(
 }
 
 export async function requireInstructorMembership(
-  databaseBinding: D1Database,
+  databaseBinding: D1QueryBinding,
   actor: AuthenticatedActor,
   membershipId: string,
 ) {

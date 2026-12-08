@@ -15,7 +15,7 @@ import type {
 } from "@/shared/api";
 import { MAX_ATTENDANCE_LOCATION_ACCURACY_METERS } from "@/shared/api";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { formatDate, formatDateTimeInput, formatTime } from "@/shared/date-format";
+import { formatDate, formatDateTime, formatDateTimeInput, formatTime } from "@/shared/date-format";
 
 const PAGE_SIZE = 20;
 const EMPTY_PAGINATION: PaginationMeta = { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 };
@@ -150,7 +150,6 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
   const [statusFilter, setStatusFilter] = useState<AttendanceStatus | "">("");
   const [confirmationAction, setConfirmationAction] = useState<AttendanceAction | null>(null);
   const [correctionTarget, setCorrectionTarget] = useState<AttendanceRecordDto | null>(null);
-  const [requestedTimeInLocal, setRequestedTimeInLocal] = useState("");
   const [requestedTimeOutLocal, setRequestedTimeOutLocal] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionError, setCorrectionError] = useState("");
@@ -205,7 +204,6 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
     setActionMessage("");
     setCorrectionError("");
     setCorrectionTarget(record);
-    setRequestedTimeInLocal(formatDateTimeInput(record.timeInAt, record.timezone));
     const currentTime = attendance?.serverTime ? Date.parse(attendance.serverTime) : Date.parse(record.timeInAt);
     const latestAllowedTimeOut = Date.parse(record.timeInAt) + 8 * 60 * 60 * 1000;
     const defaultTimeOut = record.timeOutAt
@@ -297,7 +295,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
         `/api/v1/intern/attendance/${encodeURIComponent(correctionTarget.id)}/correction`,
         {
           method: "POST",
-          body: { requestedTimeInLocal, requestedTimeOutLocal, reason: correctionReason },
+          body: { requestedTimeOutLocal, reason: correctionReason },
         },
       );
       setActionMessage("Correction request sent. Attendance will update after Instructor approval.");
@@ -704,7 +702,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
       <Dialog
         open={correctionTarget !== null}
         title="Request attendance correction"
-        description="Your Instructor will review the requested times before they change this attendance record."
+        description="Only the time out can be corrected. Your recorded time in will remain unchanged."
         onClose={() => { if (!submitting) setCorrectionTarget(null); }}
         actions={
           <>
@@ -712,7 +710,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
             <Button
               type="button"
               loading={submitting}
-              disabled={!correctionTarget || requestedTimeInLocal === "" || requestedTimeOutLocal === "" || correctionReason.trim().length < 5}
+              disabled={!correctionTarget || requestedTimeOutLocal === "" || correctionReason.trim().length < 5}
               onClick={() => { void submitCorrection(); }}
             >
               Send correction request
@@ -725,13 +723,12 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
               <p><span className="text-slate-600">Attendance date:</span> {formatDate(correctionTarget.attendanceDate)}</p>
             </div>
-            <Input
-              label="Requested time in"
-              type="datetime-local"
-              required
-              value={requestedTimeInLocal}
-              onChange={(event) => setRequestedTimeInLocal(event.target.value)}
-            />
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium text-slate-900">Recorded time in (unchanged)</span>
+              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                {formatDateTime(correctionTarget.timeInAt, "—", correctionTarget.timezone)}
+              </p>
+            </div>
             <Input
               label="Requested time out"
               type="datetime-local"

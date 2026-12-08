@@ -1,43 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { formatDate, formatDateTime } from "@/shared/date-format";
+import { formatAccomplishmentPdfFileName, formatDate } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
-import { Alert, EmptyState, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
+import { Alert, Input, Pagination, Select, StatusBadge, Table, Textarea } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PrivateFileLink } from "@/components/shared/FileUpload";
+import { PrivateFilePreviewCard } from "@/components/shared/PrivateFilePreviewCard";
 
 type PaginationData = { page: number; pageSize: number; total: number; totalPages: number };
-type ReportPagination = { dailyReports: PaginationData; weeklyReports: PaginationData };
+type ReportPagination = { weeklyReports: PaginationData };
+type DashboardFilterStatus = "ALL" | "SUBMITTED" | "REVIEWED" | "NEEDS_REVISION";
 
 type InternRef = {
   userId: string;
   firstName: string;
   lastName: string;
   internCode: string;
-};
-
-type DailyReport = {
-  id: string;
-  membershipId: string;
-  title: string;
-  activities: string;
-  reportDate: string;
-  status: string;
-  submittedAt: string | null;
-  feedback: string | null;
-  reviewedAt: string | null;
-  versionNo: number;
-  intern: InternRef;
-  files: FileMetadataDto[];
-  versions: Array<{
-    versionNo: number; title: string; activities: string; submittedAt: string;
-    reviewStatus: string | null; feedback: string | null; reviewedAt: string | null;
-    files: FileMetadataDto[];
-  }>;
+  profileImageId: string | null;
 };
 
 type WeeklyReport = {
@@ -45,56 +28,72 @@ type WeeklyReport = {
   membershipId: string;
   weekStart: string;
   weekEnd: string;
+  firstEntryDate: string;
+  lastEntryDate: string;
   status: string;
   submittedAt: string | null;
   feedback: string | null;
   reviewedAt: string | null;
   generatedAt: string;
+  expectedVersion: number;
+  versionId: string | null;
+  versionNo: number | null;
   intern: InternRef;
   file: FileMetadataDto;
 };
 
+type WeekSummary = {
+  weekStart: string;
+  weekEnd: string;
+  dueDate: string;
+  totalInterns: number;
+  submitted: number;
+  pending: number;
+  pendingReview: number;
+  reviewed: number;
+};
+
 type ReportResponse = {
   classroomId: string;
-  dailyReports: DailyReport[];
+  month: string;
+  weeks: WeekSummary[];
+  selectedWeek: WeekSummary;
   weeklyReports: WeeklyReport[];
   pagination: ReportPagination;
 };
 
-type ReviewTarget =
-  | {
-    id: string;
-    kind: "daily";
-    internName: string;
-    submittedAt: string | null;
-    title: string;
-    activities: string;
-    files: FileMetadataDto[];
-    versions: DailyReport["versions"];
-  }
-  | {
-    id: string;
-    kind: "weekly";
-    internName: string;
-    submittedAt: string | null;
-    weekStart: string;
-    weekEnd: string;
-    file: FileMetadataDto;
-  };
+type ReviewTarget = {
+  id: string;
+  internName: string;
+  weekStart: string;
+  weekEnd: string;
+  versionId: string;
+  expectedVersion: number;
+  file: FileMetadataDto;
+};
 
 const PAGE_SIZE = 20;
+
+function CalendarIcon({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" viewBox="0 0 24 24">
+      <rect height="17" rx="2" width="18" x="3" y="4" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+    </svg>
+  );
+}
 
 function reportStatus(status: string): { label: string; variant: "success" | "warning" | "danger" | "neutral" } {
   switch (status) {
     case "SUBMITTED": return { label: "Submitted", variant: "warning" };
-    case "APPROVED": return { label: "Approved", variant: "success" };
-    case "NEEDS_REVISION": return { label: "Revision needed", variant: "danger" };
+    case "APPROVED": return { label: "Reviewed", variant: "success" };
+    case "NEEDS_REVISION": return { label: "Revision Needed", variant: "danger" };
     default: return { label: status.replaceAll("_", " "), variant: "neutral" };
   }
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : "Unable to load Accomplishment Reports. Please try again.";
+  return error instanceof ApiError ? error.message : "Unable to load weekly reports. Please try again.";
 }
 
 export function ClassroomAccomplishments({
@@ -106,42 +105,71 @@ export function ClassroomAccomplishments({
   classroomStatus: "ACTIVE" | "ARCHIVED";
   canReview?: boolean;
 }) {
-  const [dailyReports, setDailyReports] = useState<DailyReport[]>([]);
-  const [weeklyReports, setWeeklyReports] = useState<WeeklyReport[]>([]);
-  const [pagination, setPagination] = useState<ReportPagination>({
-    dailyReports: { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 },
-    weeklyReports: { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 },
-  });
-  const [dailyPage, setDailyPage] = useState(1);
-  const [weeklyPage, setWeeklyPage] = useState(1);
+  const [dashboard, setDashboard] = useState<ReportResponse | null>(null);
+  const [selectedWeekStart, setSelectedWeekStart] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  const [weekPickerOpen, setWeekPickerOpen] = useState(false);
+  const [weekPickerMonth, setWeekPickerMonth] = useState("");
+  const [weekPickerWeeks, setWeekPickerWeeks] = useState<WeekSummary[]>([]);
+  const [weekPickerLoading, setWeekPickerLoading] = useState(false);
+  const [weekPickerError, setWeekPickerError] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<DashboardFilterStatus>("ALL");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
   const [feedback, setFeedback] = useState("");
   const [reviewError, setReviewError] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [message, setMessage] = useAutoDismissMessage();
+  const requestSequence = useRef(0);
+  const weekPickerRequestSequence = useRef(0);
+  const hasLoadedDashboard = useRef(false);
 
   const load = useCallback(async () => {
+    const requestId = ++requestSequence.current;
     setLoadError("");
+    if (hasLoadedDashboard.current) setRefreshing(true);
+    else setLoading(true);
     try {
+      const query = new URLSearchParams({
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+        search: appliedSearch,
+        status: statusFilter,
+      });
+      if (selectedMonth) query.set("month", selectedMonth);
+      if (selectedWeekStart) query.set("weekStart", selectedWeekStart);
       const response = await apiRequest<ReportResponse>(
-        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/accomplishments?dailyPage=${dailyPage}&weeklyPage=${weeklyPage}&pageSize=${PAGE_SIZE}`,
+        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/weekly-reports?${query.toString()}`,
       );
-      setDailyReports(response.data.dailyReports);
-      setWeeklyReports(response.data.weeklyReports);
-      setPagination(response.data.pagination);
+      if (requestId !== requestSequence.current) return;
+      setDashboard(response.data);
+      hasLoadedDashboard.current = true;
     } catch (error) {
-      setLoadError(errorMessage(error));
+      if (requestId === requestSequence.current) setLoadError(errorMessage(error));
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [classroomId, dailyPage, weeklyPage]);
+  }, [appliedSearch, classroomId, page, selectedMonth, selectedWeekStart, statusFilter]);
 
   useEffect(() => {
-    setLoading(true);
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setAppliedSearch(searchText.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [searchText]);
 
   async function submitReview(status: "APPROVED" | "NEEDS_REVISION") {
     if (!reviewTarget) return;
@@ -152,12 +180,14 @@ export function ClassroomAccomplishments({
     }
     setReviewing(true);
     try {
-      const endpoint = reviewTarget.kind === "daily"
-        ? `/api/v1/accomplishments/${encodeURIComponent(reviewTarget.id)}/review`
-        : `/api/v1/weekly-reports/${encodeURIComponent(reviewTarget.id)}/review`;
-      await apiRequest(endpoint, {
+      await apiRequest(`/api/v1/weekly-reports/${encodeURIComponent(reviewTarget.id)}/review`, {
         method: "POST",
-        body: { status, feedback: feedback.trim() || undefined },
+        body: {
+          versionId: reviewTarget.versionId,
+          expectedVersion: reviewTarget.expectedVersion,
+          status,
+          feedback: feedback.trim() || undefined,
+        },
       });
       setReviewTarget(null);
       setFeedback("");
@@ -170,171 +200,274 @@ export function ClassroomAccomplishments({
     }
   }
 
-  function openDailyReview(report: DailyReport) {
-    setReviewTarget({
-      id: report.id,
-      kind: "daily",
-      internName: `${report.intern.firstName} ${report.intern.lastName}`,
-      submittedAt: report.submittedAt,
-      title: report.title,
-      activities: report.activities,
-      files: report.files,
-      versions: report.versions,
-    });
-    setFeedback("");
-    setReviewError("");
-  }
-
   function openWeeklyReview(report: WeeklyReport) {
+    if (!report.versionId) return;
     setReviewTarget({
       id: report.id,
-      kind: "weekly",
       internName: `${report.intern.firstName} ${report.intern.lastName}`,
-      submittedAt: report.submittedAt,
       weekStart: report.weekStart,
       weekEnd: report.weekEnd,
+      versionId: report.versionId,
+      expectedVersion: report.expectedVersion,
       file: report.file,
     });
     setFeedback("");
     setReviewError("");
   }
 
-  const hasReports = dailyReports.length > 0 || weeklyReports.length > 0;
+  async function loadWeekOptions(month: string) {
+    const requestId = ++weekPickerRequestSequence.current;
+    setWeekPickerError("");
+    if (!month) {
+      setWeekPickerWeeks([]);
+      setWeekPickerLoading(false);
+      return;
+    }
+    setWeekPickerWeeks([]);
+    setWeekPickerLoading(true);
+    try {
+      const query = new URLSearchParams({ month });
+      const response = await apiRequest<ReportResponse>(
+        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/weekly-reports?${query.toString()}`,
+      );
+      if (requestId === weekPickerRequestSequence.current) setWeekPickerWeeks(response.data.weeks);
+    } catch (error) {
+      if (requestId === weekPickerRequestSequence.current) setWeekPickerError(errorMessage(error));
+    } finally {
+      if (requestId === weekPickerRequestSequence.current) setWeekPickerLoading(false);
+    }
+  }
+
+  function openWeekPicker() {
+    if (!dashboard) return;
+    const month = selectedMonth ?? dashboard.month;
+    setWeekPickerMonth(month);
+    setWeekPickerError("");
+    setWeekPickerOpen(true);
+    void loadWeekOptions(month);
+  }
+
+  function selectReportWeek(week: WeekSummary) {
+    setSelectedMonth(weekPickerMonth);
+    setSelectedWeekStart(week.weekStart);
+    setPage(1);
+    setWeekPickerOpen(false);
+  }
+
+  const weeklyReports = dashboard?.weeklyReports ?? [];
+  const pagination = dashboard?.pagination ?? {
+    weeklyReports: { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 },
+  };
 
   return (
     <section className="space-y-5">
       {message && <Alert>{message}</Alert>}
       {classroomStatus !== "ACTIVE" && <Alert>This classroom is archived. Report history is read-only.</Alert>}
-      {loading ? (
-        <p role="status" className="py-6 text-slate-600">Loading Accomplishment Reports…</p>
-      ) : loadError ? (
+
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="ui-heading-2 text-slate-950">Weekly Report Submissions</h2>
+          <p className="mt-1 text-sm text-slate-600">Review submitted weekly accomplishment PDFs for this classroom.</p>
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          className="size-11 shrink-0 justify-center p-0"
+          aria-label="Choose report week"
+          title="Choose report week"
+          disabled={!dashboard}
+          onClick={openWeekPicker}
+        >
+          <CalendarIcon className="size-6" />
+        </Button>
+      </header>
+
+      {loadError && (
         <Alert error>
           <p>{loadError}</p>
-          <Button className="mt-3" type="button" variant="secondary" onClick={() => { setLoading(true); void load(); }}>Try again</Button>
+          <Button className="mt-3" type="button" variant="secondary" onClick={() => void load()}>Try again</Button>
         </Alert>
-      ) : !hasReports && pagination.dailyReports.total === 0 && pagination.weeklyReports.total === 0 ? (
-        <EmptyState title="No Accomplishment Reports yet" description="Submitted daily and weekly reports from enrolled Interns will appear here." />
-      ) : (
-        <>
-          <section className="space-y-4">
-            <div>
-              <h2 className="ui-heading-2 text-slate-950">Daily reports</h2>
-              <p className="mt-1 text-sm text-slate-600">{pagination.dailyReports.total} report(s)</p>
-            </div>
-            {dailyReports.length === 0 ? (
-              <p className="text-sm text-slate-600">No daily reports on this page.</p>
-            ) : (
-              <>
-              <Table aria-label="Daily Accomplishment Reports">
-                <thead>
-                  <tr>
-                    <th scope="col">Intern</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Time submitted</th>
-                    <th scope="col">Report</th>
-                    <th scope="col">Files</th>
-                    <th scope="col">Status and feedback</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dailyReports.map((report) => {
-                    const status = reportStatus(report.status);
-                    return (
-                      <tr key={report.id}>
-                        <td>
-                          <p className="font-semibold text-slate-950">{report.intern.firstName} {report.intern.lastName}</p>
-                          <p className="mt-1 font-mono text-xs text-slate-600">{report.intern.internCode}</p>
-                        </td>
-                        <td className="whitespace-nowrap">{formatDate(report.reportDate)}</td>
-                        <td className="whitespace-nowrap tabular-nums">{formatDateTime(report.submittedAt)}</td>
-                        <td className="min-w-52">
-                          <p className="font-semibold">{report.title} · v{report.versionNo}</p>
-                          <p className="mt-1 whitespace-pre-wrap text-slate-600">{report.activities}</p>
-                        </td>
-                        <td>
-                          <ul className="space-y-1">
-                            {report.files.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}
-                          </ul>
-                        </td>
-                        <td className="min-w-48">
-                          <StatusBadge variant={status.variant}>{status.label}</StatusBadge>
-                          {report.feedback && <p className="mt-2 whitespace-pre-wrap">{report.feedback}</p>}
-                          {report.reviewedAt && <p className="mt-1 text-xs text-slate-500">{formatDateTime(report.reviewedAt)}</p>}
-                        </td>
-                        <td>
-                          {canReview && report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
-                            <Button type="button" variant="secondary" onClick={() => openDailyReview(report)}>Review</Button>
-                          ) : <span className="text-sm text-slate-500">No action</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
-              </>
-            )}
-            <Pagination page={pagination.dailyReports.page} pageCount={pagination.dailyReports.totalPages} onPageChange={setDailyPage} />
-          </section>
-
-          <section className="space-y-4">
-            <div>
-              <h2 className="ui-heading-2 text-slate-950">Weekly reports</h2>
-              <p className="mt-1 text-sm text-slate-600">{pagination.weeklyReports.total} report(s)</p>
-            </div>
-            {weeklyReports.length === 0 ? (
-              <p className="text-sm text-slate-600">No weekly reports on this page.</p>
-            ) : (
-              <>
-              <Table aria-label="Weekly Accomplishment Reports">
-                <thead>
-                  <tr>
-                    <th scope="col">Intern</th>
-                    <th scope="col">Report period</th>
-                    <th scope="col">Time submitted</th>
-                    <th scope="col">File</th>
-                    <th scope="col">Status and feedback</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {weeklyReports.map((report) => {
-                    const status = reportStatus(report.status);
-                    return (
-                      <tr key={report.id}>
-                        <td>
-                          <p className="font-semibold text-slate-950">{report.intern.firstName} {report.intern.lastName}</p>
-                          <p className="mt-1 font-mono text-xs text-slate-600">{report.intern.internCode}</p>
-                        </td>
-                        <td className="whitespace-nowrap">{formatDate(report.weekStart)} – {formatDate(report.weekEnd)}</td>
-                        <td className="whitespace-nowrap tabular-nums">{formatDateTime(report.submittedAt)}</td>
-                        <td><PrivateFileLink file={report.file} /></td>
-                        <td className="min-w-48">
-                          <StatusBadge variant={status.variant}>{status.label}</StatusBadge>
-                          {report.feedback && <p className="mt-2 whitespace-pre-wrap">{report.feedback}</p>}
-                          {report.reviewedAt && <p className="mt-1 text-xs text-slate-500">{formatDateTime(report.reviewedAt)}</p>}
-                        </td>
-                        <td>
-                          {canReview && report.status === "SUBMITTED" && classroomStatus === "ACTIVE" ? (
-                            <Button type="button" variant="secondary" onClick={() => openWeeklyReview(report)}>Review</Button>
-                          ) : <span className="text-sm text-slate-500">No action</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
-              </>
-            )}
-            <Pagination page={pagination.weeklyReports.page} pageCount={pagination.weeklyReports.totalPages} onPageChange={setWeeklyPage} />
-          </section>
-        </>
       )}
+      {!dashboard && loading && <p role="status" className="py-6 text-slate-600">Loading weekly submissions…</p>}
+      {!dashboard && !loading && !loadError && <p role="status" className="py-6 text-slate-600">Weekly submissions are not available.</p>}
+
+      {dashboard && (
+        <section aria-labelledby="selected-week-heading" className="min-w-0 space-y-4">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="selected-week-heading" className="ui-heading-3 text-slate-950">Submissions for Selected Week</h3>
+                {refreshing && <p role="status" className="text-sm text-slate-600">Updating submissions…</p>}
+              </div>
+              <p className="mt-1 text-sm text-slate-600">
+                {formatDate(dashboard.selectedWeek.weekStart)} – {formatDate(dashboard.selectedWeek.weekEnd)}
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                Due {formatDate(dashboard.selectedWeek.dueDate)}
+              </p>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {[
+                { label: "Total interns", value: dashboard.selectedWeek.totalInterns },
+                { label: "Submitted", value: dashboard.selectedWeek.submitted },
+                { label: "Pending review", value: dashboard.selectedWeek.pendingReview },
+                { label: "Reviewed", value: dashboard.selectedWeek.reviewed },
+              ].map((stat) => (
+                <div key={stat.label} className="ui-card min-w-0">
+                  <dt className="text-sm font-medium text-slate-600">{stat.label}</dt>
+                  <dd className="mt-2 text-2xl font-semibold tabular-nums text-slate-950">{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-end">
+              <Input
+                label="Search"
+                placeholder="Search by name or Intern ID"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+              />
+              <Select
+                label="Status"
+                value={statusFilter}
+                onChange={(event) => {
+                  setPage(1);
+                  setStatusFilter(event.target.value as DashboardFilterStatus);
+                }}
+              >
+                <option value="ALL">All statuses</option>
+                <option value="SUBMITTED">Submitted</option>
+                <option value="REVIEWED">Reviewed</option>
+                <option value="NEEDS_REVISION">Revision Needed</option>
+              </Select>
+            </div>
+            <Table aria-label="Weekly report submissions" className="min-w-[640px]">
+              <thead>
+                <tr>
+                  <th scope="col">Intern</th>
+                  <th scope="col">Submitted Reports</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {weeklyReports.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-sm text-slate-600">
+                      {appliedSearch || statusFilter !== "ALL"
+                        ? "No submissions match these filters."
+                        : "No weekly reports have been submitted for this week."}
+                    </td>
+                  </tr>
+                ) : weeklyReports.map((report) => {
+                  const status = reportStatus(report.status);
+                  return (
+                    <tr key={report.id}>
+                      <td>
+                        <div className="flex min-w-48 items-center gap-3">
+                          <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100 text-slate-500">
+                            <img alt="" className="absolute inset-0 size-full object-cover" src="/no_profile/no_profile_icon.avif" />
+                            {report.intern.profileImageId && (
+                              <img
+                                alt=""
+                                className="absolute inset-0 size-full object-cover"
+                                src={`/api/v1/files/${encodeURIComponent(report.intern.profileImageId)}/download?inline=1`}
+                                onError={(event) => { event.currentTarget.style.display = "none"; }}
+                              />
+                            )}
+                          </span>
+                          <span className="min-w-0 font-semibold text-slate-950">
+                            {report.intern.firstName} {report.intern.lastName}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <PrivateFilePreviewCard
+                          file={{ ...report.file, originalName: formatAccomplishmentPdfFileName(report.firstEntryDate, report.lastEntryDate) }}
+                          showMetadata={false}
+                          largePreview
+                        />
+                      </td>
+                      <td className="min-w-40">
+                        <StatusBadge variant={status.variant}>{status.label}</StatusBadge>
+                        {report.feedback && <p className="mt-2 max-w-xs whitespace-pre-wrap text-sm text-slate-600">{report.feedback}</p>}
+                      </td>
+                      <td>
+                        {canReview && report.status === "SUBMITTED" && report.versionId && classroomStatus === "ACTIVE" ? (
+                          <Button type="button" variant="secondary" onClick={() => openWeeklyReview(report)}>Review</Button>
+                        ) : <span className="text-sm text-slate-500">—</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+            <Pagination
+              page={pagination.weeklyReports.page}
+              pageCount={pagination.weeklyReports.totalPages}
+              onPageChange={setPage}
+            />
+          </section>
+      )}
+
+      <Dialog
+        open={weekPickerOpen}
+        title="Report Weeks"
+        description="Choose a month, then select a Monday–Sunday report week. Pending counts apply only to the current week."
+        onClose={() => setWeekPickerOpen(false)}
+        actions={<Button type="button" variant="secondary" onClick={() => setWeekPickerOpen(false)}>Close</Button>}
+      >
+        <div className="space-y-4">
+          <Input
+            label="Month"
+            type="month"
+            value={weekPickerMonth}
+            leadingIcon={<CalendarIcon className="size-5 text-slate-500" />}
+            onChange={(event) => {
+              const month = event.target.value;
+              setWeekPickerMonth(month);
+              void loadWeekOptions(month);
+            }}
+          />
+          {weekPickerError && <Alert error>{weekPickerError}</Alert>}
+          {weekPickerLoading ? (
+            <p role="status" className="py-3 text-sm text-slate-600">Loading report weeks…</p>
+          ) : weekPickerWeeks.length > 0 ? (
+            <div className="max-h-[55dvh] space-y-2 overflow-y-auto">
+              {weekPickerWeeks.map((week) => {
+                const selected = dashboard?.selectedWeek.weekStart === week.weekStart;
+                return (
+                  <button
+                    key={week.weekStart}
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={`Select week ${formatDate(week.weekStart)} to ${formatDate(week.weekEnd)}; ${week.submitted} submitted${week.pending > 0 ? `, ${week.pending} pending` : ""}`}
+                    onClick={() => selectReportWeek(week)}
+                    className={`w-full rounded-lg border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                      selected ? "border-blue-600 bg-blue-50" : "border-slate-200 bg-white hover:border-slate-400"
+                    }`}
+                  >
+                    <p className="font-semibold text-slate-950">{formatDate(week.weekStart)} – {formatDate(week.weekEnd)}</p>
+                    <p className="mt-1 text-sm text-slate-600">Due {formatDate(week.dueDate)}</p>
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                      <span className="text-slate-700"><span className="font-semibold tabular-nums">{week.submitted}</span> submitted</span>
+                      {week.pending > 0 && (
+                        <span className="text-slate-600"><span className="font-semibold tabular-nums">{week.pending}</span> pending</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p role="status" className="py-3 text-sm text-slate-600">Choose a month to view its report weeks.</p>
+          )}
+        </div>
+      </Dialog>
 
       <Dialog
         open={reviewTarget !== null}
         title="Review Accomplishment Report"
-        description={reviewTarget ? `${reviewTarget.internName} · ${formatDateTime(reviewTarget.submittedAt)}` : undefined}
+        description={reviewTarget ? reviewTarget.internName : undefined}
         onClose={() => { if (!reviewing) { setReviewTarget(null); setFeedback(""); } }}
         actions={
           <>
@@ -346,46 +479,10 @@ export function ClassroomAccomplishments({
       >
         {reviewTarget && (
           <div className="space-y-4">
-            {reviewTarget.kind === "daily" ? (
-              <>
-                <div>
-                  <h3 className="font-semibold text-slate-950">{reviewTarget.title}</h3>
-                  <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{reviewTarget.activities}</p>
-                </div>
-                <ul className="space-y-1 text-sm">
-                  {reviewTarget.files.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}
-                </ul>
-                {reviewTarget.versions.length > 1 && (
-                  <details className="border-t border-slate-200 pt-3">
-                    <summary className="cursor-pointer font-medium text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
-                      Earlier versions ({reviewTarget.versions.length - 1})
-                    </summary>
-                    <div className="mt-3 space-y-3">
-                      {reviewTarget.versions.slice(1).map((version) => (
-                        <article key={version.versionNo} className="rounded-lg border border-slate-200 p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h4 className="font-semibold">Version {version.versionNo}</h4>
-                            <StatusBadge variant={version.reviewStatus === "APPROVED" ? "success" : version.reviewStatus === "NEEDS_REVISION" ? "danger" : "warning"}>
-                              {version.reviewStatus === "APPROVED" ? "Approved" : version.reviewStatus === "NEEDS_REVISION" ? "Revision needed" : "Submitted"}
-                            </StatusBadge>
-                          </div>
-                          <p className="mt-1 text-xs text-slate-600">Submitted {formatDateTime(version.submittedAt)}</p>
-                          <p className="mt-2 font-medium">{version.title}</p>
-                          <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{version.activities}</p>
-                          {version.feedback && <p className="mt-2 whitespace-pre-wrap text-sm text-red-800">Instructor feedback: {version.feedback}</p>}
-                          {version.files.length > 0 && <ul className="mt-2 space-y-1 text-sm">{version.files.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}</ul>}
-                        </article>
-                      ))}
-                    </div>
-                  </details>
-                )}
-              </>
-            ) : (
-              <div>
-                <p className="text-sm text-slate-700">Week of {formatDate(reviewTarget.weekStart)} to {formatDate(reviewTarget.weekEnd)}</p>
-                <p className="mt-2 text-sm"><PrivateFileLink file={reviewTarget.file} /></p>
-              </div>
-            )}
+            <div>
+              <p className="text-sm text-slate-700">Week of {formatDate(reviewTarget.weekStart)} to {formatDate(reviewTarget.weekEnd)}</p>
+              <p className="mt-2 text-sm"><PrivateFileLink file={reviewTarget.file} /></p>
+            </div>
             <Textarea label="Instructor feedback" rows={4} maxLength={4_000} value={feedback} onChange={(event) => setFeedback(event.target.value)} />
             {reviewError && <p role="alert" className="text-sm text-red-700">{reviewError}</p>}
           </div>

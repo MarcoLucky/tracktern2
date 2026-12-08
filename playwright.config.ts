@@ -1,7 +1,20 @@
 import { defineConfig } from "@playwright/test";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const devVarsPath = fileURLToPath(new URL("./.dev.vars", import.meta.url));
+const healthTokenLine = existsSync(devVarsPath)
+  ? readFileSync(devVarsPath, "utf8").split(/\r?\n/).find((line) => /^\s*(?:export\s+)?HEALTH_CHECK_TOKEN\s*=/.test(line))
+  : undefined;
+const healthCheckToken = healthTokenLine
+  ? healthTokenLine.slice(healthTokenLine.indexOf("=") + 1).trim().replace(/^(['"])(.*)\1$/, "$2")
+  : "tracktern-browser-test-health-token-000000000000";
+
+process.env.HEALTH_CHECK_TOKEN = healthCheckToken;
 
 export default defineConfig({
   testDir: "./tests/browser",
+  workers: process.env.CI ? 1 : undefined,
   use: { baseURL: "http://127.0.0.1:41739", browserName: "chromium" },
   webServer: {
     command: "npm run start -- --host 127.0.0.1 --port 41739 --strictPort",
@@ -9,7 +22,7 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 60000,
     env: {
-      HEALTH_CHECK_TOKEN: "tracktern-browser-test-health-token-000000000000",
+      HEALTH_CHECK_TOKEN: healthCheckToken,
       SESSION_JWT_SECRET: "tracktern-browser-test-session-secret-000000000000",
       GOOGLE_CLIENT_ID: "tracktern-browser-test-client.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: "tracktern-browser-test-google-secret",

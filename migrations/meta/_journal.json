@@ -134,6 +134,41 @@
       "when": 1796042394933,
       "tag": "0018_harsh_doctor_strange",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796311535911,
+      "tag": "0019_adorable_earthquake",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796311866420,
+      "tag": "0020_luxuriant_wendigo",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796314847832,
+      "tag": "0021_tense_mole_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796315178468,
+      "tag": "0022_flawless_lilandra",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796316379572,
+      "tag": "0023_remarkable_black_tom",
+      "breakpoints": true
     }
   ]
 }

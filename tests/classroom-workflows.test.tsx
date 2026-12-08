@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClassroomAccomplishments } from "../src/components/instructor/ClassroomAccomplishments";
+import { ClassroomLocationSettings } from "../src/components/instructor/ClassroomLocationSettings";
+import { ClassroomWeeklyReportSettings } from "../src/components/instructor/ClassroomWeeklyReportSettings";
 import { ClassroomRequirements } from "../src/components/instructor/ClassroomRequirements";
 import { ClassroomRequirementSubmissions } from "../src/components/instructor/ClassroomRequirementSubmissions";
 import { InternAccomplishments } from "../src/components/intern/InternAccomplishments";
@@ -103,7 +105,9 @@ describe("classroom requirement and accomplishment views", () => {
 
     const titles = await screen.findAllByRole("heading", { level: 2 });
     expect(titles.map((title) => title.textContent)).toEqual(["Older requirement", "Newer requirement"]);
-    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "recently-posted" } });
+    fireEvent.change(screen.getByLabelText("Sort by", { selector: "#requirement-sort" }), {
+      target: { value: "recently-posted" },
+    });
     expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent))
       .toEqual(["Newer requirement", "Older requirement"]);
   });
@@ -124,7 +128,7 @@ describe("classroom requirement and accomplishment views", () => {
           id: "submitted-requirement",
           title: "Monthly report",
           instructions: "Record field sampling.",
-          deadlineAt: "2026-11-25T10:00:00.000Z",
+          deadlineAt: "2099-11-25T10:00:00.000Z",
           status: "OPEN",
           createdAt: "2026-11-23T00:00:00.000Z",
           latestSubmission: { status: "SUBMITTED" },
@@ -169,7 +173,7 @@ describe("classroom requirement and accomplishment views", () => {
           classroomId: "class-a",
           title: "Weekly evidence",
           instructions: "Upload the completed PDF.",
-          deadlineAt: "2026-11-25T10:00:00.000Z",
+          deadlineAt: "2099-11-25T10:00:00.000Z",
           template: {
             id: "template-file",
             originalName: "worksheet.pdf",
@@ -205,7 +209,7 @@ describe("classroom requirement and accomplishment views", () => {
         classroomId: "class-a",
         title: "Weekly evidence",
         instructions: "Upload the completed PDF.",
-        deadlineAt: "2026-11-25T10:00:00.000Z",
+        deadlineAt: "2099-11-25T10:00:00.000Z",
         template: {
           id: "template-file",
           originalName: "worksheet.pdf",
@@ -243,17 +247,15 @@ describe("classroom requirement and accomplishment views", () => {
     const requirementTitle = await screen.findByText("Weekly evidence");
     expect(requirementTitle.className).toContain("text-xl");
     expect(requirementTitle.className).toContain("truncate");
-    const requirementStatuses = screen.getAllByText("Revision needed");
-    const desktopStatus = requirementStatuses.find((status) => status.parentElement?.className.includes("xl:inline-flex"));
-    const mobileStatus = requirementStatuses.find((status) => status.parentElement?.className.includes("xl:hidden"));
-    expect(requirementTitle.parentElement?.contains(desktopStatus ?? null)).toBe(true);
-    expect(mobileStatus?.parentElement?.className).toContain("xl:hidden");
-    expect(screen.getByRole("link", { name: "Submit" }).parentElement?.contains(mobileStatus ?? null)).toBe(true);
-    const dueDate = screen.getByText("Due: Nov 25, 2026, 6:00 PM");
-    const postedDate = screen.getByText("Posted: Nov 23, 2026");
-    expect(dueDate.className).toContain("font-semibold");
-    expect(dueDate.parentElement).toBe(postedDate.parentElement);
-    expect(dueDate.nextElementSibling).toBe(postedDate);
+    const requirementStatus = screen.getByText("Revision needed");
+    expect(requirementTitle.parentElement?.contains(requirementStatus)).toBe(true);
+    const dueDate = screen.getByText("Due:");
+    const postedDate = screen.getByText("Posted:");
+    expect(dueDate.className).toContain("font-medium");
+    expect(dueDate.parentElement?.textContent).toBe("Due: Nov 25, 2099, 6:00 PM");
+    expect(postedDate.parentElement?.textContent).toBe("Posted: Nov 23, 2026");
+    expect(dueDate.parentElement?.parentElement?.parentElement)
+      .toBe(postedDate.parentElement?.parentElement?.parentElement);
     expect(screen.getAllByText("Upload the completed PDF.")[0].className).toContain("line-clamp-4");
     expect(screen.queryByText(/^Open$/)).toBeNull();
     expect(screen.queryByText("Add the missing date.")).toBeNull();
@@ -270,7 +272,7 @@ describe("classroom requirement and accomplishment views", () => {
       classroomId: "class-a",
       title: "Weekly evidence",
       instructions: "Upload the completed PDF.",
-      deadlineAt: "2026-11-25T10:00:00.000Z",
+      deadlineAt: "2099-11-25T10:00:00.000Z",
       template: {
         id: "template-file",
         originalName: "worksheet.pdf",
@@ -438,24 +440,53 @@ describe("classroom requirement and accomplishment views", () => {
       instructorEmail: "taylor@example.invalid",
       image: null,
     };
-    const fetch = vi.fn()
-      .mockResolvedValueOnce(response([classroom]))
-      .mockResolvedValueOnce(response(classroom))
-      .mockResolvedValueOnce(response({
+    const attendance = {
+      internFirstName: "Test",
+      serverTime: "2026-11-24T10:00:00.000Z",
+      timezone: "Asia/Manila",
+      localDate: "2026-11-24",
+      isWeekday: true,
+      permittedAction: "NONE",
+      actionBlockedReason: null,
+      activeMembership: null,
+      currentAttendance: null,
+      lastRecord: null,
+      todayRenderedMinutes: 0,
+      todayRenderedHours: "0.00",
+      todayRenderedDuration: "0 h 00 m",
+      currentMonthRenderedDuration: "0 h 00 m",
+      currentWeekCompletedDates: [],
+      selectedMonth: "2026-11",
+      selectedMonthRenderedMinutes: 0,
+      selectedMonthRenderedHours: "0.00",
+      activeSessionDuration: null,
+      renderedMinutes: 0,
+      renderedHours: "0.00",
+      records: [],
+    };
+    const requirements = {
+      classroomId: "class-a",
+      requirements: [{
+        id: "requirement-a",
         classroomId: "class-a",
-        requirements: [{
-          id: "requirement-a",
-          classroomId: "class-a",
-          title: "Evidence task",
-          instructions: "Upload your evidence.",
-          deadlineAt: "2099-11-25T10:00:00.000Z",
-          template: null,
-          status: "OPEN",
-          createdAt: "2026-11-23T00:00:00.000Z",
-          updatedAt: "2026-11-23T00:00:00.000Z",
-          latestSubmission: null,
-        }],
-      }));
+        title: "Evidence task",
+        instructions: "Upload your evidence.",
+        deadlineAt: "2099-11-25T10:00:00.000Z",
+        template: null,
+        status: "OPEN",
+        createdAt: "2026-11-23T00:00:00.000Z",
+        updatedAt: "2026-11-23T00:00:00.000Z",
+        latestSubmission: null,
+      }],
+    };
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      if (path === "/api/v1/intern/classrooms") return response([classroom]);
+      if (path === "/api/v1/classrooms/class-a/intern-view") return response(classroom);
+      if (path === "/api/v1/intern/attendance") return response(attendance);
+      if (path === "/api/v1/intern/requirements") return response(requirements);
+      throw new Error(`Unexpected API request: ${path}`);
+    });
     vi.stubGlobal("fetch", fetch);
     render(<InternMyClass />);
 
@@ -801,6 +832,48 @@ describe("classroom requirement and accomplishment views", () => {
       expect(screen.getByText("Su")).toBeTruthy();
     });
 
+    it("allows Interns to request only a time-out correction", async () => {
+      const attendanceRecord = {
+        id: "attendance-correction",
+        attendanceDate: "2026-11-25",
+        timeInAt: "2026-11-25T01:00:00.000Z",
+        timeOutAt: "2026-11-25T02:00:00.000Z",
+        renderedMinutes: 60,
+        renderedHours: "1.00",
+        renderedDuration: "1 h 00 m",
+        timezone: "Asia/Manila",
+        status: "COMPLETE" as const,
+        correctionStatus: "REJECTED" as const,
+        correctionRequest: null,
+        classroom: { id: "class-a", name: "Class A" },
+      };
+      const attendance = { ...internAttendance(false), records: [attendanceRecord] };
+      const fetch = vi.fn().mockImplementation(() => Promise.resolve(response(attendance, {
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })));
+      vi.stubGlobal("fetch", fetch);
+      render(<InternDtr />);
+
+      fireEvent.click(await screen.findByRole("button", { name: /Request correction for/ }));
+      const dialog = await screen.findByRole("dialog", { name: "Request attendance correction" });
+      expect(within(dialog).getByText("Recorded time in (unchanged)")).toBeTruthy();
+      expect(within(dialog).queryByLabelText("Requested time in")).toBeNull();
+      fireEvent.change(within(dialog).getByLabelText("Requested time out", { exact: false }), {
+        target: { value: "2026-11-25T10:30" },
+      });
+      fireEvent.change(within(dialog).getByLabelText("Reason for correction", { exact: false }), {
+        target: { value: "The recorded time out is incorrect." },
+      });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Send correction request" }));
+
+      expect(await screen.findByText("Correction request sent. Attendance will update after Instructor approval.")).toBeTruthy();
+      const request = fetch.mock.calls.find((call) => call[1]?.method === "POST");
+      expect(JSON.parse(request?.[1]?.body as string)).toEqual({
+        requestedTimeOutLocal: "2026-11-25T10:30",
+        reason: "The recorded time out is incorrect.",
+      });
+    });
+
     it("shows Instructor DTR KPIs without an Intern ID or correction/action columns", async () => {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([attendanceRecord], {
         pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
@@ -902,94 +975,405 @@ describe("classroom requirement and accomplishment views", () => {
     });
   });
 
-  it("renders Instructor review records with role-protected file links and actions", async () => {
-    const fetch = vi.fn().mockResolvedValue(response({
-      classroomId: "class-a",
-      dailyReports: [{
-        id: "daily-a",
-        membershipId: "membership-a",
-        title: "Daily report",
-        activities: "Completed assigned work.",
-        reportDate: "2026-11-20",
-        status: "SUBMITTED",
-        submittedAt: "2026-11-20T09:00:00.000Z",
-        feedback: null,
-        reviewedAt: null,
-        versionNo: 1,
-        intern: { userId: "intern-a", firstName: "Test", lastName: "Intern", internCode: "12345" },
-        files: [{
-          id: "daily-file",
-          originalName: "evidence.pdf",
-          mimeType: "application/pdf",
-          sizeBytes: 128,
-          category: "DAILY_REPORT_ATTACHMENT",
-          createdAt: "2026-11-20T09:00:00.000Z",
-        }],
-      }],
-      weeklyReports: [],
-      pagination: {
-        dailyReports: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
-        weeklyReports: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
-      },
-    }));
+  it("keeps private daily report content out of the Instructor review view", async () => {
+    const week = {
+      weekStart: "2026-11-23",
+      weekEnd: "2026-11-29",
+      dueDate: "2026-11-29",
+      totalInterns: 1,
+      submitted: 0,
+      pending: 1,
+      pendingReview: 0,
+      reviewed: 0,
+    };
+    const novemberWeeks = [
+      { ...week, weekStart: "2026-10-26", weekEnd: "2026-11-01" },
+      { ...week, weekStart: "2026-11-02", weekEnd: "2026-11-08" },
+      { ...week, weekStart: "2026-11-09", weekEnd: "2026-11-15" },
+      { ...week, weekStart: "2026-11-16", weekEnd: "2026-11-22" },
+      week,
+      { ...week, weekStart: "2026-11-30", weekEnd: "2026-12-06" },
+    ];
+    const fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.endsWith("/weekly-reports")) {
+        return Promise.resolve(response({
+          classroomId: "class-a",
+          month: "2026-11",
+          weeks: url.searchParams.has("month") ? novemberWeeks : novemberWeeks.slice(3, 6),
+          selectedWeek: week,
+          weeklyReports: [],
+          pagination: { weeklyReports: { page: 1, pageSize: 20, total: 0, totalPages: 0 } },
+        }));
+      }
+      return Promise.resolve(response({}));
+    });
     vi.stubGlobal("fetch", fetch);
     render(<ClassroomAccomplishments classroomId="class-a" classroomStatus="ACTIVE" />);
 
-    expect((await screen.findAllByText("Completed assigned work.")).length).toBeGreaterThan(0);
-    expect(screen.getByRole("table", { name: "Daily Accomplishment Reports" }).closest(".ui-card")).toBeNull();
-    expect(screen.getAllByRole("link", { name: "evidence.pdf" })[0].getAttribute("href"))
-      .toBe("/api/v1/files/daily-file/download");
-    expect(screen.getAllByRole("button", { name: "Review" }).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: "Weekly Report Submissions" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Report Weeks" })).toBeNull();
+    expect(await screen.findByText("No weekly reports have been submitted for this week.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose report week" }));
+    const dialog = await screen.findByRole("dialog", { name: "Report Weeks" });
+    expect(within(dialog).getByLabelText("Month")).toBeTruthy();
+    expect(within(dialog).getAllByRole("button", { name: /Select week/ })).toHaveLength(6);
+    expect(screen.queryByText("Completed assigned work.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
   });
 
-  it("shows the Intern's own daily and weekly report history read-only", async () => {
-    const fetch = vi.fn().mockResolvedValue(response({
-      dailyReports: [{
-        id: "daily-a",
-        membershipId: "membership-a",
-        title: "Daily report",
-        activities: "Prepared the classroom materials.",
-        reportDate: "2026-11-20",
-        status: "APPROVED",
-        submittedAt: "2026-11-20T09:00:00.000Z",
-        feedback: "Approved.",
-        reviewedAt: "2026-11-21T02:00:00.000Z",
-        versionNo: 1,
-        classroom: { id: "class-a", name: "Class A" },
-        files: [],
-      }],
-      weeklyReports: [{
-        id: "weekly-a",
-        membershipId: "membership-a",
-        weekStart: "2026-11-16",
-        weekEnd: "2026-11-20",
-        status: "NEEDS_REVISION",
-        submittedAt: "2026-11-20T09:00:00.000Z",
-        feedback: "Include Friday's activities.",
-        reviewedAt: "2026-11-21T02:00:00.000Z",
-        generatedAt: "2026-11-20T08:00:00.000Z",
-        classroom: { id: "class-a", name: "Class A" },
-        file: {
-          id: "weekly-file",
-          originalName: "weekly.pdf",
-          mimeType: "application/pdf",
-          sizeBytes: 256,
-          category: "GENERATED_PDF",
-          createdAt: "2026-11-20T08:00:00.000Z",
-        },
-      }],
-      pagination: {
-        dailyReports: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
-        weeklyReports: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+  it("renders the selected week's scoped submission table and search/status controls", async () => {
+    const makeWeek = (weekStart: string, weekEnd: string, pending = 0) => ({
+      weekStart,
+      weekEnd,
+      dueDate: weekEnd,
+      totalInterns: 1,
+      submitted: pending > 0 ? 0 : 1,
+      pending,
+      pendingReview: pending > 0 ? 0 : 1,
+      reviewed: pending > 0 ? 0 : 1,
+    });
+    const week = makeWeek("2026-11-23", "2026-11-29");
+    const weeksByMonth = {
+      "2026-11": [
+        makeWeek("2026-10-26", "2026-11-01"),
+        makeWeek("2026-11-02", "2026-11-08"),
+        makeWeek("2026-11-09", "2026-11-15"),
+        makeWeek("2026-11-16", "2026-11-22"),
+        week,
+        makeWeek("2026-11-30", "2026-12-06", 1),
+      ],
+      "2026-12": [
+        makeWeek("2026-11-30", "2026-12-06", 1),
+        makeWeek("2026-12-07", "2026-12-13"),
+        makeWeek("2026-12-14", "2026-12-20"),
+        makeWeek("2026-12-21", "2026-12-27"),
+        makeWeek("2026-12-28", "2027-01-03"),
+      ],
+    };
+    const report = {
+      id: "weekly-report-a",
+      membershipId: "membership-a",
+      weekStart: week.weekStart,
+      weekEnd: week.weekEnd,
+      firstEntryDate: "2026-11-23",
+      lastEntryDate: "2026-11-26",
+      status: "SUBMITTED",
+      submittedAt: "2026-11-30T00:00:00.000Z",
+      feedback: null,
+      reviewedAt: null,
+      generatedAt: "2026-11-30T00:00:00.000Z",
+      expectedVersion: 1,
+      versionId: "weekly-version-a",
+      versionNo: 1,
+      intern: {
+        userId: "intern-a",
+        firstName: "Test",
+        lastName: "Intern",
+        internCode: "33333",
+        profileImageId: "intern-profile-image",
       },
-    }));
+      file: {
+        id: "weekly-file-a",
+        originalName: "weekly-report.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 128,
+        category: "GENERATED_PDF",
+        createdAt: "2026-11-30T00:00:00.000Z",
+      },
+    };
+    const fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.endsWith("/weekly-reports")) {
+        const month = url.searchParams.get("month") ?? "2026-11";
+        return Promise.resolve(response({
+          classroomId: "class-a",
+          month,
+          weeks: weeksByMonth[month as keyof typeof weeksByMonth] ?? [],
+          selectedWeek: week,
+          weeklyReports: [report],
+          pagination: { weeklyReports: { page: 1, pageSize: 20, total: 1, totalPages: 1 } },
+        }));
+      }
+      return Promise.resolve(response({ dueDay: 7 }));
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<ClassroomAccomplishments classroomId="class-a" classroomStatus="ACTIVE" />);
+
+    expect(await screen.findByText("Test Intern")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Intern" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Intern ID" })).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Submitted Reports" })).toBeTruthy();
+    const pdfPreviewButton = screen.getByRole("button", { name: /Weekly Accomplishment Report - Nov,23-26, 2026\.pdf/ });
+    expect(screen.queryByRole("link", { name: /Weekly Accomplishment Report - Nov,23-26, 2026\.pdf/ })).toBeNull();
+    fireEvent.click(pdfPreviewButton);
+    const pdfFrame = await screen.findByTitle("Document preview");
+    const previewDialog = pdfFrame.closest("dialog") as HTMLDialogElement;
+    expect(pdfFrame.getAttribute("src")).toBe("/api/v1/files/weekly-file-a/download?inline=1");
+    expect(screen.queryByText(/application\/pdf|KB/)).toBeNull();
+    expect(previewDialog.style.width).toBe("96vw");
+    expect((pdfFrame as HTMLIFrameElement).style.height).toBe("calc(100dvh - 12rem)");
+    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    await waitFor(() => expect(previewDialog.open).toBe(false));
+    expect(document.querySelector('img[src="/api/v1/files/intern-profile-image/download?inline=1"]')).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose report week" }).querySelector("svg")?.classList.contains("size-6")).toBe(true);
+    expect(screen.queryByRole("columnheader", { name: "Submitted at" })).toBeNull();
+    expect(screen.queryByText("1 submission")).toBeNull();
+    expect(screen.getByLabelText("Search")).toBeTruthy();
+    expect(screen.getByLabelText("Status")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose report week" }));
+    const dialog = await screen.findByRole("dialog", { name: "Report Weeks" });
+    expect(within(dialog).getAllByRole("button", { name: /Select week/ })).toHaveLength(6);
+    expect(within(dialog).getAllByRole("button", { name: /pending/ })).toHaveLength(1);
+    expect(within(dialog).getByRole("button", { name: /Select week Nov 30, 2026.*1 pending/ })).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Month"), { target: { value: "2026-12" } });
+    await waitFor(() => expect(within(dialog).getAllByRole("button", { name: /Select week/ })).toHaveLength(5));
+    fireEvent.click(within(dialog).getAllByRole("button", { name: /Select week/ })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Report Weeks" })).toBeNull());
+    await waitFor(() => expect(fetch.mock.calls.some(([input]) => {
+      const url = new URL(String(input), "http://localhost");
+      return url.searchParams.get("month") === "2026-12" && url.searchParams.get("weekStart") === "2026-11-30";
+    })).toBe(true));
+  });
+
+  it("loads and saves the recurring deadline from classroom settings", async () => {
+    const fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(
+      response(init?.method === "PUT" ? { classroomId: "class-a", dueDay: 3 } : { classroomId: "class-a", dueDay: 7 }),
+    ));
+    vi.stubGlobal("fetch", fetch);
+    render(<ClassroomWeeklyReportSettings classroomId="class-a" />);
+
+    expect(await screen.findByRole("heading", { name: "Weekly report deadline" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Submission weekday"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save deadline" }));
+
+    expect(await screen.findByText("Weekly report deadline saved.")).toBeTruthy();
+    expect(fetch.mock.calls[1]?.[1]).toMatchObject({ method: "PUT" });
+  });
+
+  it("places the location safety heading and description outside the settings card", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({
+      locationRequired: false,
+      activeSlotCount: 0,
+      slots: [],
+    })));
+    render(<ClassroomLocationSettings classroomId="class-a" />);
+
+    const heading = await screen.findByRole("heading", { name: "Locations" });
+    expect(heading.closest(".ui-card")).toBeNull();
+    expect(screen.getByText(/Browser GPS can be spoofed/).closest(".ui-card")).toBeNull();
+  });
+
+  it("opens saved calendar and weekly cells in the editor and simplifies weekly report actions", async () => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Manila", year: "numeric", month: "2-digit",
+    }).formatToParts(new Date());
+    const month = `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}`;
+    const reportDate = `${month}-20`;
+    const reportWeekStartDate = new Date(`${reportDate}T00:00:00.000Z`);
+    const weekday = reportWeekStartDate.getUTCDay();
+    reportWeekStartDate.setUTCDate(reportWeekStartDate.getUTCDate() - (weekday === 0 ? 6 : weekday - 1));
+    const reportWeekStart = reportWeekStartDate.toISOString().slice(0, 10);
+    const reportWeekEndDate = new Date(`${reportWeekStart}T00:00:00.000Z`);
+    reportWeekEndDate.setUTCDate(reportWeekEndDate.getUTCDate() + 6);
+    const reportWeekEnd = reportWeekEndDate.toISOString().slice(0, 10);
+    let reportStatus = "GENERATED";
+    const fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/calendar?")) {
+        return Promise.resolve(response({
+          month,
+          hasClass: true,
+          days: [{
+            date: reportDate,
+            status: "INCLUDED",
+            selectable: true,
+            attendanceId: "attendance-a",
+            minutes: 480,
+            reportId: "daily-a",
+            versionNo: 1,
+            title: "Daily report",
+            activities: "Prepared the classroom materials.",
+            files: [{
+              id: "daily-evidence",
+              originalName: "daily-evidence.pdf",
+              mimeType: "application/pdf",
+              sizeBytes: 128,
+              category: "DAILY_REPORT_ATTACHMENT",
+              createdAt: "2026-11-20T08:00:00.000Z",
+            }],
+            lockReason: null,
+          }],
+        }));
+      }
+      if (url.endsWith("/daily-a")) {
+        return Promise.resolve(response({
+          reportId: "daily-a",
+          attendanceId: "attendance-a",
+          date: reportDate,
+          minutes: 480,
+          versionNo: 1,
+          title: "Daily report",
+          activities: "Prepared the classroom materials.",
+          attachments: [],
+          lockReason: null,
+          readOnly: false,
+          versions: [{
+            versionNo: 1,
+            title: "Daily report",
+            activities: "Prepared the classroom materials.",
+            savedAt: "2026-11-20T09:00:00.000Z",
+            attachments: [],
+          }],
+        }));
+      }
+      if (url.includes("/weekly-reports/readiness?")) {
+        return Promise.resolve(response({
+          weekStart: reportWeekStart,
+          weekEnd: reportWeekEnd,
+          dueDay: 7,
+          dueDayName: "Sunday",
+          autoSubmitEnabled: false,
+          classroom: { id: "class-a", name: "Class A" },
+          days: [{
+            date: reportDate,
+            status: "SAVED",
+            required: true,
+            saved: true,
+            included: true,
+            attendanceId: "attendance-a",
+            reportId: "daily-a",
+            versionNo: 1,
+            minutes: 6,
+            title: "Daily report",
+            activities: "Prepared the classroom materials.",
+            attachments: [],
+            lockReason: null,
+          }],
+          summary: { required: 1, saved: 1, missing: 0, open: 0, eligible: 1, totalMinutes: 6, ready: true },
+          sourceFingerprint: "a".repeat(64),
+          report: {
+            id: "weekly-a",
+            status: reportStatus,
+            version: 1,
+            currentVersionId: "weekly-version-a",
+            latestSubmittedVersionId: null,
+            feedback: null,
+            currentSourceFingerprint: "a".repeat(64),
+            file: {
+              id: "weekly-file-a",
+              originalName: "Weekly Accomplishment Report - Nov,23, 2026.pdf",
+              mimeType: "application/pdf",
+              sizeBytes: 128,
+              category: "GENERATED_PDF",
+              createdAt: "2026-11-23T09:00:00.000Z",
+            },
+          },
+        }));
+      }
+      if (url.endsWith("/weekly-a/submit")) {
+        reportStatus = "SUBMITTED";
+        return Promise.resolve(response({ status: "SUBMITTED" }));
+      }
+      return Promise.resolve(response({}));
+    });
     vi.stubGlobal("fetch", fetch);
     render(<InternAccomplishments />);
 
-    expect(await screen.findByText("Prepared the classroom materials.")).toBeTruthy();
-    expect(screen.getByText("Include Friday's activities.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "weekly.pdf" }).getAttribute("href"))
-      .toBe("/api/v1/files/weekly-file/download");
+    const savedCell = await screen.findByRole("gridcell", { name: /Saved/ });
+    fireEvent.click(savedCell);
+    expect(await screen.findByRole("heading", { name: "Edit daily accomplishment" })).toBeTruthy();
+    expect(screen.queryByText(/DTR date ·/)).toBeNull();
+    expect(screen.getByText("Hours:").parentElement?.textContent).toBe("Hours: 8");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty("value", "Daily report");
+    expect(screen.getByRole("textbox", { name: "Activities" })).toHaveProperty("value", "Prepared the classroom materials.");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Saved daily accomplishments" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "daily-evidence.pdf" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Weekly reports" }));
+    const weeklyCell = await screen.findByRole("button", { name: /Open daily entry editor/ });
+    expect(weeklyCell.textContent).toContain("Daily report");
+    expect(weeklyCell.textContent).not.toContain("0.10 hours");
+    expect(screen.queryByText(/Saved days:/)).toBeNull();
+    expect(screen.queryByText(/DTR hours:/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Edit daily entry|Add daily entry/ })).toBeNull();
+    expect(screen.queryByText("Included")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Exact generated PDF preview" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Weekly report history" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Generated PDF" })).toBeTruthy();
+    const generatedPdfCard = screen.getByRole("button", { name: /Weekly Accomplishment Report/ });
+    expect(generatedPdfCard.getAttribute("class")).toContain("w-full");
+    expect(generatedPdfCard.parentElement?.getAttribute("class")).toContain("max-w-sm");
+    expect(generatedPdfCard.textContent).toBe(`Weekly Accomplishment Report - ${new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(new Date(`${reportDate}T00:00:00.000Z`))},20, ${reportDate.slice(0, 4)}.pdf`);
+    expect(screen.getByRole("button", { name: "Generate new PDF version" }).className).toContain("bg-white");
+    expect(screen.getByRole("button", { name: "Submit to Instructor" }).className).toContain("bg-green-600");
     expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+
+    fireEvent.click(generatedPdfCard);
+    const pdfFrame = await screen.findByTitle("Document preview");
+    expect(pdfFrame.getAttribute("src")).toBe("/api/v1/files/weekly-file-a/download?inline=1");
+    expect(pdfFrame.closest("dialog")?.style.width).toBe("96vw");
+    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+
+    fireEvent.click(weeklyCell);
+    expect(await screen.findByRole("heading", { name: "Edit daily accomplishment" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit to Instructor" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Submit report" }));
+    expect(await screen.findByText("Already Submitted")).toBeTruthy();
+  });
+
+  it("preserves daily editor input and explains stale saves without closing the editor", async () => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Manila", year: "numeric", month: "2-digit",
+    }).formatToParts(new Date());
+    const month = `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}`;
+    const reportDate = `${month}-20`;
+    const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/calendar?")) {
+        return Promise.resolve(response({
+          month,
+          hasClass: true,
+          days: [{
+            date: reportDate,
+            status: "DTR_ONLY",
+            selectable: true,
+            attendanceId: "attendance-stale",
+            minutes: 480,
+            reportId: null,
+            versionNo: null,
+            lockReason: null,
+          }],
+        }));
+      }
+      if (url.endsWith("/intern/accomplishments") && init?.method === "POST") {
+        return Promise.resolve(Response.json({
+          success: false,
+          error: { code: "STALE_VERSION", message: "The daily report changed." },
+          requestId: "stale-request",
+        }, { status: 409 }));
+      }
+      return Promise.resolve(response({}));
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<InternAccomplishments />);
+
+    fireEvent.click(await screen.findByRole("gridcell", { name: /DTR only/ }));
+    const title = await screen.findByRole("textbox", { name: "Title" });
+    const activities = screen.getByRole("textbox", { name: "Activities" });
+    fireEvent.change(title, { target: { value: "Completed prototype" } });
+    fireEvent.change(activities, { target: { value: "Built and tested the first prototype." } });
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    expect(await screen.findByText(/Your edits are still here/)).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty("value", "Completed prototype");
+    expect(screen.getByRole("textbox", { name: "Activities" })).toHaveProperty("value", "Built and tested the first prototype.");
+    expect(screen.getByRole("button", { name: /^Save$/ })).toBeTruthy();
   });
 });

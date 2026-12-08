@@ -73,7 +73,7 @@ test("landing footer is only shown on the home page at every viewport", async ({
 
     for (const path of ["/login", "/register", "/forgot-password"]) {
       await page.goto(path);
-      await expect(footer).toHaveCount(0);
+      await expect(footer).toBeHidden();
     }
   }
 });
@@ -84,11 +84,12 @@ test("navigation stays on the current page when a destination is unavailable", a
   await page.getByRole("link", { name: "Unavailable destination" }).click();
 
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("alert")).toContainText(
+  const alert = page.getByRole("alert").filter({ hasText: "That page isn't available yet." });
+  await expect(alert).toContainText(
     "That page isn't available yet. You're still on this page.",
   );
   await page.getByRole("button", { name: "Dismiss page navigation message" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
 
   await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Start free" }).click();
   await expect(page).toHaveURL(/\/register$/);
@@ -123,7 +124,7 @@ test("health endpoints expose liveness and protect readiness", async ({ request 
 
 test("authorized readiness checks the local D1 and R2 bindings", async ({ request }) => {
   const ready = await request.get("/api/v1/health/ready", {
-    headers: { authorization: "Bearer tracktern-browser-test-health-token-000000000000" },
+    headers: { authorization: `Bearer ${process.env.HEALTH_CHECK_TOKEN ?? ""}` },
   });
   expect(ready.status()).toBe(200);
   expect(await ready.json()).toMatchObject({ success: true, data: { status: "ready", environment: "local" } });

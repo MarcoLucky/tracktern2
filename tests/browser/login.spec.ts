@@ -60,7 +60,8 @@ test("login displays only its form card at all viewport sizes", async ({ page })
 
 test("login screen gives safe recovery messages for Google callback outcomes", async ({ page }) => {
   await page.goto("/login?error=account_link_conflict");
-  await expect(page.getByRole("alert")).toContainText("accounts are not automatically linked");
+  await expect(page.getByRole("alert").filter({ hasText: "accounts are not automatically linked" }))
+    .toContainText("accounts are not automatically linked");
   await expect(page.getByRole("link", { name: /Register as an Intern or Instructor/ })).toHaveAttribute("href", "/register");
 });
 
