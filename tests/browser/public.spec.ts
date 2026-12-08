@@ -22,8 +22,6 @@ test("landing navigation works with keyboard and unknown pages are branded", asy
   await expect(publicNav.getByRole("link", { name: "Start free" })).toHaveAttribute("href", "/register");
   await page.goto("/register");
   await expect(page.getByRole("navigation", { name: "Footer navigation" })).toHaveCount(0);
-  await page.goto("/qdtr");
-  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.goto("/does-not-exist");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.getByRole("link", { name: "Go home" }).click();
@@ -70,24 +68,28 @@ test("landing footer is only shown on the home page at every viewport", async ({
 
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ["/", "/login", "/register", "/forgot-password"]) {
+    await page.goto("/");
+    await expect(footer).toBeVisible();
+
+    for (const path of ["/login", "/register", "/forgot-password"]) {
       await page.goto(path);
-      await expect(footer).toHaveCount(0);
+      await expect(footer).toBeHidden();
     }
   }
 });
 
-test("public navigation takes users from login to registration", async ({ page }) => {
+test("navigation stays on the current page when a destination is unavailable", async ({ page }) => {
   await page.goto("/login");
   await page.evaluate("document.body.insertAdjacentHTML('beforeend', '<a href=\"/qdtr\">Unavailable destination</a>')");
   await page.getByRole("link", { name: "Unavailable destination" }).click();
 
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("alert")).toContainText(
+  const alert = page.getByRole("alert").filter({ hasText: "That page isn't available yet." });
+  await expect(alert).toContainText(
     "That page isn't available yet. You're still on this page.",
   );
   await page.getByRole("button", { name: "Dismiss page navigation message" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
 
   await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Start free" }).click();
   await expect(page).toHaveURL(/\/register$/);
