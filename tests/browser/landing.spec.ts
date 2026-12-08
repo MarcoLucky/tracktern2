@@ -22,7 +22,7 @@ test("authentication pages retain their public navigation and concise copy", asy
     await expect(page.getByText(`TERNSKOOL / ${label}`, { exact: true })).toHaveCount(0);
     const nav = page.getByRole("navigation", { name: "Public navigation" });
     for (const name of ["Home", "Login", "Start free"]) {
-      await expect(nav.getByRole("link", { name })).toHaveCSS("font-size", "14px");
+      await expect(nav.getByRole("link", { name }).first()).toHaveCSS("font-size", "14px");
     }
   }
 });

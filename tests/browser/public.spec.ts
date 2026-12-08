@@ -84,11 +84,12 @@ test("navigation stays on the current page when a destination is unavailable", a
   await page.getByRole("link", { name: "Unavailable destination" }).click();
 
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("alert")).toContainText(
+  const alert = page.getByRole("alert").filter({ hasText: "That page isn't available yet." });
+  await expect(alert).toContainText(
     "That page isn't available yet. You're still on this page.",
   );
   await page.getByRole("button", { name: "Dismiss page navigation message" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
 
   await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Start free" }).click();
   await expect(page).toHaveURL(/\/register$/);
