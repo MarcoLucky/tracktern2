@@ -46,6 +46,10 @@ Generate UUID/ULID keys in the Worker. Store Intern IDs as five-character text, 
 - `npm test` — run shared unit and component tests
 - `npm run test:browser` — build and run Chromium browser tests against the local Worker
 
+## Landing page motion
+
+Landing animations use GSAP plugins as follows: Navigation—ScrollTrigger; Hero—SplitText and ScrollTrigger; Benefits—ScrollTrigger; Features—ScrollTrigger; Roles—Flip; How It Works—ScrollTrigger; FAQ—GSAP core; CTA—ScrollTrigger. Animations are scoped per section, honor reduced-motion preferences, and do not hide page content before JavaScript runs.
+
 ## API and security foundation
 
 The public route group provides the TernSkool shell and branded not-found page. Shared controls and page states live in `src/components/shared/`. New public routes should use the `(public)` route group; protected layouts should remain separate and must authorize on the server before returning private data.
