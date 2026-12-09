@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEventHandler, type ReactNode } from "react";
 import { apiRequest, ApiError } from "@/shared/api-client";
 import { FILE_POLICIES, type FileMetadataDto, type FilePurpose, type FileUploadIntentDto } from "@/shared/files";
+import { prepareReportImage } from "@/components/intern/prepareReportImage";
 import { Button } from "./button";
 
 type UploadState = "queued" | "uploading" | "confirming" | "error" | "cancelled";
@@ -26,7 +27,7 @@ export function formatFileSize(bytes: number): string {
 }
 
 function errorMessage(value: unknown): string {
-  if (value instanceof ApiError) return value.message;
+  if (value instanceof ApiError) return value.serverMessage ?? value.message;
   return "The file could not be uploaded. Please retry.";
 }
 
@@ -47,12 +48,14 @@ function xhrUpload(
       if (event.lengthComputable) onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
     };
     xhr.onload = () => {
-      const body = xhr.response as { success?: unknown; error?: { message?: unknown } } | null;
+      const body = xhr.response as { success?: unknown; error?: { code?: unknown; message?: unknown } } | null;
       if (xhr.status >= 200 && xhr.status < 300 && body?.success === true) resolve();
       else reject(new ApiError(
         typeof body?.error?.message === "string" ? body.error.message : "The file could not be uploaded. Please retry.",
         xhr.status,
         xhr.getResponseHeader("x-request-id"),
+        {},
+        typeof body?.error?.code === "string" ? body.error.code : "REQUEST_FAILED",
       ));
     };
     xhr.onerror = () => reject(new ApiError("Unable to connect. Check your connection and try again.", 0, null));
@@ -96,9 +99,11 @@ export function FileUpload({
   showFileName = true,
   showUploadedFiles = true,
   replaceExisting = false,
+  driveImages = false,
   disabled = false,
   deleteOnRemove = true,
   onBusyChange,
+  onDriveStorageFull,
 }: {
   purpose: FilePurpose;
   parentId?: string;
@@ -107,9 +112,11 @@ export function FileUpload({
   showFileName?: boolean;
   showUploadedFiles?: boolean;
   replaceExisting?: boolean;
+  driveImages?: boolean;
   disabled?: boolean;
   deleteOnRemove?: boolean | ((file: FileMetadataDto) => boolean);
   onBusyChange?: (busy: boolean) => void;
+  onDriveStorageFull?: () => void;
 }) {
   const inputId = useId();
   const policy = FILE_POLICIES[purpose];
@@ -139,8 +146,8 @@ export function FileUpload({
     let contentUploaded = item.contentUploaded ?? false;
     try {
       if (!contentUploaded) {
-        if (intentId) await apiRequest(`/api/v1/files/upload-intents/${encodeURIComponent(intentId)}`, { method: "DELETE" }).catch(() => undefined);
-        const intent = await apiRequest<FileUploadIntentDto>("/api/v1/files/upload-intents", {
+        if (intentId && !driveImages) await apiRequest(`/api/v1/files/upload-intents/${encodeURIComponent(intentId)}`, { method: "DELETE" }).catch(() => undefined);
+        const intent = intentId && driveImages ? { data: { id: intentId, uploadUrl: "/api/v1/files/upload-intents/" + encodeURIComponent(intentId) + "/content" } } : await apiRequest<FileUploadIntentDto>("/api/v1/files/upload-intents", {
           method: "POST",
           signal: controller.signal,
           body: {
@@ -181,7 +188,8 @@ export function FileUpload({
         updatePending(item.id, { status: "cancelled", message: "Upload cancelled." });
         return;
       }
-      updatePending(item.id, { status: "error", message: errorMessage(error), xhr: undefined, intentId, contentUploaded });
+      if (error instanceof ApiError && error.code === "DRIVE_STORAGE_FULL") onDriveStorageFull?.();
+      updatePending(item.id, { status: "error", message: errorMessage(error), xhr: undefined, intentId: error instanceof ApiError && error.status === 410 ? undefined : intentId, contentUploaded: error instanceof ApiError && error.status === 410 ? false : contentUploaded });
     }
   }
 
@@ -206,7 +214,12 @@ export function FileUpload({
       } else if (!policy.mimeTypes.includes(file.type.toLowerCase())) {
         additions.push({ id: crypto.randomUUID(), file, status: "error", progress: 0, retryable: false, message: "This file type is not supported." });
       } else {
-        additions.push({ id: crypto.randomUUID(), file, status: "queued", progress: 0 });
+        try {
+          const upload = driveImages && file.type.startsWith("image/") ? await prepareReportImage(file) : file;
+          additions.push({ id: crypto.randomUUID(), file: upload, status: "queued", progress: 0 });
+        } catch {
+          additions.push({ id: crypto.randomUUID(), file, status: "error", progress: 0, retryable: false, message: "Choose a readable JPEG, PNG or WebP image of 5 MB or less." });
+        }
       }
     }
     if (selected.length > available) {
@@ -220,7 +233,11 @@ export function FileUpload({
       });
     }
     setPending((current) => [...current, ...additions]);
-    for (const item of additions) if (item.status === "queued") void uploadFile(item);
+    const queued = additions.filter(item => item.status === "queued");
+    const concurrency = driveImages ? 2 : policy.maxFiles;
+    for (let index = 0; index < queued.length; index += concurrency) {
+      await Promise.all(queued.slice(index, index + concurrency).map(uploadFile));
+    }
   }
 
   async function removeUploaded(file: FileMetadataDto) {

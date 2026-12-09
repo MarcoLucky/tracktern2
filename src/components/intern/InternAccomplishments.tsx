@@ -9,7 +9,27 @@ import { Button } from "@/components/shared/button";
 import { FileUpload, PrivateFileLink } from "@/components/shared/FileUpload";
 import { PageTitle } from "@/components/shared/page-title";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
+import { DriveSettings, type DriveStatus } from "@/components/intern/DriveSettings";
 import { InternWeeklyComposer, type ReadinessDay } from "@/components/intern/InternWeeklyComposer";
+
+function driveCallbackMessage(result: string): string {
+  switch (result) {
+    case "connected":
+      return "Google Drive connected.";
+    case "connected-quota-unknown":
+      return "Google Drive connected, but its storage quota could not be verified. Google will report insufficient storage if an upload cannot be saved.";
+    case "switched":
+      return "Google Drive account switched. Existing images remain linked to the previous account.";
+    case "switched-quota-unknown":
+      return "Google Drive account switched, but its storage quota could not be verified. Existing images remain linked to the previous account.";
+    case "DRIVE_STORAGE_FULL":
+      return "This Google account is out of storage and was not connected. Choose an account with available space.";
+    case "DRIVE_ACCOUNT_CHANGED":
+      return "Use Switch Google account to connect a different account.";
+    default:
+      return "Google Drive connection was unsuccessful. Check your consent and try again.";
+  }
+}
 
 type CalendarStatus = "NO_DTR" | "OPEN_INELIGIBLE" | "DTR_ONLY" | "SAVED" | "INCLUDED";
 type CalendarDay = {
@@ -122,6 +142,70 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
   const [attachments, setAttachments] = useState<FileMetadataDto[]>([]);
   const [versions, setVersions] = useState<DailyVersion[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [drive, setDrive] = useState<DriveStatus | null>(null);
+  const [driveLoading, setDriveLoading] = useState(true);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveMessage, setDriveMessage] = useState("");
+  const [driveStorageFull, setDriveStorageFull] = useState(false);
+  const loadDriveStatus = useCallback(async () => {
+    setDriveLoading(true);
+    try {
+      const result = await apiRequest<DriveStatus>("/api/v1/intern/drive");
+      setDrive(result.data);
+    } catch (error) {
+      setDrive(null);
+      setDriveMessage(error instanceof ApiError ? error.serverMessage ?? error.message : "Unable to load Google Drive status.");
+    } finally {
+      setDriveLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("drive");
+    if (result) {
+      const switched = result === "switched" || result === "switched-quota-unknown";
+      if (switched) setDriveStorageFull(false);
+      if (result === "DRIVE_STORAGE_FULL") setDriveStorageFull(true);
+      setDriveMessage(driveCallbackMessage(result));
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("drive");
+      window.history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
+    void loadDriveStatus();
+    window.addEventListener("focus", loadDriveStatus);
+    return () => window.removeEventListener("focus", loadDriveStatus);
+  }, [loadDriveStatus]);
+  async function connectDrive(switchAccount = false) {
+    setDriveBusy(true);
+    setDriveMessage("");
+    try {
+      const result = await apiRequest<{ url: string }>("/api/v1/intern/drive", {
+        method: "POST",
+        body: { switchAccount },
+      });
+      window.location.assign(result.data.url);
+    } catch (error) {
+      setDriveMessage(error instanceof ApiError ? error.serverMessage ?? error.message : "Unable to update Google Drive.");
+    } finally {
+      setDriveBusy(false);
+    }
+  }
+  async function disconnectDrive() {
+    if (!window.confirm("Disconnect Google Drive? This stops access to all linked accounts. Existing daily images may need reconnection before future reports can be generated; submitted PDFs remain available.")) return;
+    setDriveBusy(true);
+    setDriveMessage("");
+    try {
+      const result = await apiRequest<{ revoked: boolean }>("/api/v1/intern/drive", { method: "DELETE" });
+      const notice = result.data.revoked
+        ? "Google Drive disconnected."
+        : "Disconnected locally. Remove the app under your Google Account’s third-party connections.";
+      await loadDriveStatus();
+      setDriveMessage(notice);
+    } catch (error) {
+      setDriveMessage(error instanceof ApiError ? error.serverMessage ?? error.message : "Unable to disconnect Google Drive.");
+    } finally {
+      setDriveBusy(false);
+    }
+  }
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -357,6 +441,18 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
   return (
     <section>
       {showPageTitle && <PageTitle title="Accomplishment Reports" description="Save private daily work records and review weekly report status." />}
+      <DriveSettings
+        status={drive}
+        loading={driveLoading}
+        busy={driveBusy}
+        message={driveMessage}
+        storageFull={driveStorageFull}
+        onConnect={() => void connectDrive()}
+        onReconnect={() => void connectDrive()}
+        onSwitch={() => void connectDrive(true)}
+        onDisconnect={() => void disconnectDrive()}
+        onRefresh={() => { setDriveMessage(""); void loadDriveStatus(); }}
+      />
       <section aria-label="Accomplishment reports" className="mb-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="tablist" aria-label="Accomplishment report sections" className="inline-flex rounded-lg border border-slate-300 bg-white p-1">
@@ -431,7 +527,14 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
       </section>
 
       {activeTab === "weekly" && (
-        <InternWeeklyComposer refreshToken={weeklyRefreshToken} onEditDay={openWeeklyDay} />
+        <InternWeeklyComposer
+          refreshToken={weeklyRefreshToken}
+          onEditDay={openWeeklyDay}
+          driveStatus={drive}
+          driveStatusLoading={driveLoading}
+          onConnectDrive={() => void connectDrive()}
+          onRefreshDrive={() => void loadDriveStatus()}
+        />
       )}
 
       <Dialog
@@ -462,8 +565,18 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
                   onChange={(event) => { setTitle(event.target.value); setFormNotice(""); }} />
                 <Textarea label="Activities" required rows={6} maxLength={10_000} value={activities} disabled={detailsLoading || saving}
                   onChange={(event) => { setActivities(event.target.value); setFormNotice(""); }} />
-                <FileUpload purpose="DAILY_REPORT_ATTACHMENT" parentId={selectedDay.attendanceId ?? ""} value={attachments}
-                  onChange={(files) => { setAttachments(files); setFormNotice(""); }} deleteOnRemove={false} onBusyChange={setUploading} />
+                {attachments.some(file => file.mimeType.startsWith("image/")) && <ul aria-label="Daily report images" className="flex flex-wrap gap-2">
+                  {attachments.filter(file => file.mimeType.startsWith("image/")).map(file => <li key={file.id}>
+                    <a href={`/api/v1/files/${encodeURIComponent(file.id)}/download?inline=1`} target="_blank" rel="noopener noreferrer">
+                      <img className="h-20 w-20 rounded object-cover" loading="lazy" alt={file.originalName}
+                        src={`/api/v1/files/${encodeURIComponent(file.id)}/download?inline=1`} />
+                    </a>
+                  </li>)}
+                </ul>}
+                {drive?.enabled && <p className="text-sm">{drive.connected ? "Images are saved in your Google Drive." : drive.reconnect ? "Reconnect Google Drive above to upload images." : "Connect Google Drive above to add images. You can save the report text at any time."}</p>}
+                <FileUpload driveImages={drive?.enabled} purpose="DAILY_REPORT_ATTACHMENT" parentId={selectedDay.attendanceId ?? ""} value={attachments}
+                  onChange={(files) => { setAttachments(files); setFormNotice(""); }} deleteOnRemove={false} onBusyChange={setUploading}
+                  onDriveStorageFull={() => setDriveStorageFull(true)} />
               </>
             )}
             {!canEdit && !detailsLoading && !selectedDay.lockReason && reportId && (

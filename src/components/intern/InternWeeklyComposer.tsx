@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatAccomplishmentPdfFileName, formatDate } from "@/shared/date-format";
+import type { DocumentFormatType } from "@/shared/document-formats";
 import type { FileMetadataDto } from "@/shared/files";
+import type { DriveStatus } from "@/components/intern/DriveSettings";
 import { Alert, Card, Input, StatusBadge } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
-import { ConfirmDialog } from "@/components/shared/dialog";
+import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { PrivateFilePreviewCard } from "@/components/shared/PrivateFilePreviewCard";
 
 export type ReadinessDay = {
@@ -35,11 +37,13 @@ type Readiness = {
   days: ReadinessDay[];
   summary: { required: number; saved: number; missing: number; open: number; eligible: number; totalMinutes: number; ready: boolean };
   sourceFingerprint: string;
+  missingDocumentFormats: DocumentFormatType[];
   report: {
     id: string;
     status: string;
     version: number;
     currentVersionId: string | null;
+    formatVersionId: string | null;
     latestSubmittedVersionId: string | null;
     feedback: string | null;
     currentSourceFingerprint: string | null;
@@ -55,6 +59,7 @@ type GenerationResponse = {
 
 type GenerationJob = {
   jobId: string;
+  failureCode?: string | null;
   state: "QUEUED" | "RUNNING" | "READY" | "FAILED" | "STALE";
   reportId?: string | null;
   versionId?: string | null;
@@ -65,6 +70,10 @@ type ActiveGenerationJob = { jobId: string; weekStart: string };
 type Props = {
   refreshToken: number;
   onEditDay: (day: ReadinessDay) => void;
+  driveStatus: DriveStatus | null;
+  driveStatusLoading: boolean;
+  onConnectDrive: () => void;
+  onRefreshDrive: () => void;
 };
 
 function currentWeekStart(): string {
@@ -99,11 +108,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isDocumentFormatType(value: unknown): value is DocumentFormatType {
+  return value === "MONTHLY_DTR" || value === "WEEKLY_ACCOMPLISHMENT";
+}
+
 function isReadinessResponse(value: unknown): value is Readiness {
   if (!isRecord(value) || !isRecord(value.summary)) return false;
   const summary = value.summary;
   const reportIsValid = value.report === null || (
     isRecord(value.report)
+    && (value.report.formatVersionId === null || typeof value.report.formatVersionId === "string")
     && (value.report.file === null || (
       isRecord(value.report.file)
       && typeof value.report.file.id === "string"
@@ -120,6 +134,8 @@ function isReadinessResponse(value: unknown): value is Readiness {
     && typeof value.dueDayName === "string"
     && typeof value.autoSubmitEnabled === "boolean"
     && typeof value.sourceFingerprint === "string"
+    && Array.isArray(value.missingDocumentFormats)
+    && value.missingDocumentFormats.every(isDocumentFormatType)
     && Array.isArray(value.days)
     && typeof summary.required === "number"
     && typeof summary.saved === "number"
@@ -133,6 +149,10 @@ function isReadinessResponse(value: unknown): value is Readiness {
 
 function errorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "The weekly report request could not be completed. Please try again.";
+  if (error.code.startsWith("DRIVE_")) return error.serverMessage ?? error.message;
+  if (error.code === "DOCUMENT_FORMATS_NOT_PUBLISHED") {
+    return "Your Instructor must publish the Weekly Accomplishment Report format in Classroom Settings before generating or submitting this weekly report.";
+  }
   if (error.code === "WEEK_SOURCE_STALE" || error.code === "WEEKLY_REPORT_VERSION_CONFLICT") {
     return "This week changed in another session. Readiness has been refreshed; review it before retrying.";
   }
@@ -142,6 +162,8 @@ function errorText(error: unknown): string {
   return error.message;
 }
 
+const WEEKLY_FORMAT_SETUP_MESSAGE = "Ask your Instructor to publish the Weekly Accomplishment Report format in Classroom Settings before generating or submitting this weekly report. Monthly DTR is only required to download your DTR.";
+
 function dayState(day: ReadinessDay): { label: string; variant: "success" | "warning" | "danger" | "neutral" } {
   if (day.status === "SAVED") return { label: "Saved", variant: "success" };
   if (day.status === "MISSING") return { label: "Needs a saved entry", variant: "warning" };
@@ -149,7 +171,7 @@ function dayState(day: ReadinessDay): { label: string; variant: "success" | "war
   return { label: "No DTR", variant: "neutral" };
 }
 
-export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
+export function InternWeeklyComposer({ refreshToken, onEditDay, driveStatus, driveStatusLoading, onConnectDrive, onRefreshDrive }: Props) {
   const [weekStart, setWeekStart] = useState(currentWeekStart);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [loading, setLoading] = useState(true);
@@ -161,6 +183,8 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
   const [pollEpoch, setPollEpoch] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [connectPrompt, setConnectPrompt] = useState(false);
+  const [formatRequiredDialogOpen, setFormatRequiredDialogOpen] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [readyVersion, setReadyVersion] = useState<{ reportId: string; versionId: string } | null>(null);
@@ -191,6 +215,11 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
   }, [weekStart]);
 
   useEffect(() => { void load(); }, [load, refreshToken]);
+
+  useEffect(() => {
+    if (readiness?.weekStart !== weekStart) return;
+    setFormatRequiredDialogOpen(readiness.missingDocumentFormats.includes("WEEKLY_ACCOMPLISHMENT"));
+  }, [readiness, weekStart]);
 
   useEffect(() => {
     try {
@@ -244,9 +273,15 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
             }
             setGenerationJob(null);
             if (activeJob.weekStart === weekStart) await load();
-            setError(response.data.state === "STALE"
-              ? "Daily entries changed while the PDF was being generated. Readiness has been refreshed; generate a new version."
-              : "PDF generation failed after retrying. Your saved daily entries are unchanged; try generating again.");
+            if (response.data.failureCode === "DOCUMENT_FORMATS_NOT_PUBLISHED") {
+              setFormatRequiredDialogOpen(true);
+            } else {
+              setError(response.data.failureCode?.startsWith("DRIVE_")
+                ? "Check your Drive connection and restore or replace unavailable daily images before generating again."
+                : response.data.state === "STALE"
+                  ? "Daily entries changed while the PDF was being generated. Readiness has been refreshed; generate a new version."
+                  : "PDF generation failed after retrying. Your saved daily entries are unchanged; try generating again.");
+            }
             setPollingGenerationJob(false);
             return;
           }
@@ -300,6 +335,10 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
   }
 
   async function generate() {
+    if (readiness?.missingDocumentFormats.includes("WEEKLY_ACCOMPLISHMENT")) {
+      setFormatRequiredDialogOpen(true);
+      return;
+    }
     if (!readiness?.summary.ready || !readiness.sourceFingerprint) return;
     setGenerating(true);
     setError("");
@@ -326,7 +365,11 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
         await load();
       }
     } catch (generateError) {
-      setError(errorText(generateError));
+      if (generateError instanceof ApiError && generateError.code === "DOCUMENT_FORMATS_NOT_PUBLISHED") {
+        setFormatRequiredDialogOpen(true);
+      } else {
+        setError(errorText(generateError));
+      }
       await load();
     } finally {
       setGenerating(false);
@@ -335,6 +378,11 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
 
   async function submit() {
     if (!readiness?.report?.id || !readiness.report.currentVersionId || !canSubmit) return;
+    if (!driveStatus?.connected) {
+      setConfirmSubmit(false);
+      setConnectPrompt(true);
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -350,12 +398,32 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
       setNotice("Weekly report submitted to your classroom Instructor.");
       await load();
     } catch (submitError) {
-      setError(errorText(submitError));
+      if (submitError instanceof ApiError && submitError.code === "DOCUMENT_FORMATS_NOT_PUBLISHED") {
+        setFormatRequiredDialogOpen(true);
+      } else {
+        setError(errorText(submitError));
+      }
+      if (submitError instanceof ApiError && ["DRIVE_CONNECTION_REQUIRED", "DRIVE_RECONNECT"].includes(submitError.code)) {
+        setConnectPrompt(true);
+        onRefreshDrive();
+      }
       setConfirmSubmit(false);
       await load();
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function requestSubmit() {
+    if (readiness?.missingDocumentFormats.includes("WEEKLY_ACCOMPLISHMENT")) {
+      setFormatRequiredDialogOpen(true);
+      return;
+    }
+    if (!driveStatus?.connected) {
+      setConnectPrompt(true);
+      return;
+    }
+    setConfirmSubmit(true);
   }
 
   const report = readiness?.report ?? null;
@@ -364,6 +432,7 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
     && readiness?.sourceFingerprint
     && report.currentSourceFingerprint !== readiness.sourceFingerprint);
   const canGenerate = Boolean(readiness?.summary.ready
+    && !readiness.missingDocumentFormats.includes("WEEKLY_ACCOMPLISHMENT")
     && report?.status !== "SUBMITTED"
     && report?.status !== "APPROVED"
     && !generatingOrPolling
@@ -373,8 +442,10 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
     && readyVersion?.reportId === report.id
     && readyVersion.versionId === report.currentVersionId
     && report.status === "GENERATED"
+    && report.formatVersionId
     && !currentPdfStale
     && readiness?.summary.ready
+    && !readiness.missingDocumentFormats.includes("WEEKLY_ACCOMPLISHMENT")
     && !submitting);
   const dueDate = readiness ? addDays(weekStart, readiness.dueDay === 7 ? 6 : 6 + readiness.dueDay) : "";
 
@@ -424,6 +495,10 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
                 <span className="mt-1 block text-slate-600">When enabled, complete reports are submitted at the classroom deadline. Incomplete weeks are skipped and you are notified.</span>
               </span>
             </label>
+
+            {report?.currentVersionId && !report.formatVersionId && !readiness.missingDocumentFormats.includes("WEEKLY_ACCOMPLISHMENT") && (
+              <Alert error>This report was generated before the required formats were published. Generate a new version before submitting.</Alert>
+            )}
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {readiness.days.map((day) => {
@@ -481,13 +556,50 @@ export function InternWeeklyComposer({ refreshToken, onEditDay }: Props) {
               <Button type="button" variant="secondary" loading={generatingOrPolling} disabled={!canGenerate} onClick={() => void generate()}>
                 {report?.currentVersionId ? "Generate new PDF version" : "Generate PDF"}
               </Button>
-              {canSubmit && <Button type="button" variant="success" onClick={() => setConfirmSubmit(true)}>Submit to Instructor</Button>}
+              {canSubmit && <Button type="button" variant="success" onClick={requestSubmit}>Submit to Instructor</Button>}
               {report?.status === "SUBMITTED" && <StatusBadge variant="success">Already Submitted</StatusBadge>}
               {report?.status === "APPROVED" && <StatusBadge variant="success">Approved</StatusBadge>}
             </div>
           </>
         ) : null}
       </Card>
+
+      <Dialog
+        open={formatRequiredDialogOpen}
+        title="Weekly Accomplishment Report format not published"
+        description={WEEKLY_FORMAT_SETUP_MESSAGE}
+        onClose={() => setFormatRequiredDialogOpen(false)}
+      />
+
+      <Dialog
+        open={connectPrompt}
+        title="Connect Google Drive to submit"
+        description="A Google Drive account must be connected before you can submit a weekly accomplishment report."
+        onClose={() => setConnectPrompt(false)}
+        actions={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setConnectPrompt(false)}>Cancel</Button>
+            {driveStatus?.enabled && !driveStatus.connected && (
+              <Button type="button" onClick={onConnectDrive}>
+                {driveStatus.reconnect ? "Reconnect Google Drive" : "Connect Google Drive"}
+              </Button>
+            )}
+            {!driveStatus && !driveStatusLoading && (
+              <Button type="button" variant="secondary" onClick={onRefreshDrive}>Retry status check</Button>
+            )}
+          </>
+        }
+      >
+        {driveStatusLoading
+          ? <p role="status" className="text-sm text-slate-600">Checking Google Drive connection…</p>
+          : !driveStatus
+            ? <Alert error>Google Drive connection status could not be verified. Retry the status check before connecting.</Alert>
+            : !driveStatus.enabled
+              ? <Alert error>Google Drive connections are currently paused. Try again later.</Alert>
+              : driveStatus.connected
+                ? <Alert>Your Google Drive is connected. You can close this message and retry submitting.</Alert>
+                : <Alert>Connect your Google Drive account, then return here and retry the submission.</Alert>}
+      </Dialog>
 
       <ConfirmDialog
         open={confirmSubmit}

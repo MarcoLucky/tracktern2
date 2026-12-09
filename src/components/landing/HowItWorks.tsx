@@ -23,7 +23,7 @@ export function HowItWorks() {
     <section aria-labelledby="workflow-title" className="workflow-section" id="how-it-works" ref={section}>
       <div className="landing-container">
         <Badge>How it works</Badge>
-        <h2 className="section-heading workflow-heading" id="workflow-title">
+        <h2 className="section-heading workflow-heading ui-heading-2" id="workflow-title">
           Get started in <em>4 simple steps.</em>
         </h2>
         <div className="workflow-track">

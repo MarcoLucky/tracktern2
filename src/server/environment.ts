@@ -6,6 +6,11 @@ export interface RuntimeEnvironment {
   SESSION_JWT_SECRET?: string;
   JWT_ISSUER?: string;
   JWT_AUDIENCE?: string;
+  GOOGLE_DRIVE_ENABLED?: string;
+  GOOGLE_DRIVE_CLIENT_ID?: string;
+  GOOGLE_DRIVE_CLIENT_SECRET?: string;
+  GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY?: string;
+  GOOGLE_DRIVE_REDIRECT_URI?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_CALLBACK_URL?: string;
@@ -73,6 +78,16 @@ export function validateEnvironment(environment: RuntimeEnvironment): string[] {
     } catch {
       errors.push("GOOGLE_CALLBACK_URL");
     }
+  }
+  if (environment.GOOGLE_DRIVE_ENABLED === "true") {
+    if (!environment.GOOGLE_DRIVE_CLIENT_ID || environment.GOOGLE_DRIVE_CLIENT_ID === environment.GOOGLE_CLIENT_ID) errors.push("GOOGLE_DRIVE_CLIENT_ID");
+    if (!environment.GOOGLE_DRIVE_CLIENT_SECRET) errors.push("GOOGLE_DRIVE_CLIENT_SECRET");
+    if (!/^[A-Za-z0-9_-]{43}$/.test(environment.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY ?? "")) errors.push("GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY");
+    try {
+      const callback = new URL(environment.GOOGLE_DRIVE_REDIRECT_URI ?? "");
+      const local = environment.APP_ENV === "local" && callback.hostname === "localhost" && callback.protocol === "http:";
+      if ((!local && callback.protocol !== "https:") || callback.pathname !== "/api/v1/intern/drive/callback" || callback.search || callback.hash || callback.username || callback.password) errors.push("GOOGLE_DRIVE_REDIRECT_URI");
+    } catch { errors.push("GOOGLE_DRIVE_REDIRECT_URI"); }
   }
   if (!environment.OTP_HMAC_SECRET || environment.OTP_HMAC_SECRET.length < 32) {
     errors.push("OTP_HMAC_SECRET");

@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { DOCUMENT_FORMAT_FIELDS, DOCUMENT_FORMAT_TYPES, DOCUMENT_REPEAT_FIELDS, type DocumentFormatType } from "@/shared/document-formats";
+import {
+  DOCUMENT_FORMAT_FIELDS,
+  DOCUMENT_FORMAT_LABELS,
+  DOCUMENT_FORMAT_TYPES,
+  DOCUMENT_REPEAT_FIELDS,
+  type DocumentFormatType,
+} from "@/shared/document-formats";
 import type { FileMetadataDto } from "@/shared/files";
 import type { DocumentBlock, DocumentLayout } from "@/server/documents/layout";
 import { Alert, Card, Input, Select } from "@/components/shared/controls";
@@ -19,11 +25,6 @@ type FormatSummary = {
   published: (VersionSummary & { layout: DocumentLayout }) | null;
   history: VersionSummary[];
   blankLayout: DocumentLayout;
-};
-
-const formatLabels: Record<DocumentFormatType, string> = {
-  MONTHLY_DTR: "Monthly DTR",
-  WEEKLY_ACCOMPLISHMENT: "Weekly Accomplishment",
 };
 
 function blankLayout(): DocumentLayout {
@@ -80,7 +81,13 @@ function fitPositionedImages(next: DocumentLayout): DocumentLayout {
 }
 
 function messageFor(error: unknown): string {
-  return error instanceof ApiError ? error.message : "The document format could not be saved. Please try again.";
+  if (!(error instanceof ApiError)) return "The document format could not be saved. Please try again.";
+  if (!error.code.startsWith("INVALID_DOCUMENT_") && Object.keys(error.fields).length === 0) {
+    return error.message;
+  }
+  const message = error.serverMessage ?? error.message;
+  const details = Object.entries(error.fields).map(([field, detail]) => `${field}: ${detail}`);
+  return details.length ? `${message} ${details.join(" ")}` : message;
 }
 
 function errorResponse(value: unknown): string {
@@ -97,10 +104,12 @@ export function ClassroomDocumentFormats({
   classroomId,
   disabled,
   editorType,
+  onSetupStatusChange,
 }: {
   classroomId: string;
   disabled: boolean;
   editorType?: DocumentFormatType;
+  onSetupStatusChange?: (missingCount: number) => void;
 }) {
   const [summaries, setSummaries] = useState<Partial<Record<DocumentFormatType, FormatSummary>>>({});
   const [loading, setLoading] = useState(true);
@@ -127,6 +136,10 @@ export function ClassroomDocumentFormats({
 
   const isDirty = useMemo(() => JSON.stringify(layout) !== JSON.stringify(baseline), [layout, baseline]);
   const settingsHref = `/instructor/classrooms/${encodeURIComponent(classroomId)}?section=settings`;
+  const summariesLoaded = DOCUMENT_FORMAT_TYPES.every((type) => summaries[type] !== undefined);
+  const missingFormatCount = summariesLoaded
+    ? DOCUMENT_FORMAT_TYPES.filter((type) => !summaries[type]?.published).length
+    : 0;
 
   const loadSummaries = useCallback(async () => {
     if (editorType) return;
@@ -138,13 +151,15 @@ export function ClassroomDocumentFormats({
         );
         return [type, detail.data] as const;
       }));
-      setSummaries(Object.fromEntries(values));
+      const nextSummaries = Object.fromEntries(values);
+      setSummaries(nextSummaries);
+      onSetupStatusChange?.(DOCUMENT_FORMAT_TYPES.filter((type) => !nextSummaries[type]?.published).length);
     } catch (loadError) {
       setError(messageFor(loadError));
     } finally {
       setLoading(false);
     }
-  }, [classroomId, editorType]);
+  }, [classroomId, editorType, onSetupStatusChange]);
 
   useEffect(() => { void loadSummaries(); }, [loadSummaries]);
   useEffect(() => () => {
@@ -354,7 +369,7 @@ export function ClassroomDocumentFormats({
 
   if (editorType) {
     const type = selectedType ?? editorType;
-    const pageTitle = `${formatLabels[type]} format`;
+    const pageTitle = `${DOCUMENT_FORMAT_LABELS[type]} format`;
     return (
       <section aria-labelledby="document-format-heading" className="min-w-0 w-full space-y-5">
         <header className="flex min-w-0 flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-start lg:justify-between">
@@ -567,8 +582,18 @@ export function ClassroomDocumentFormats({
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="ui-heading-2 text-slate-950">Document formats</h2>
-        <p className="mt-1 text-sm text-slate-600">Choose how your Monthly DTR and Weekly Accomplishment PDFs should look.</p>
+        <h2 className="ui-heading-2 text-slate-950">
+          Document formats
+          {missingFormatCount > 0 && (
+            <span aria-label="Required document formats need to be published" className="ml-2 inline-grid size-6 place-items-center rounded-full bg-red-100 text-base font-bold leading-none text-red-700">!</span>
+          )}
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">Choose how your Monthly DTR and Weekly Accomplishment Report PDFs should look.</p>
+        {missingFormatCount > 0 && (
+          <p className="mt-2 text-sm font-medium text-red-700" role="status">
+            Publish the required formats here before Interns can generate or submit weekly reports.
+          </p>
+        )}
       </div>
       {loading ? <p role="status" className="text-sm text-slate-600">Loading document formats…</p> : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -576,7 +601,7 @@ export function ClassroomDocumentFormats({
             const value = summaries[type];
             return (
               <Card key={type} className="space-y-3">
-                <h3 className="ui-heading-3 text-slate-950">{formatLabels[type]} format</h3>
+                <h3 className="ui-heading-3 text-slate-950">{DOCUMENT_FORMAT_LABELS[type]} format</h3>
                 <div className="flex flex-wrap gap-2 text-sm">
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
                     {value?.draft ? `Draft v${value.draft.versionNo}` : "No draft"}

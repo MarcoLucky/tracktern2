@@ -38,6 +38,7 @@ describe("D1 schema migrations", () => {
       "document_formats", "document_format_versions", "document_format_assets",
       "report_generation_jobs", "weekly_report_generation_outbox", "weekly_auto_submit_attempts",
       "evaluations", "notifications", "file_assets",
+      "drive_connections", "drive_connection_history", "drive_folders", "drive_objects",
     ]) {
       expect(names.has(table), table).toBe(true);
     }
@@ -58,6 +59,21 @@ describe("D1 schema migrations", () => {
     await expect(database.prepare(`
       UPDATE classroom_memberships SET weekend_attendance_enabled = 2 WHERE id = 'seed-membership-0001'
     `).run()).rejects.toThrow();
+  });
+
+  it("defaults Drive account switching off and keeps one historical credential per identity", async () => {
+    await insertUser("drive-switching-schema", "drive-switching-schema@example.invalid");
+    await database.prepare("INSERT INTO drive_connections (user_id) VALUES (?)").bind("drive-switching-schema").run();
+    const connection = await database.prepare("SELECT switching FROM drive_connections WHERE user_id = ?")
+      .bind("drive-switching-schema").first<{ switching: number }>();
+    expect(connection?.switching).toBe(0);
+
+    const insertHistory = () => database.prepare(`
+      INSERT INTO drive_connection_history (user_id, subject, email, created_at, updated_at)
+      VALUES ('drive-switching-schema', 'google-subject', 'intern@example.invalid', ?, ?)
+    `).bind(createdAt, createdAt).run();
+    await insertHistory();
+    await expect(insertHistory()).rejects.toThrow();
   });
 
   it("defaults location checks off and enforces slot radii and immutable membership pins", async () => {

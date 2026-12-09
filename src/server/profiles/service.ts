@@ -512,9 +512,9 @@ export async function changePassword(
     `).bind(newPasswordHash, now, actor.userId, actor.role, user.password_hash),
     environment.DB.prepare(`
       UPDATE auth_sessions SET revoked_at = ?
-      WHERE user_id = ? AND revoked_at IS NULL
+      WHERE user_id = ? AND id <> ? AND revoked_at IS NULL
         AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)
-    `).bind(now, actor.userId, actor.userId, newPasswordHash),
+    `).bind(now, actor.userId, actor.sessionId, actor.userId, newPasswordHash),
     environment.DB.prepare(`
       INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
       SELECT ?, ?, 'PASSWORD_CHANGED', 'USER', ?, ?, ?
@@ -523,7 +523,7 @@ export async function changePassword(
       crypto.randomUUID(),
       actor.userId,
       actor.userId,
-      JSON.stringify({ requestId, sessionsRevoked: true }),
+      JSON.stringify({ requestId, otherSessionsRevoked: true, currentSessionRetained: true }),
       now,
       actor.userId,
       newPasswordHash,

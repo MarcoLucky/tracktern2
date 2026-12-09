@@ -90,7 +90,7 @@ Sessions and credentials
 - Deliver the session in a cookie with Secure, HttpOnly, and SameSite=Lax (or Strict where flows allow). Prefer the __Host- prefix (requires Secure, Path=/, and no Domain attribute).
 - Never store session tokens in localStorage or sessionStorage, and never expose them to client JavaScript.
 - Pin the signing algorithm; verify signature, issuer, audience, and expiry on every request. Keep signing keys in Worker secrets and support key rotation.
-- Use short-lived tokens, and check the session record in D1 so logout, password change, role change, and account disable revoke access immediately.
+- Use short-lived tokens, and check the session record in D1 so logout, role change, and account disable revoke access immediately. A password change revokes other sessions and rotates the current session without signing it out.
 - Keep CSRF protection (same-origin Origin/Referer validation plus the required request header) on all cookie-authenticated mutations.
 10. Hash passwords
 - Use a reviewed implementation with a per-user random salt and stored parameters. Preferred: Argon2id if it fits the Worker CPU budget. Otherwise scrypt, or PBKDF2-HMAC-SHA256 via WebCrypto with a current work factor (OWASP guidance: at least 600,000 iterations) and tune against measured Worker CPU time.

@@ -67,6 +67,13 @@ function instructorAttendanceSummaryMeta(value: unknown): InstructorAttendanceSu
   return { totalInterns, todayTimeIn, todayTimeOut, onDutyNow };
 }
 
+function selectedDateMeta(value: unknown): value is string | null {
+  if (value === null) return true;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 const messages: Record<number, string> = {
   400: "Please check your information and try again.",
   401: "Please sign in to continue.",
@@ -131,6 +138,13 @@ export async function apiRequest<T>(
           throw new ApiError("The server returned an unexpected response. Please try again.", response.status, id, {}, "INVALID_RESPONSE");
         }
         parsedMeta.summary = summary;
+      }
+      if (body.meta.selectedDate !== undefined) {
+        const selectedDate = body.meta.selectedDate;
+        if (!selectedDateMeta(selectedDate)) {
+          throw new ApiError("The server returned an unexpected response. Please try again.", response.status, id, {}, "INVALID_RESPONSE");
+        }
+        parsedMeta.selectedDate = selectedDate;
       }
       if (Object.keys(parsedMeta).length > 0) meta = parsedMeta;
     }

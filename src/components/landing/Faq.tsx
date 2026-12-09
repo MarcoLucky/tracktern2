@@ -38,7 +38,7 @@ export function Faq() {
       <div className="landing-container faq-layout">
         <div>
           <Badge>FAQs</Badge>
-          <h2 className="section-heading" id="faq-title">Frequently Asked <em>Questions</em></h2>
+          <h2 className="section-heading ui-heading-2" id="faq-title">Frequently Asked <em>Questions</em></h2>
           <div className="faq-list">
             {questions.map(({ question, answer }, index) => (
               <details

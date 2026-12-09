@@ -1,4 +1,3 @@
-import { Badge } from "./Badge";
 import { LandingIcon, type LandingIconName } from "./Icon";
 
 const features: { title: string; description: string; icon: LandingIconName }[] = [
@@ -15,8 +14,7 @@ export function Features() {
     <section aria-labelledby="features-title" className="landing-features" id="features">
       <div className="landing-container features-layout">
         <div className="features-list">
-          <Badge>Platform features</Badge>
-          <h2 className="section-heading" id="features-title">
+          <h2 className="section-heading ui-heading-2" id="features-title">
             Everything you need for <em>practicum success.</em>
           </h2>
           <p className="section-intro">One connected platform for your entire internship journey.</p>

@@ -23,7 +23,7 @@ export function checkMutation(request: Request, requestId: string): Response | n
   }
 
   const isGoogleOAuthCallback = request.method === "GET"
-    && url.pathname === "/api/v1/auth/google/callback"
+    && ["/api/v1/auth/google/callback", "/api/v1/intern/drive/callback"].includes(url.pathname)
     && (source === null || source === "https://accounts.google.com");
   if ((isApiRequest || !safeMethods.has(request.method)) && source && source !== url.origin && !isGoogleOAuthCallback) {
     return rejectRequest(requestId);
@@ -76,7 +76,7 @@ export function secureResponse(response: Response, request: Request, requestId: 
   if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
   headers.set("X-Frame-Options", isInlinePrivateFilePreview ? "SAMEORIGIN" : "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
   headers.set("X-Request-Id", requestId);
   if (url.pathname.startsWith("/api/v1/")) headers.set("Cache-Control", "no-store");

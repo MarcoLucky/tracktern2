@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: { alias: {
     "@": fileURLToPath(new URL("./src", import.meta.url)),
     "next/link": fileURLToPath(new URL("./node_modules/vinext/dist/shims/link.js", import.meta.url)),
+    "next/navigation": fileURLToPath(new URL("./tests/mocks/next-navigation.ts", import.meta.url)),
   } },
   test: {
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],

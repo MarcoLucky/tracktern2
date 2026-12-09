@@ -9,6 +9,7 @@ import {
   validateDocumentLayout,
 } from "./layout";
 import { renderDocumentPdf, type DocumentRenderData } from "./render";
+import { DOCUMENT_FORMAT_LABELS } from "@/shared/document-formats";
 
 export interface DocumentFormatEnvironment {
   DB: D1Database;
@@ -124,6 +125,44 @@ export async function listClassroomDocumentFormats(
       };
     }),
   };
+}
+
+export async function listMissingPublishedClassroomDocumentFormats(
+  database: D1Database,
+  classroomId: string,
+  requiredTypes: readonly DocumentFormatType[] = DOCUMENT_FORMAT_TYPES,
+): Promise<DocumentFormatType[]> {
+  if (requiredTypes.length === 0) return [];
+  const rows = await database.prepare(`
+    SELECT f.type
+    FROM document_formats f
+    INNER JOIN document_format_versions v
+      ON v.id = f.published_version_id AND v.format_id = f.id AND v.state = 'PUBLISHED'
+    WHERE f.classroom_id = ? AND f.type IN (${requiredTypes.map(() => "?").join(", ")})
+  `).bind(classroomId, ...requiredTypes).all<{ type: DocumentFormatType }>();
+  const publishedTypes = new Set(rows.results.map((row) => row.type));
+  return requiredTypes.filter((type) => !publishedTypes.has(type));
+}
+
+export async function requirePublishedClassroomDocumentFormats(
+  database: D1Database,
+  classroomId: string,
+  requiredTypes: readonly DocumentFormatType[],
+): Promise<void> {
+  const missingTypes = await listMissingPublishedClassroomDocumentFormats(database, classroomId, requiredTypes);
+  if (missingTypes.length === 0) return;
+  const labels = missingTypes.map((type) => DOCUMENT_FORMAT_LABELS[type]);
+  const formatNames = labels.length > 1
+    ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`
+    : labels[0];
+  const action = requiredTypes.includes("MONTHLY_DTR") && !requiredTypes.includes("WEEKLY_ACCOMPLISHMENT")
+    ? "download a Monthly DTR"
+    : "generate or submit a weekly report";
+  throw new RequestError(
+    409,
+    "DOCUMENT_FORMATS_NOT_PUBLISHED",
+    `Your instructor must publish the ${formatNames} format${labels.length > 1 ? "s" : ""} in Classroom Settings before you can ${action}.`,
+  );
 }
 
 export async function getClassroomDocumentFormat(
@@ -324,7 +363,7 @@ async function checksumHex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function loadClassroomLogo(
+export async function loadClassroomLogo(
   environment: DocumentFormatEnvironment,
   classroomId: string,
   assetId: string,

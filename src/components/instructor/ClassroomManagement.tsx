@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table } from "@/components/shared/controls";
-import { Button } from "@/components/shared/button";
+import { BackIcon, Button } from "@/components/shared/button";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
 import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
@@ -17,6 +17,7 @@ import { ClassroomWeeklyReportSettings } from "@/components/instructor/Classroom
 import { ClassroomInstructors } from "@/components/instructor/ClassroomInstructors";
 import { ClassroomDocumentFormats } from "@/components/instructor/ClassroomDocumentFormats";
 import { COURSE_OPTIONS } from "@/shared/courses";
+import { DOCUMENT_FORMAT_TYPES, type DocumentFormatType } from "@/shared/document-formats";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
@@ -50,7 +51,13 @@ type ClassroomIntern = {
   attendanceStatus: AttendanceStatus | null;
   firstName: string;
   lastName: string;
+  email: string;
+  contactNumber: string | null;
   profileImageId: string | null;
+  renderedMinutes: number;
+  targetMinutes: number;
+  remainingMinutes: number;
+  progressPercent: number;
   internCode: string;
   course: string | null;
   companyName: string | null;
@@ -118,12 +125,180 @@ function attendanceStatusBadge(status: AttendanceStatus | null): { label: string
   return { label: "Not Timed In", variant: "neutral" };
 }
 
+type InternProfileIconKind = "user" | "id" | "mail" | "phone" | "course" | "company" | "location" | "clock" | "target" | "percent";
+
+function InternProfileIcon({ kind, className = "size-4" }: { kind: InternProfileIconKind; className?: string }) {
+  let icon: ReactNode;
+  switch (kind) {
+    case "user":
+      icon = <><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>;
+      break;
+    case "id":
+      icon = <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M6.5 15a3 3 0 0 1 5 0m3-4h3m-3 3h3" /></>;
+      break;
+    case "mail":
+      icon = <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></>;
+      break;
+    case "phone":
+      icon = <path d="M7 3h3l1.5 4-2 1.5a15 15 0 0 0 6 6L17 12l4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 5.5 5.2 2 2 0 0 1 7 3Z" />;
+      break;
+    case "course":
+      icon = <><path d="m2 9 10-5 10 5-10 5L2 9Z" /><path d="M6 11v5c3.5 3 8.5 3 12 0v-5m4-2v6" /></>;
+      break;
+    case "company":
+      icon = <><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1M10 21v-3h4v3" /></>;
+      break;
+    case "location":
+      icon = <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>;
+      break;
+    case "clock":
+      icon = <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>;
+      break;
+    case "target":
+      icon = <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>;
+      break;
+    case "percent":
+      icon = <><path d="m19 5-14 14" /><circle cx="7" cy="7" r="2" /><circle cx="17" cy="17" r="2" /></>;
+      break;
+  }
+  return (
+    <svg aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+      {icon}
+    </svg>
+  );
+}
+
+function formatHours(minutes: number): string {
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(minutes / 60);
+}
+
+function InternProfileCard({
+  intern,
+  canManage,
+  onClose,
+  onLocations,
+  onUnenroll,
+}: {
+  intern: ClassroomIntern;
+  canManage: boolean;
+  onClose: () => void;
+  onLocations: () => void;
+  onUnenroll: () => void;
+}) {
+  const progressPercent = intern.progressPercent;
+  const details: { label: string; value: string | null; icon: InternProfileIconKind }[] = [
+    { label: "First name", value: intern.firstName, icon: "user" },
+    { label: "Last name", value: intern.lastName, icon: "user" },
+    { label: "Intern ID", value: intern.internCode, icon: "id" },
+    { label: "Login email", value: intern.email, icon: "mail" },
+    { label: "Contact number", value: intern.contactNumber, icon: "phone" },
+    { label: "Course", value: intern.course, icon: "course" },
+    { label: "Company name", value: intern.companyName, icon: "company" },
+    { label: "Company location", value: intern.companyLocation, icon: "location" },
+  ];
+  const progressStats = [
+    { label: "Rendered Hours", value: `${formatHours(intern.renderedMinutes)} hours`, icon: "clock" as const },
+    { label: "Target Hours", value: `${formatHours(intern.targetMinutes)} hours`, icon: "target" as const },
+    { label: "Percent Complete", value: `${progressPercent}%`, icon: "percent" as const },
+  ];
+
+  return (
+    <div className="-mt-4 space-y-4">
+      <header className="flex min-w-0 items-center gap-3">
+        <span className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100">
+          <img alt="" className="absolute inset-0 size-full object-cover" src="/no_profile/no_profile_icon.avif" />
+          {intern.profileImageId && (
+            <img
+              alt=""
+              className="absolute inset-0 size-full object-cover"
+              src={`/api/v1/files/${encodeURIComponent(intern.profileImageId)}/download?inline=1`}
+              onError={(event) => { event.currentTarget.style.display = "none"; }}
+            />
+          )}
+        </span>
+        <div className="min-w-0 border-l border-slate-300 pl-4">
+          <h2 className="ui-heading-2 break-words text-slate-950">{intern.firstName} {intern.lastName}</h2>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
+            <InternProfileIcon kind="id" className="size-4 shrink-0" />
+            <span>Intern ID: {intern.internCode}</span>
+          </p>
+        </div>
+      </header>
+
+      <section aria-label="OJT progress" className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-blue-100 text-blue-700">
+              <InternProfileIcon kind="course" className="size-5" />
+            </span>
+            <h3 className="font-bold text-slate-950">OJT Progress</h3>
+          </div>
+          <span className="shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">
+            {progressPercent}% Complete
+          </span>
+        </div>
+        <div
+          aria-label="OJT Progress"
+          aria-valuemax={100}
+          aria-valuemin={0}
+          aria-valuenow={progressPercent}
+          className="mt-3 h-2.5 overflow-hidden rounded-full bg-blue-100"
+          role="progressbar"
+        >
+          <div className="h-full rounded-full bg-blue-600" style={{ width: `${progressPercent}%` }} />
+        </div>
+        <div className="mt-3 grid grid-cols-3 divide-x divide-blue-200">
+          {progressStats.map((stat) => (
+            <div className="flex min-w-0 items-center gap-2 px-2 first:pl-0 last:pr-0" key={stat.label}>
+              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-blue-100 text-blue-700">
+                <InternProfileIcon kind={stat.icon} />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] leading-tight text-slate-600">{stat.label}</p>
+                <p className="break-words text-xs font-bold leading-tight text-slate-950 sm:text-sm">{stat.value}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <dl className="grid grid-cols-2 gap-2 max-[380px]:grid-cols-1">
+        {details.map((detail) => (
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm" key={detail.label}>
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-blue-50 text-blue-700">
+              <InternProfileIcon kind={detail.icon} />
+            </span>
+            <span aria-hidden="true" className="h-8 shrink-0 border-l border-slate-200" />
+            <div className="min-w-0">
+              <dt className="text-xs leading-tight text-slate-600">{detail.label}</dt>
+              <dd className="mt-0.5 break-words text-sm font-semibold leading-4 text-slate-950">{detail.value || "Not provided"}</dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+
+      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
+        <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
+        {canManage && (
+          <>
+            <Button type="button" variant="success" onClick={onLocations}>Locations</Button>
+            <Button type="button" variant="danger" onClick={onUnenroll}>Unenroll</Button>
+          </>
+        )}
+      </footer>
+    </div>
+  );
+}
+
 export function ClassroomManagement({ classroomId, section }: { classroomId: string; section: string }) {
   const router = useRouter();
   const activeSection = sections.find((item) => item.id === section)?.id ?? "interns";
   const [classroom, setClassroom] = useState<Classroom | null>(null);
+  const [missingDocumentFormatCount, setMissingDocumentFormatCount] = useState<number | null>(null);
+  const [documentFormatStatusError, setDocumentFormatStatusError] = useState("");
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [interns, setInterns] = useState<ClassroomIntern[]>([]);
+  const [informationTarget, setInformationTarget] = useState<ClassroomIntern | null>(null);
   const [locationTarget, setLocationTarget] = useState<ClassroomIntern | null>(null);
   const [rosterSummary, setRosterSummary] = useState<RosterResponse["summary"]>({
     totalInterns: 0,
@@ -197,6 +372,34 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     setLoading(true);
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!classroom || classroom.permission === "VIEW_ONLY") {
+      setMissingDocumentFormatCount(null);
+      setDocumentFormatStatusError("");
+      return;
+    }
+    let active = true;
+    setMissingDocumentFormatCount(null);
+    setDocumentFormatStatusError("");
+    void apiRequest<{
+      formats: Array<{ type: DocumentFormatType; published: { id: string } | null }>;
+    }>(`/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/document-formats`)
+      .then((response) => {
+        if (!active) return;
+        const publishedTypes = new Set(
+          response.data.formats.filter((format) => format.published !== null).map((format) => format.type),
+        );
+        setMissingDocumentFormatCount(DOCUMENT_FORMAT_TYPES.filter((type) => !publishedTypes.has(type)).length);
+      })
+      .catch((statusError: unknown) => {
+        if (!active) return;
+        setDocumentFormatStatusError(statusError instanceof ApiError
+          ? statusError.message
+          : "Unable to check the classroom document format setup. Please try again.");
+      });
+    return () => { active = false; };
+  }, [classroomId, classroom?.permission]);
 
   function commitRosterFilters() {
     setPage(1);
@@ -434,8 +637,15 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
   return (
     <section>
-      <Button className="mb-4" type="button" variant="secondary" onClick={() => router.push("/instructor/classrooms")}>
-        Back to classrooms
+      <Button
+        aria-label="Back to classrooms"
+        className="mb-4 size-10 px-0 py-0"
+        title="Back to classrooms"
+        type="button"
+        variant="secondary"
+        onClick={() => router.push("/instructor/classrooms")}
+      >
+        <BackIcon />
       </Button>
       {loading ? (
         <p role="status" className="py-8 text-slate-600">Loading classroom…</p>
@@ -465,6 +675,14 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                     href={`/instructor/classrooms/${classroomId}?section=${item.id}`}
                   >
                     {item.label}
+                    {item.id === "settings" && (missingDocumentFormatCount ?? 0) > 0 && (
+                      <span
+                        aria-label={`${missingDocumentFormatCount} document format${missingDocumentFormatCount === 1 ? "" : "s"} need to be published`}
+                        className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-red-100 text-xs font-bold leading-none text-red-700"
+                      >
+                        {missingDocumentFormatCount}
+                      </span>
+                    )}
                   </Link>
                 </li>
               ))}
@@ -681,16 +899,19 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                             })()}
                           </td>
                           <td>
-                            <div className="flex flex-wrap items-center gap-2">
-                              {classroom.permission !== "VIEW_ONLY" && intern.status === "ACTIVE" && classroom.status === "ACTIVE" && (
-                                <Button type="button" variant="secondary" onClick={() => setLocationTarget(intern)}>Locations</Button>
-                              )}
-                              {classroom.permission !== "VIEW_ONLY" && intern.status === "ACTIVE" && classroom.status === "ACTIVE" && (
-                                <Button type="button" variant="secondary" onClick={() => { setActionError(""); setMembershipToEnd(intern); }}>
-                                  Unenroll
-                                </Button>
-                              )}
-                            </div>
+                            <Button
+                              aria-label={`View information for ${intern.firstName} ${intern.lastName}`}
+                              className="size-12 p-0"
+                              title={`View information for ${intern.firstName} ${intern.lastName}`}
+                              type="button"
+                              variant="secondary"
+                              onClick={() => setInformationTarget(intern)}
+                            >
+                              <svg aria-hidden="true" className="size-7" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M12 11v5m0-8h.01" />
+                              </svg>
+                            </Button>
                           </td>
                         </tr>
                       ))}
@@ -706,6 +927,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
               ) : activeSection === "settings" && classroom.permission !== "VIEW_ONLY" ? (
             <div className="space-y-5">
               {settingsError && <Alert error>{settingsError}</Alert>}
+              {documentFormatStatusError && <Alert error>{documentFormatStatusError}</Alert>}
               {settingsMessage && <Alert>{settingsMessage}</Alert>}
               {actionError && <Alert error>{actionError}</Alert>}
               {actionMessage && <Alert>{actionMessage}</Alert>}
@@ -753,10 +975,25 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
               {classroom.permission === "OWNER" && (
                 <ClassroomWeeklyReportSettings classroomId={classroomId} disabled={classroom.status === "ARCHIVED"} />
               )}
-              <ClassroomDocumentFormats classroomId={classroomId} disabled={classroom.status === "ARCHIVED"} />
+              <ClassroomDocumentFormats
+                classroomId={classroomId}
+                disabled={classroom.status === "ARCHIVED"}
+                onSetupStatusChange={setMissingDocumentFormatCount}
+              />
               <ClassroomLocationSettings classroomId={classroomId} disabled={classroom.status === "ARCHIVED"} />
 
-              {classroom.permission === "OWNER" && <ClassroomInstructors classroomId={classroomId} ownerName={`${classroom.instructorFirstName} ${classroom.instructorLastName}`} ownerEmail={classroom.instructorEmail} />}
+              {classroom.permission === "OWNER" && (
+                <ClassroomInstructors
+                  classroomId={classroomId}
+                  ownerName={`${classroom.instructorFirstName} ${classroom.instructorLastName}`}
+                  ownerEmail={classroom.instructorEmail}
+                  allowOwnershipTransfer={classroom.status === "ACTIVE"}
+                  onOwnershipTransferred={async (newOwnerName) => {
+                    await load();
+                    setActionMessage(`Ownership transferred to ${newOwnerName}. You remain an EDIT Co-Instructor.`);
+                  }}
+                />
+              )}
 
               {classroom.permission === "OWNER" && <Card className="border-red-200">
                 <h2 className="ui-heading-2 text-slate-950">Archive classroom</h2>
@@ -784,7 +1021,31 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
           )}
         </>
       )}
-
+      {informationTarget && (
+        <Dialog
+          open
+          title="Intern profile"
+          hideTitle
+          className="max-w-xl"
+          onClose={() => setInformationTarget(null)}
+          actions={null}
+        >
+          <InternProfileCard
+            intern={informationTarget}
+            canManage={classroom?.permission !== "VIEW_ONLY" && informationTarget.status === "ACTIVE" && classroom?.status === "ACTIVE"}
+            onClose={() => setInformationTarget(null)}
+            onLocations={() => {
+              setInformationTarget(null);
+              setLocationTarget(informationTarget);
+            }}
+            onUnenroll={() => {
+              setInformationTarget(null);
+              setActionError("");
+              setMembershipToEnd(informationTarget);
+            }}
+          />
+        </Dialog>
+      )}
       <Dialog
         open={addInternDialogOpen}
         title="Add Intern to classroom"

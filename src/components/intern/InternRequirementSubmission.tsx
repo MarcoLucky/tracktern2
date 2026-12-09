@@ -5,7 +5,7 @@ import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatDateTime } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, StatusBadge, Textarea } from "@/components/shared/controls";
-import { Button, ButtonLink } from "@/components/shared/button";
+import { BackIcon, Button, ButtonLink } from "@/components/shared/button";
 import { ConfirmDialog } from "@/components/shared/dialog";
 import { FileUpload, PrivateFileLink } from "@/components/shared/FileUpload";
 import { PrivateFilePreviewCard } from "@/components/shared/PrivateFilePreviewCard";
@@ -153,7 +153,15 @@ export function InternRequirementSubmission({
 
   return (
     <section className="space-y-5">
-      <ButtonLink href={returnHref} variant="secondary">Back to requirements</ButtonLink>
+      <ButtonLink
+        aria-label="Back to requirements"
+        className="size-10 px-0 py-0"
+        href={returnHref}
+        title="Back to requirements"
+        variant="secondary"
+      >
+        <BackIcon />
+      </ButtonLink>
       <header className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="ui-heading-1 min-w-0 break-words text-slate-950">My submission</h1>

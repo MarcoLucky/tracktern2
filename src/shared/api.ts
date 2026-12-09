@@ -139,7 +139,7 @@ export type ApiSuccess<T> = {
   success: true;
   data: T;
   requestId: string;
-  meta?: { pagination?: PaginationMeta; summary?: InstructorAttendanceSummaryDto };
+  meta?: { pagination?: PaginationMeta; summary?: InstructorAttendanceSummaryDto; selectedDate?: string | null };
 };
 export type ApiFailure = {
   success: false;

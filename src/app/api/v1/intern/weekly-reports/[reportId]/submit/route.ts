@@ -18,7 +18,7 @@ export async function POST(request: Request, context: { params: Promise<{ report
     if (!parsed.success) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
     const input = await parseJson(request, bodySchema);
     return success(request, await submitInternWeeklyReport(
-      env.DB,
+      env,
       actor,
       parsed.data.reportId,
       input,

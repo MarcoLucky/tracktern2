@@ -7,19 +7,20 @@ test("landing navigation works with keyboard and unknown pages are branded", asy
   await page.keyboard.press("Enter");
   await expect(page.locator("#main-content")).toBeFocused();
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "#home");
-  await expect(nav.getByRole("link", { name: "Features" })).toHaveAttribute("href", "#features");
-  await expect(nav.getByRole("link", { name: "How It Works" })).toHaveAttribute("href", "#how-it-works");
-  await expect(nav.getByRole("link", { name: "FAQs" })).toHaveAttribute("href", "#faqs");
+  await expect(nav.locator(".landing-nav-links .landing-nav-link")).toHaveText(["Home", "Login"]);
+  await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/");
   await expect(nav.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
-  await expect(nav.getByRole("link", { name: "Get Started" })).toHaveAttribute("href", "/register");
-  await expect(nav.getByRole("link")).toHaveCount(7);
+  await expect(nav.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/register");
+  await expect(nav.getByRole("link", { name: "Features" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "How It Works" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "FAQs" })).toHaveCount(0);
   await page.goto("/qdtr");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.goto("/login");
-  const publicNav = page.getByRole("navigation", { name: "Public navigation" });
-  await expect(publicNav.getByRole("link", { name: "Login" })).toBeVisible();
-  await expect(publicNav.getByRole("link", { name: "Start free" })).toHaveAttribute("href", "/register");
+  const publicNav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(publicNav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+  await expect(publicNav.getByRole("link", { name: "Login", exact: true })).toBeVisible();
+  await expect(publicNav.getByRole("link", { name: "Register", exact: true })).toHaveAttribute("href", "/register");
   await page.goto("/register");
   await expect(page.getByRole("navigation", { name: "Footer navigation" })).toHaveCount(0);
   await page.goto("/does-not-exist");
@@ -28,7 +29,7 @@ test("landing navigation works with keyboard and unknown pages are branded", asy
   await expect(page).toHaveURL("/");
 });
 
-test("landing navigation collapses into an accessible menu below mobile breakpoint", async ({ page }) => {
+test("landing navigation collapses into a standard link menu on mobile and tablet", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.goto("/");
   const menuButton = page.getByRole("button", { name: "Open navigation menu" });
@@ -36,30 +37,42 @@ test("landing navigation collapses into an accessible menu below mobile breakpoi
   await expect(menuButton).toHaveAttribute("aria-expanded", "false");
   await menuButton.click();
   await expect(page.getByRole("button", { name: "Close navigation menu" })).toHaveAttribute("aria-expanded", "true");
-  const menu = page.locator("#landing-navigation-links");
-  await expect(menu.getByRole("link", { name: "Home" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "FAQs" })).toHaveAttribute("href", "#faqs");
+  const menu = page.locator("#landing-mobile-menu");
+  await expect(menu.getByRole("link")).toHaveCount(3);
+  await expect(menu.locator(".landing-mobile-link")).toHaveText(["Home", "Login", "Register"]);
+  for (const name of ["Home", "Login", "Register"]) {
+    const link = menu.getByRole("link", { name });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveCSS("min-height", "44px");
+  }
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
 
   await page.setViewportSize({ width: 768, height: 900 });
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "FAQs" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /navigation menu/ })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeVisible();
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
+  await expect(page.locator("#landing-mobile-menu").getByRole("link", { name: "Register" })).toBeVisible();
 });
 
-test("landing navigation presents its four section links at mobile and desktop widths", async ({ page }) => {
+test("public navigation contains only Home, Login, and Register", async ({ page }) => {
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    if (width < 768) {
+    if (width < 1024) {
       await page.getByRole("button", { name: "Open navigation menu" }).click();
+      const menu = page.locator("#landing-mobile-menu");
+      await expect(menu.getByRole("link")).toHaveCount(3);
+      for (const name of ["Home", "Login", "Register"]) {
+        await expect(menu.getByRole("link", { name, exact: true })).toBeVisible();
+      }
+    } else {
+      await expect(nav.getByRole("link")).toHaveCount(4);
+      for (const name of ["Home", "Login", "Register"]) {
+        await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+      }
     }
-    await expect(nav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Features" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "How It Works" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "FAQs" })).toBeVisible();
   }
 });
 
@@ -91,7 +104,7 @@ test("navigation stays on the current page when a destination is unavailable", a
   await page.getByRole("button", { name: "Dismiss page navigation message" }).click();
   await expect(alert).toHaveCount(0);
 
-  await page.getByRole("navigation", { name: "Public navigation" }).getByRole("link", { name: "Start free" }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Register" }).click();
   await expect(page).toHaveURL(/\/register$/);
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 });
@@ -138,7 +151,7 @@ test("Intern and Instructor placeholders use separate protected shells", async (
     await page.goto(path);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByText(portal)).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Public navigation" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Main navigation" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   }
 });

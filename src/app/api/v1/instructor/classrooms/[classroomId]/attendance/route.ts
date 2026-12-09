@@ -12,12 +12,16 @@ const pathSchema = z.object({ classroomId: z.string().uuid() }).strict();
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  date: dateSchema.optional(),
   dateFrom: dateSchema.optional(),
   dateTo: dateSchema.optional(),
   search: z.string().trim().max(100).optional(),
   status: z.enum(["OPEN", "COMPLETE", "FLAGGED"]).optional(),
   correctionsOnly: z.literal("true").optional(),
 }).strict().superRefine((query, context) => {
+  if (query.date && (query.dateFrom || query.dateTo)) {
+    context.addIssue({ code: "custom", path: ["date"], message: "Choose a single date or a date range, not both." });
+  }
   if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {
     context.addIssue({ code: "custom", path: ["dateTo"], message: "End date must be on or after start date." });
   }
@@ -39,6 +43,7 @@ export async function GET(request: Request, context: { params: Promise<{ classro
     return success(request, result.records, 200, {
       pagination: result.pagination,
       summary: result.summary,
+      selectedDate: result.selectedDate,
     });
   });
 }

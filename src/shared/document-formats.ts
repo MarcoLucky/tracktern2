@@ -1,6 +1,11 @@
 export const DOCUMENT_FORMAT_TYPES = ["MONTHLY_DTR", "WEEKLY_ACCOMPLISHMENT"] as const;
 export type DocumentFormatType = (typeof DOCUMENT_FORMAT_TYPES)[number];
 
+export const DOCUMENT_FORMAT_LABELS: Record<DocumentFormatType, string> = {
+  MONTHLY_DTR: "Monthly DTR",
+  WEEKLY_ACCOMPLISHMENT: "Weekly Accomplishment Report",
+};
+
 export const DOCUMENT_FORMAT_FIELDS: Record<DocumentFormatType, Array<{ field: string; label: string }>> = {
   MONTHLY_DTR: [
     { field: "intern.fullName", label: "Intern name" },

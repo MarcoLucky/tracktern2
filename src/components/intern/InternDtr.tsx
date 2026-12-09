@@ -142,6 +142,18 @@ function errorMessage(error: unknown, fallback: string): string {
   return error.message || fallback;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function apiFailureDetails(value: unknown): { code: string | null; message: string | null } {
+  if (!isRecord(value) || !isRecord(value.error)) return { code: null, message: null };
+  return {
+    code: typeof value.error.code === "string" ? value.error.code : null,
+    message: typeof value.error.message === "string" ? value.error.message : null,
+  };
+}
+
 export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
   const [attendance, setAttendance] = useState<InternAttendanceDto | null>(null);
   const [pagination, setPagination] = useState(EMPTY_PAGINATION);
@@ -158,6 +170,9 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+  const [monthlyDtrError, setMonthlyDtrError] = useState("");
+  const [monthlyDtrLoading, setMonthlyDtrLoading] = useState(false);
+  const [monthlyDtrFormatDialogOpen, setMonthlyDtrFormatDialogOpen] = useState(false);
   const locationAccuracyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [displayTime, setDisplayTime] = useState<number | null>(null);
 
@@ -188,6 +203,51 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
   useEffect(() => {
     if (attendance && !selectedMonth) setSelectedMonth(attendance.selectedMonth);
   }, [attendance, selectedMonth]);
+
+  async function downloadMonthlyDtr() {
+    const month = selectedMonth || attendance?.selectedMonth;
+    if (!month) return;
+    setMonthlyDtrError("");
+    setMonthlyDtrLoading(true);
+    try {
+      const response = await fetch(
+        `/api/v1/intern/attendance/monthly-dtr?month=${encodeURIComponent(month)}`,
+        {
+          credentials: "same-origin",
+          headers: { Accept: "application/pdf, application/json" },
+          redirect: "error",
+        },
+      );
+      const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      if (!response.ok || contentType !== "application/pdf") {
+        let body: unknown = null;
+        try {
+          body = await response.json();
+        } catch {
+          body = null;
+        }
+        const failure = apiFailureDetails(body);
+        if (failure.code === "DOCUMENT_FORMATS_NOT_PUBLISHED") {
+          setMonthlyDtrFormatDialogOpen(true);
+          return;
+        }
+        throw new Error(failure.message ?? "The Monthly DTR could not be generated. Please try again.");
+      }
+
+      const pdf = await response.blob();
+      if (pdf.size === 0) throw new Error("The generated Monthly DTR was empty. Please try again.");
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Monthly-DTR-${month}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (error) {
+      setMonthlyDtrError(error instanceof Error ? error.message : "The Monthly DTR could not be generated. Please try again.");
+    } finally {
+      setMonthlyDtrLoading(false);
+    }
+  }
 
   const serverTime = attendance?.serverTime;
   useEffect(() => {
@@ -338,6 +398,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
       : sessionAttendance?.status === "FLAGGED"
         ? { label: "Flagged", variant: "danger" as const }
         : { label: "Not timed in", variant: "warning" as const };
+  const downloadMonth = selectedMonth || attendance?.selectedMonth || "";
 
   return (
     <section>
@@ -521,7 +582,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
           >
             <div className="flex flex-wrap items-end justify-between gap-3">
               {!historyOnly && <h2 id="attendance-history-heading" className="ui-heading-3 text-slate-950">Attendance Log</h2>}
-              <div className={`ml-auto grid w-full gap-3 ${historyOnly ? "sm:w-64" : "sm:w-[26rem] sm:grid-cols-2"}`}>
+              <div className={`ml-auto grid w-full gap-3 ${historyOnly ? "sm:w-[28rem] sm:grid-cols-[12rem_auto]" : "sm:w-[36rem] sm:grid-cols-2"}`}>
                 <div>
                   <label className="sr-only" htmlFor="attendance-month-filter">Month</label>
                   <input
@@ -549,8 +610,19 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
                     </select>
                   </label>
                 )}
+                <Button
+                  type="button"
+                  variant="primary"
+                  className={historyOnly ? "" : "sm:col-span-2 sm:justify-self-end"}
+                  loading={monthlyDtrLoading}
+                  disabled={!attendance.activeMembership || !downloadMonth || monthlyDtrLoading}
+                  onClick={() => void downloadMonthlyDtr()}
+                >
+                  Download Monthly DTR
+                </Button>
               </div>
             </div>
+            {monthlyDtrError && <Alert error>{monthlyDtrError}</Alert>}
             {!historyOnly && statusFilter && (
               <div className="flex justify-end">
                 <Button type="button" variant="secondary" onClick={() => { setPage(1); setStatusFilter(""); }}>Clear filters</Button>
@@ -749,6 +821,12 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
           </div>
         )}
       </Dialog>
+      <Dialog
+        open={monthlyDtrFormatDialogOpen}
+        title="Monthly DTR format not published"
+        description="Ask your Instructor to publish the Monthly DTR format in Classroom Settings before downloading your DTR. The Weekly Accomplishment Report format is independent."
+        onClose={() => setMonthlyDtrFormatDialogOpen(false)}
+      />
     </section>
   );
 }

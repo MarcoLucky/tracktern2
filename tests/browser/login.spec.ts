@@ -17,7 +17,7 @@ test("login page matches the public layout and uses the Google login intent", as
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign In your Account" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Seamless Daily Internship Attendance/ })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   await expect(page.getByRole("img", { name: "An Intern and Instructor reviewing progress together." }))
     .toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();

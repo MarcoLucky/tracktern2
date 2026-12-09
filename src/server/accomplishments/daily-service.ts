@@ -423,7 +423,7 @@ export async function saveInternDailyAccomplishment(
     statements.push(database.prepare(`
       INSERT INTO daily_report_version_files (daily_report_id, version_no, file_id)
       SELECT ?, ?, id FROM file_assets
-      WHERE ${attachmentConditions.sql}
+      WHERE ${attachmentConditions.sql} AND changes() = 1
         AND EXISTS (SELECT 1 FROM daily_report_versions WHERE daily_report_id = ? AND version_no = ? AND created_at = ?)
     `).bind(reportId, versionNo, ...attachmentConditions.values, reportId, versionNo, timestamp));
   }
@@ -454,7 +454,7 @@ export async function saveInternDailyAccomplishment(
     throw new RequestError(409, "REPORT_SAVE_CONFLICT", "This report changed before it could be saved. Refresh and try again.");
   }
   if (attachmentIds.length) {
-    const attachmentResult = results[2];
+    const attachmentResult = results[statements.length - 1];
     if (attachmentResult.meta.changes !== attachmentIds.length) {
       throw new RequestError(409, "REPORT_SAVE_CONFLICT", "An attachment changed before this report was saved. Refresh and try again.");
     }
@@ -572,7 +572,7 @@ export async function updateInternDailyAccomplishment(
     statements.push(database.prepare(`
       INSERT INTO daily_report_version_files (daily_report_id, version_no, file_id)
       SELECT ?, ?, id FROM file_assets
-      WHERE ${attachmentConditions.sql}
+      WHERE ${attachmentConditions.sql} AND changes() = 1
         AND EXISTS (SELECT 1 FROM daily_report_versions WHERE daily_report_id = ? AND version_no = ? AND created_at = ?)
     `).bind(reportId, nextVersion, ...attachmentConditions.values, reportId, nextVersion, timestamp));
   }
@@ -588,7 +588,7 @@ export async function updateInternDailyAccomplishment(
   if (results[0].meta.changes !== 1 || results[1].meta.changes !== 1) {
     throw await saveConflict(database, actor, reportId);
   }
-  if (attachmentIds.length && results[2].meta.changes !== attachmentIds.length) {
+  if (attachmentIds.length && results[statements.length - 1].meta.changes !== attachmentIds.length) {
     throw new RequestError(409, "REPORT_SAVE_CONFLICT", "An attachment changed before this report was saved. Refresh and try again.");
   }
   return { reportId, versionNo: nextVersion, status: "SAVED", savedAt: timestamp };

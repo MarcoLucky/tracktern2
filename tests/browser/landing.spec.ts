@@ -20,9 +20,9 @@ test("authentication pages retain their public navigation and concise copy", asy
   for (const [route, label] of [["/login", "AUTHENTICATION"], ["/register", "REGISTRATION"]]) {
     await page.goto(route);
     await expect(page.getByText(`TERNSKOOL / ${label}`, { exact: true })).toHaveCount(0);
-    const nav = page.getByRole("navigation", { name: "Public navigation" });
-    for (const name of ["Home", "Login", "Start free"]) {
-      await expect(nav.getByRole("link", { name }).first()).toHaveCSS("font-size", "14px");
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    for (const name of ["Home", "Login", "Register"]) {
+      await expect(nav.getByRole("link", { name, exact: true })).toHaveCSS("font-size", "14px");
     }
   }
 });
@@ -30,10 +30,7 @@ test("authentication pages retain their public navigation and concise copy", asy
 test("landing page smoke test shows the hero and controls the FAQ accordion", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", {
-    level: 1,
-    name: "Streamline Your University Internship & OJT Compliance.",
-  })).toBeVisible();
+  await expect(page.locator("#hero-title")).toBeVisible();
 
   const firstQuestion = page.locator(".faq-item").nth(0);
   const secondQuestion = page.locator(".faq-item").nth(1);
@@ -72,7 +69,8 @@ test("landing calls to action use the existing authentication routes", async ({ 
   await expect(page.getByRole("link", { name: "Login", exact: true })).toHaveAttribute("href", "/login");
 });
 
-test("landing sections expose the requested copy and hero dashboard details", async ({ page }) => {
+test("landing sections expose the requested copy and hero illustration", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   for (const heading of [
     "Effortless Tracking",
@@ -86,9 +84,21 @@ test("landing sections expose the requested copy and hero dashboard details", as
   ]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
-  await expect(page.getByText("08:00 AM")).toBeVisible();
-  await expect(page.getByText("05:00 PM")).toBeVisible();
-  await expect(page.locator(".location-chip")).toContainText("Location verification");
+  const heroImage = page.getByRole("img", { name: "An instructor and intern shaking hands." });
+  await expect(heroImage).toBeVisible();
+  await expect.poll(async () => heroImage.evaluate((image) => image.getBoundingClientRect().width)).toBeGreaterThan(600);
+  const heroTypography = await page.locator(".hero-heading").evaluate((heading) => ({
+    fontFamily: getComputedStyle(heading).fontFamily,
+    fontSize: Number.parseFloat(getComputedStyle(heading).fontSize),
+  }));
+  const sectionTypography = await page.locator(".section-heading").first().evaluate((heading) => ({
+    fontFamily: getComputedStyle(heading).fontFamily,
+    fontSize: Number.parseFloat(getComputedStyle(heading).fontSize),
+  }));
+  expect(heroTypography.fontFamily).toContain("Inter Variable");
+  expect(heroTypography.fontSize).toBe(40);
+  expect(sectionTypography.fontFamily).toContain("Inter Variable");
+  expect(sectionTypography.fontSize).toBe(30);
   await expect(page.locator(".faq-illustration img")).toHaveAttribute("src", /thinking\.jpg/);
 });
 
@@ -167,7 +177,7 @@ test("CTA cap sits inside its ring, the action is readable, and footer has no ov
   const cta = page.locator(".landing-cta");
   const action = cta.getByRole("link", { name: /Get Started/ });
   await expect(action).toBeVisible();
-  await expect(action).toHaveCSS("color", "rgb(0, 58, 150)");
+  await expect(action).toHaveCSS("color", "rgb(0, 71, 152)");
 
   const ring = await cta.locator(".cta-ring").boundingBox();
   const cap = await cta.locator(".cta-cap").boundingBox();
@@ -178,51 +188,65 @@ test("CTA cap sits inside its ring, the action is readable, and footer has no ov
   await expect(page.locator("[data-footer-wordmark]")).toHaveCount(0);
 });
 
+test("CTA graduation icon is hidden on mobile and tablet", async ({ page }) => {
+  for (const width of [375, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(page.locator(".cta-cap")).toBeHidden();
+    await expect(page.locator(".cta-ring")).toBeVisible();
+  }
+});
+
 test("final call to action uses the requested blue background", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".landing-cta")).toHaveCSS("background-color", "rgb(0, 61, 131)");
+  await expect(page.locator(".landing-cta")).toHaveCSS("background-color", "rgb(0, 71, 152)");
 });
 
 test("blue text accents use the requested blue shade", async ({ page }) => {
   await page.goto("/");
-  for (const selector of [".landing-badge", ".hero-heading em", ".feature-row .feature-row-icon"]) {
-    await expect(page.locator(selector).first()).toHaveCSS("color", "rgb(0, 61, 131)");
+  for (const selector of [".hero-heading em", ".feature-row .feature-row-icon"]) {
+    await expect(page.locator(selector).first()).toHaveCSS("color", "rgb(0, 71, 152)");
   }
 });
 
-test("hero orbits and circular progress ring are centered on the dashboard", async ({ page }) => {
+test("main landing sections use consistent vertical spacing", async ({ page }) => {
+  for (const viewport of [
+    { width: 1440, height: 900, expected: "80px" },
+    { width: 390, height: 844, expected: "64px" },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto("/");
+    const sectionPadding = await page.locator(".landing-features, .landing-roles, .workflow-section, .landing-faq")
+      .evaluateAll((sections) => sections.map((section) => getComputedStyle(section).paddingBlockStart));
+    expect(new Set(sectionPadding)).toEqual(new Set([viewport.expected]));
+  }
+});
+
+test("hero uses the provided illustration without stretching or dashboard artwork", async ({ page }) => {
   await page.goto("/");
-  const centers = await page.evaluate(() => {
-    const boxCenter = (element: Element) => {
-      const { x, y, width, height } = element.getBoundingClientRect();
-      return { x: x + width / 2, y: y + height / 2 };
-    };
-    const visual = document.querySelector(".hero-visual");
-    const orbits = document.querySelector(".hero-orbits");
-    const dashboard = document.querySelector(".hero-dashboard");
-    const ring = document.querySelector(".hero-progress-ring");
-    if (!visual || !orbits || !dashboard || !ring) return null;
+  const image = page.getByRole("img", { name: "An instructor and intern shaking hands." });
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("src", /hero-section\.webp/);
+  await expect(page.locator(".hero-dashboard, .hero-orbits, .hero-progress-ring")).toHaveCount(0);
+  const dimensions = await image.evaluate((element) => {
+    const imageElement = element as HTMLImageElement;
     return {
-      visual: boxCenter(visual),
-      orbits: boxCenter(orbits),
-      dashboard: boxCenter(dashboard),
-      ring: boxCenter(ring),
+      naturalWidth: imageElement.naturalWidth,
+      naturalHeight: imageElement.naturalHeight,
+      renderedWidth: element.clientWidth,
+      renderedHeight: element.clientHeight,
     };
   });
-  expect(centers).not.toBeNull();
-  for (const [first, second] of [["visual", "orbits"], ["dashboard", "ring"]] as const) {
-    expect(Math.abs(centers![first].x - centers![second].x)).toBeLessThan(2);
-    expect(Math.abs(centers![first].y - centers![second].y)).toBeLessThan(2);
-  }
-  await expect(page.locator(".hero-orbits span").first()).toHaveCSS("border-top-width", "2px");
+  expect(dimensions.naturalWidth).toBeGreaterThan(0);
+  expect(Math.abs(dimensions.renderedWidth / dimensions.renderedHeight - dimensions.naturalWidth / dimensions.naturalHeight))
+    .toBeLessThan(0.01);
 });
 
 test("landing action buttons use the requested blue and icons are rendered as SVGs", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".landing-button--primary").first()).toHaveCSS("background-color", "rgb(0, 61, 131)");
-  await expect(page.locator(".role-tab.is-active")).toHaveCSS("background-color", "rgb(0, 61, 131)");
+  await expect(page.locator(".landing-button--primary").first()).toHaveCSS("background-color", "rgb(0, 71, 152)");
+  await expect(page.locator(".role-tab.is-active")).toHaveCSS("background-color", "rgb(0, 71, 152)");
   await expect(page.locator(".faq-chevron")).toHaveCount(4);
-  await expect(page.locator(".dashboard-side-item svg")).toHaveCount(7);
   await expect(page.locator(".benefit-icon svg")).toHaveCount(3);
   await expect(page.locator(".footer-social-icons svg")).toHaveCount(4);
 });
@@ -250,6 +274,9 @@ test("role tab content remains visible through repeated switches", async ({ page
     expect(await roleCard.evaluate((card) => getComputedStyle(card).position)).toBe("static");
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await expect(roleCard.getByRole("heading", { name: `For ${role}` })).toBeVisible();
+    await expect(roleCard.getByRole("link")).toHaveAccessibleName(
+      role === "Interns" ? "Get started as an intern" : "Sign in as an instructor",
+    );
     await expect(roleCard.locator("li")).toHaveCount(4);
     await expect(roleCard.locator("img")).toBeVisible();
     await expect(roleCard.getByRole("link")).toHaveAttribute("href", role === "Interns" ? "/register" : "/login");
@@ -267,11 +294,22 @@ for (const viewport of [
   test(`landing page fits the ${viewport.name} viewport`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto("/");
-    if (viewport.width < 768) {
+    if (viewport.width < 1024) {
+      await expect(page.locator(".landing-nav-links")).toBeHidden();
+      await expect(page.locator(".landing-nav-cta")).toBeHidden();
       await page.getByRole("button", { name: "Open navigation menu" }).click();
-      await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "FAQs" })).toBeVisible();
+      const mobileMenu = page.locator(".landing-mobile-menu");
+      await expect(mobileMenu.getByRole("link")).toHaveCount(3);
+      await expect(mobileMenu.getByRole("link", { name: "Home" })).toHaveCSS("min-height", "44px");
+      await expect(mobileMenu.getByRole("link", { name: "Login" })).toBeVisible();
+      await expect(mobileMenu.getByRole("link", { name: "Register" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Features" })).toHaveCount(0);
     } else {
       await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Home", exact: true })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Login", exact: true })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Register", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeHidden();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -288,6 +326,10 @@ test("reduced motion keeps the landing content and actions available", async ({ 
 test("login and registration retain their existing public navigation", async ({ page }) => {
   for (const route of ["/login", "/register"]) {
     await page.goto(route);
-    await expect(page.getByRole("navigation", { name: "Public navigation" })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/");
+    await expect(nav.getByRole("link", { name: "Login", exact: true })).toHaveAttribute("href", "/login");
+    await expect(nav.getByRole("link", { name: "Register", exact: true })).toHaveAttribute("href", "/register");
   }
 });

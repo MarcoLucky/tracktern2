@@ -209,13 +209,19 @@ export function AccountSettings({ role }: { role: AccountRole }) {
     setPasswordBusy(true);
     setPasswordProblem(null);
     try {
-      await apiRequest("/api/v1/auth/password/change", {
+      await apiRequest<{ changed: true; signInRequired: false }>("/api/v1/auth/password/change", {
         method: "POST",
         body: { currentPassword, newPassword, confirmPassword },
       });
-      window.location.assign("/login?notice=password-changed");
+      setPasswordDialogOpen(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setNotice("Password changed successfully. Other active sessions have been signed out.");
+      setNoticeError("");
     } catch (error) {
       setPasswordProblem(problemFrom(error));
+    } finally {
       setPasswordBusy(false);
     }
   }
@@ -369,7 +375,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
 
           <Card className="space-y-4">
             <h2 className="ui-heading-2 text-slate-950">Password</h2>
-            <p className="ui-description text-slate-600">Changing your password signs out all active sessions.</p>
+            <p className="ui-description text-slate-600">Changing your password signs out other active sessions, but keeps this session signed in.</p>
             <Button type="button" variant="secondary" onClick={() => {
               setPasswordProblem(null);
               setPasswordDialogOpen(true);
@@ -426,7 +432,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
       <Dialog
         open={passwordDialogOpen}
         title="Change password"
-        description="Use a strong password that you do not use for another account. You will need to sign in again."
+        description="Use a strong password that you do not use for another account. Other active sessions will be signed out, but this session will stay active."
         onClose={() => setPasswordDialogOpen(false)}
       >
         {passwordProblem && <FormSummary message={passwordProblem.message} requestId={passwordProblem.requestId} />}
@@ -465,7 +471,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
             error={passwordProblem?.fields.confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
           />
-          <Button type="submit" loading={passwordBusy}>Change password and sign out</Button>
+          <Button type="submit" loading={passwordBusy}>Change password</Button>
         </form>
       </Dialog>
     </div>

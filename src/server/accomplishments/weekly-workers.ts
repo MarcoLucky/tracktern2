@@ -1,4 +1,5 @@
 import { RequestError } from "@/server/http";
+import { hasActiveDriveConnection } from "@/server/drive/connection";
 import type { AuthenticatedActor } from "@/server/auth/session";
 import {
   addDays,
@@ -7,6 +8,7 @@ import {
   submitInternWeeklyReport,
   type WeeklyEnvironment,
 } from "./weekly-service";
+import { DOCUMENT_FORMAT_LABELS } from "@/shared/document-formats";
 
 async function scheduledInternActor(database: D1Database, membershipId: string): Promise<AuthenticatedActor> {
   const row = await database.prepare(`
@@ -166,7 +168,10 @@ export async function processWeeklyReportGenerationJobs(
       ]);
     } catch (error) {
       const failedAt = new Date().toISOString();
-      const terminalState = isStaleGenerationError(error) ? "STALE" : job.attempts >= 3 ? "FAILED" : "QUEUED";
+      const formatSetupFailed = error instanceof RequestError && error.code === "DOCUMENT_FORMATS_NOT_PUBLISHED";
+      const terminalState = isStaleGenerationError(error)
+        ? "STALE"
+        : formatSetupFailed || job.attempts >= 3 ? "FAILED" : "QUEUED";
       const failureCode = error instanceof RequestError ? error.code : "PDF_GENERATION_FAILED";
       const retryAt = new Date(Date.now() + Math.min(job.attempts, 3) * 60_000).toISOString();
       await environment.DB.batch([
@@ -238,7 +243,7 @@ async function finishAutoSubmitAttempt(
   weekStart: string,
   timestamp: string,
 ) {
-  const targetUrl = `/intern/accomplishments?autoSubmitAttempt=${encodeURIComponent(attemptId)}`;
+  const targetUrl = `/intern/accomplishment-reports?autoSubmitAttempt=${encodeURIComponent(attemptId)}`;
   await database.batch([
     database.prepare(`
       UPDATE weekly_auto_submit_attempts
@@ -361,7 +366,37 @@ export async function processWeeklyAutoSubmissions(
 
     try {
       const actor = await scheduledInternActor(environment.DB, attempt.membershipId);
+      if (!await hasActiveDriveConnection(environment, actor.userId)) {
+        await finishAutoSubmitAttempt(
+          environment.DB,
+          attempt.id,
+          leaseExpiresAt,
+          "SKIPPED",
+          `Your weekly report for ${attempt.weekStart} was not auto-submitted because Google Drive is not connected. Connect Drive in Accomplishment Reports, then submit the report manually.`,
+          actor.userId,
+          attempt.weekStart,
+          nowIso,
+        );
+        continue;
+      }
       const readiness = await getInternWeeklyReadiness(environment.DB, actor, attempt.weekStart);
+      if (readiness.missingDocumentFormats.length > 0) {
+        const labels = readiness.missingDocumentFormats.map((type) => DOCUMENT_FORMAT_LABELS[type]);
+        const formatNames = labels.length > 1
+          ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`
+          : labels[0];
+        await finishAutoSubmitAttempt(
+          environment.DB,
+          attempt.id,
+          leaseExpiresAt,
+          "SKIPPED",
+          `Your weekly report for ${attempt.weekStart} was not auto-submitted because the ${formatNames} format${labels.length > 1 ? "s are" : " is"} not published. Ask your Instructor to publish it in Classroom Settings, then submit manually.`,
+          actor.userId,
+          attempt.weekStart,
+          nowIso,
+        );
+        continue;
+      }
       if (!readiness.summary.ready) {
         const reason = readiness.summary.required === 0
           ? `Your weekly report for ${attempt.weekStart} was not auto-submitted because no eligible DTR dates were recorded. Submit manually if needed.`
@@ -381,6 +416,7 @@ export async function processWeeklyAutoSubmissions(
       if (
         !readiness.report
         || !versionId
+        || !readiness.report.formatVersionId
         || currentPdfStale
         || readiness.report.status === "NEEDS_REVISION"
       ) {
@@ -394,7 +430,7 @@ export async function processWeeklyAutoSubmissions(
         versionId = generated.versionId;
         expectedVersion = generated.expectedVersion;
       }
-      await submitInternWeeklyReport(environment.DB, actor, reportId, {
+      await submitInternWeeklyReport(environment, actor, reportId, {
         versionId,
         expectedVersion,
         idempotencyKey: `${attempt.idempotencyKey}-submit`,

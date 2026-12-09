@@ -832,6 +832,35 @@ describe("classroom requirement and accomplishment views", () => {
       expect(screen.getByText("Su")).toBeTruthy();
     });
 
+    it("prompts the Intern to request the Monthly DTR format when download is unavailable", async () => {
+      const fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        if (String(input).includes("/monthly-dtr?")) {
+          return Promise.resolve(new Response(JSON.stringify({
+            success: false,
+            error: {
+              code: "DOCUMENT_FORMATS_NOT_PUBLISHED",
+              message: "Your instructor must publish the Monthly DTR format.",
+            },
+            requestId: "test-request",
+          }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }));
+        }
+        return Promise.resolve(response(internAttendance(false), {
+          pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+        }));
+      });
+      vi.stubGlobal("fetch", fetch);
+      render(<InternDtr />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Download Monthly DTR" }));
+
+      expect(await screen.findByRole("heading", { name: "Monthly DTR format not published" })).toBeTruthy();
+      expect(screen.getByText(/Ask your Instructor to publish the Monthly DTR format/)).toBeTruthy();
+      expect(fetch.mock.calls.some((call) => String(call[0]).includes("/monthly-dtr?month=2026-11"))).toBe(true);
+    });
+
     it("allows Interns to request only a time-out correction", async () => {
       const attendanceRecord = {
         id: "attendance-correction",
@@ -910,29 +939,29 @@ describe("classroom requirement and accomplishment views", () => {
       expect(screen.getAllByRole("button", { name: "Review request" }).length).toBeGreaterThan(0);
     });
 
-    it("keeps attendance filters as drafts until save and rejects an invalid date range", async () => {
+    it("keeps attendance filters as drafts until save and applies a single date", async () => {
       const fetch = vi.fn().mockResolvedValue(response([attendanceRecord], {
         pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+        selectedDate: "2026-11-25",
       }));
       vi.stubGlobal("fetch", fetch);
       render(<ClassroomAttendance classroomId="class-a" />);
 
       expect((await screen.findAllByText("Alex Intern")).length).toBeGreaterThan(0);
       fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-      let dialog = screen.getByRole("dialog", { name: "Filter attendance" });
-      fireEvent.change(within(dialog).getByLabelText("From date"), { target: { value: "2026-11-26" } });
-      fireEvent.change(within(dialog).getByLabelText("To date"), { target: { value: "2026-11-25" } });
+      const dialog = screen.getByRole("dialog", { name: "Filter attendance" });
+      const dateInput = within(dialog).getByLabelText("Date") as HTMLInputElement;
+      expect(dateInput.value).toBe("2026-11-25");
+      fireEvent.change(dateInput, { target: { value: "2026-11-26" } });
       fireEvent.click(within(dialog).getByRole("button", { name: "Save Filters" }));
 
-      expect(within(dialog).getByRole("alert").textContent).toContain("From date must be on or before the To date.");
-      expect(dialog.hasAttribute("open")).toBe(true);
-      expect(fetch).toHaveBeenCalledTimes(1);
-
-      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-      fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-      dialog = screen.getByRole("dialog", { name: "Filter attendance" });
-      expect(within(dialog).getByLabelText("From date").getAttribute("value")).toBe("");
-      expect(within(dialog).getByLabelText("To date").getAttribute("value")).toBe("");
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      const initialUrl = new URL(String(fetch.mock.calls[0][0]), "http://localhost");
+      const filteredUrl = new URL(String(fetch.mock.calls[1][0]), "http://localhost");
+      expect(initialUrl.searchParams.has("date")).toBe(false);
+      expect(filteredUrl.searchParams.get("date")).toBe("2026-11-26");
+      expect(filteredUrl.searchParams.has("dateFrom")).toBe(false);
+      expect(filteredUrl.searchParams.has("dateTo")).toBe(false);
     });
 
     it("uses green for approved and red for rejected correction status badges", async () => {
@@ -1014,7 +1043,7 @@ describe("classroom requirement and accomplishment views", () => {
     expect(await screen.findByRole("heading", { name: "Weekly Report Submissions" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Report Weeks" })).toBeNull();
     expect(await screen.findByText("No weekly reports have been submitted for this week.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Choose report week" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select Week" }));
     const dialog = await screen.findByRole("dialog", { name: "Report Weeks" });
     expect(within(dialog).getByLabelText("Month")).toBeTruthy();
     expect(within(dialog).getAllByRole("button", { name: /Select week/ })).toHaveLength(6);
@@ -1116,13 +1145,16 @@ describe("classroom requirement and accomplishment views", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
     await waitFor(() => expect(previewDialog.open).toBe(false));
     expect(document.querySelector('img[src="/api/v1/files/intern-profile-image/download?inline=1"]')).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Choose report week" }).querySelector("svg")?.classList.contains("size-6")).toBe(true);
+    const reportWeekButton = screen.getByRole("button", { name: "Select Week" });
+    expect(reportWeekButton.className).toContain("bg-blue-600");
+    expect(reportWeekButton.className).toContain("min-h-12");
+    expect(reportWeekButton.querySelector("svg")?.classList.contains("size-7")).toBe(true);
     expect(screen.queryByRole("columnheader", { name: "Submitted at" })).toBeNull();
     expect(screen.queryByText("1 submission")).toBeNull();
     expect(screen.getByLabelText("Search")).toBeTruthy();
     expect(screen.getByLabelText("Status")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Review" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Choose report week" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select Week" }));
     const dialog = await screen.findByRole("dialog", { name: "Report Weeks" });
     expect(within(dialog).getAllByRole("button", { name: /Select week/ })).toHaveLength(6);
     expect(within(dialog).getAllByRole("button", { name: /pending/ })).toHaveLength(1);
@@ -1181,6 +1213,9 @@ describe("classroom requirement and accomplishment views", () => {
     let reportStatus = "GENERATED";
     const fetch = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.endsWith("/intern/drive")) {
+        return Promise.resolve(response({ enabled: true, email: "intern@example.invalid", connected: true, reconnect: false, previousAccounts: 0 }));
+      }
       if (url.includes("/calendar?")) {
         return Promise.resolve(response({
           month,
@@ -1252,12 +1287,14 @@ describe("classroom requirement and accomplishment views", () => {
             lockReason: null,
           }],
           summary: { required: 1, saved: 1, missing: 0, open: 0, eligible: 1, totalMinutes: 6, ready: true },
+          missingDocumentFormats: [],
           sourceFingerprint: "a".repeat(64),
           report: {
             id: "weekly-a",
             status: reportStatus,
             version: 1,
             currentVersionId: "weekly-version-a",
+            formatVersionId: "format-version-a",
             latestSubmittedVersionId: null,
             feedback: null,
             currentSourceFingerprint: "a".repeat(64),
@@ -1336,6 +1373,9 @@ describe("classroom requirement and accomplishment views", () => {
     const reportDate = `${month}-20`;
     const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith("/intern/drive")) {
+        return Promise.resolve(response({ enabled: true, email: "intern@example.invalid", connected: true, reconnect: false, previousAccounts: 0 }));
+      }
       if (url.includes("/calendar?")) {
         return Promise.resolve(response({
           month,

@@ -1,6 +1,9 @@
+import { isDriveKey, readDriveImage } from "@/server/drive/storage";
+import { hasActiveDriveConnection, type DriveEnvironment, type DriveTokenCache } from "@/server/drive/connection";
 import { RequestError } from "@/server/http";
 import { requireInstructorClassroomAccess } from "@/server/dal/access";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
+import { getInternReportMembership, type InternReportMembership } from "./membership";
 import type { FileMetadataDto } from "@/shared/files";
 import { formatAccomplishmentPdfFileName } from "@/shared/date-format";
 import { validateDocumentLayout } from "@/server/documents/layout";
@@ -9,24 +12,11 @@ import {
   type DocumentInlineImage,
   type DocumentRenderData,
 } from "@/server/documents/render";
-import type { DocumentFormatEnvironment } from "@/server/documents/service";
-
-type MembershipRow = {
-  id: string;
-  classroomId: string;
-  classroomName: string;
-  instructorUserId: string;
-  internUserId: string;
-  internFirstName: string;
-  internLastName: string;
-  internCode: string;
-  companyName: string | null;
-  instructorFirstName: string;
-  instructorLastName: string;
-  autoSubmitEnabled: number;
-  dueDay: number;
-  classroomStatus: string;
-};
+import {
+  listMissingPublishedClassroomDocumentFormats,
+  requirePublishedClassroomDocumentFormats,
+  type DocumentFormatEnvironment,
+} from "@/server/documents/service";
 
 type AttachmentSnapshot = {
   id: string;
@@ -57,13 +47,14 @@ type AttendanceSnapshot = {
   attachments: AttachmentSnapshot[];
 };
 
-export type WeeklyEnvironment = DocumentFormatEnvironment & {
+export type WeeklyEnvironment = DocumentFormatEnvironment & DriveEnvironment & {
   APP_ORIGIN?: string;
 };
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const RENDERER_VERSION = "ternskool-pdf-1";
 const MAX_WEEKLY_INLINE_IMAGE_BYTES = 10 * 1024 * 1024;
+const WEEKLY_FORMAT_TYPES = ["WEEKLY_ACCOMPLISHMENT"] as const;
 
 function makeId(): string {
   return crypto.randomUUID();
@@ -97,33 +88,10 @@ function fileDto(row: {
   category: string;
   createdAt: string;
 }): FileMetadataDto {
-  return { ...row, category: row.category as FileMetadataDto["category"] };
-}
-
-async function getMembership(
-  database: D1Database,
-  internUserId: string,
-  activeOnly: boolean,
-): Promise<MembershipRow> {
-  const row = await database.prepare(`
-    SELECT cm.id, cm.classroom_id AS classroomId, c.name AS classroomName,
-      c.instructor_user_id AS instructorUserId, cm.intern_user_id AS internUserId,
-      iu.first_name AS internFirstName, iu.last_name AS internLastName,
-      ip.intern_code AS internCode, ip.company_name AS companyName,
-      tu.first_name AS instructorFirstName, tu.last_name AS instructorLastName,
-      cm.weekly_auto_submit_enabled AS autoSubmitEnabled,
-      c.weekly_report_due_day AS dueDay, c.status AS classroomStatus
-    FROM classroom_memberships cm
-    INNER JOIN classrooms c ON c.id = cm.classroom_id
-    INNER JOIN users iu ON iu.id = cm.intern_user_id
-    INNER JOIN intern_profiles ip ON ip.user_id = cm.intern_user_id
-    INNER JOIN users tu ON tu.id = c.instructor_user_id
-    WHERE cm.intern_user_id = ? ${activeOnly ? "AND cm.status = 'ACTIVE' AND c.status = 'ACTIVE' AND c.archived_at IS NULL" : ""}
-    ORDER BY cm.joined_at DESC, cm.id DESC
-    LIMIT 1
-  `).bind(internUserId).first<MembershipRow>();
-  if (!row) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
-  return row;
+  return {
+    id: row.id, originalName: row.originalName, mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes, createdAt: row.createdAt, category: row.category as FileMetadataDto["category"],
+  };
 }
 
 async function sourceSnapshot(
@@ -329,7 +297,7 @@ function sourceGuardStatement(
 
 async function readinessForMembership(
   database: D1Database,
-  membership: MembershipRow,
+  membership: InternReportMembership,
   weekStart: string,
 ) {
   const sources = await sourceSnapshot(database, membership.id, weekStart);
@@ -338,6 +306,7 @@ async function readinessForMembership(
     SELECT w.id, w.status, w.version, w.current_version_id AS currentVersionId,
       w.latest_submitted_version_id AS latestSubmittedVersionId,
       w.feedback, w.generated_at AS generatedAt,
+      v.format_version_id AS currentFormatVersionId,
       v.source_fingerprint AS currentSourceFingerprint,
       f.id AS generatedFileId, f.original_name AS fileName,
       f.mime_type AS fileMimeType, f.size_bytes AS fileSizeBytes,
@@ -349,7 +318,7 @@ async function readinessForMembership(
   `).bind(membership.id, weekStart).first<{
     id: string; status: string; version: number; currentVersionId: string | null;
     latestSubmittedVersionId: string | null; feedback: string | null; generatedAt: string;
-    currentSourceFingerprint: string | null;
+    currentFormatVersionId: string | null; currentSourceFingerprint: string | null;
     generatedFileId: string | null; fileName: string | null; fileMimeType: string | null;
     fileSizeBytes: number | null; fileCategory: string | null; fileCreatedAt: string | null;
   }>();
@@ -429,6 +398,7 @@ async function readinessForMembership(
       version: report.version,
       currentVersionId: report.currentVersionId,
       latestSubmittedVersionId: report.latestSubmittedVersionId,
+      formatVersionId: report.currentFormatVersionId,
       feedback: report.feedback,
       generatedAt: report.generatedAt,
       currentSourceFingerprint: report.currentSourceFingerprint,
@@ -479,8 +449,13 @@ export async function getInternWeeklyReadiness(
       weekStart: "Use a valid Monday date in YYYY-MM-DD format.",
     });
   }
-  const membership = await getMembership(database, actor.userId, true);
+  const membership = await getInternReportMembership(database, actor.userId, true);
   const readiness = await readinessForMembership(database, membership, weekStart);
+  const missingDocumentFormats = await listMissingPublishedClassroomDocumentFormats(
+    database,
+    membership.classroomId,
+    WEEKLY_FORMAT_TYPES,
+  );
   return {
     weekStart,
     weekEnd: addDays(weekStart, 6),
@@ -490,6 +465,7 @@ export async function getInternWeeklyReadiness(
     classroom: { id: membership.classroomId, name: membership.classroomName },
     days: readiness.days,
     summary: readiness.summary,
+    missingDocumentFormats,
     sourceFingerprint: readiness.sourceFingerprint,
     report: readiness.report,
   };
@@ -500,7 +476,7 @@ export async function listInternWeeklyReports(
   actor: AuthenticatedActor,
 ) {
   requireRole(actor, "INTERN");
-  const membership = await getMembership(database, actor.userId, false);
+  const membership = await getInternReportMembership(database, actor.userId, false);
   const reports = await database.prepare(`
     SELECT w.id, w.week_start AS weekStart, w.week_end AS weekEnd,
       w.status, w.version, w.current_version_id AS currentVersionId,
@@ -561,7 +537,7 @@ export async function getInternWeeklyReport(
   reportId: string,
 ) {
   requireRole(actor, "INTERN");
-  const membership = await getMembership(database, actor.userId, false);
+  const membership = await getInternReportMembership(database, actor.userId, false);
   const report = await database.prepare(`
     SELECT id, week_start AS weekStart, week_end AS weekEnd, status, version,
       current_version_id AS currentVersionId, latest_submitted_version_id AS latestSubmittedVersionId,
@@ -576,34 +552,6 @@ export async function getInternWeeklyReport(
   return detail;
 }
 
-function defaultWeeklyLayout(): ReturnType<typeof validateDocumentLayout> {
-  const layout = {
-    pageSize: "LETTER",
-    margin: 48,
-    blocks: [
-      { type: "heading", text: "Weekly Accomplishment Report", level: 1 },
-      { type: "field", field: "classroom.name", label: "Class:" },
-      { type: "field", field: "intern.fullName", label: "Intern:" },
-      { type: "field", field: "week.label", label: "Week:" },
-      { type: "field", field: "totals.hours", label: "Total hours:" },
-      {
-        type: "table",
-        repeat: "weekly.days",
-        columns: [
-          { header: "Date", field: "day.date" },
-          { header: "Title", field: "day.title" },
-          { header: "Activities", field: "day.activities" },
-          { header: "Hours", field: "day.hours" },
-          { header: "Attachments", field: "day.attachmentNames" },
-        ],
-      },
-      { type: "field", field: "signature.internLabel", label: "Signature:" },
-      { type: "field", field: "signature.instructorLabel", label: "Instructor:" },
-    ],
-  };
-  return validateDocumentLayout("WEEKLY_ACCOMPLISHMENT", layout);
-}
-
 async function sha256(bytes: Uint8Array): Promise<string> {
   const copy = Uint8Array.from(bytes);
   const digest = await crypto.subtle.digest("SHA-256", copy.buffer as ArrayBuffer);
@@ -612,7 +560,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 
 async function renderWeeklyPdf(
   environment: WeeklyEnvironment,
-  membership: MembershipRow,
+  membership: InternReportMembership,
   weekStart: string,
   sources: AttendanceSnapshot[],
 ) {
@@ -623,10 +571,15 @@ async function renderWeeklyPdf(
     WHERE f.classroom_id = ? AND f.type = 'WEEKLY_ACCOMPLISHMENT' AND v.state = 'PUBLISHED'
     LIMIT 1
   `).bind(membership.classroomId).first<{ versionId: string; layoutJson: string }>();
-  const formatVersionId = formatRow?.versionId ?? null;
-  const layout = formatRow
-    ? validateDocumentLayout("WEEKLY_ACCOMPLISHMENT", JSON.parse(formatRow.layoutJson))
-    : defaultWeeklyLayout();
+  if (!formatRow) {
+    throw new RequestError(
+      409,
+      "DOCUMENT_FORMATS_NOT_PUBLISHED",
+      "Your instructor must publish the Weekly Accomplishment Report format in Classroom Settings before you can generate or submit a weekly report.",
+    );
+  }
+  const formatVersionId = formatRow.versionId;
+  const layout = validateDocumentLayout("WEEKLY_ACCOMPLISHMENT", JSON.parse(formatRow.layoutJson));
   const eligible = sources.filter(isSaved);
   const totalMinutes = eligible.reduce((total, row) => total + (row.minutes ?? 0), 0);
   const imageAttachments = eligible.flatMap((row) => row.attachments)
@@ -639,6 +592,7 @@ async function renderWeeklyPdf(
     throw weeklyError("WEEKLY_IMAGE_LIMIT_EXCEEDED", "Attached images exceed the 10 MB PDF limit. Remove some images and generate the PDF again.", 413);
   }
   const inlineImages = new Map<string, DocumentInlineImage>();
+  const driveTokens: DriveTokenCache = new Map();
   for (const attachment of imageAttachments) {
     if (
       attachment.category !== "DAILY_REPORT_ATTACHMENT"
@@ -648,7 +602,9 @@ async function renderWeeklyPdf(
     ) {
       throw weeklyError("WEEKLY_ATTACHMENT_UNAVAILABLE", "An attached image could not be verified.", 503);
     }
-    const object = await environment.FILES.get(attachment.storageKey);
+    const object = isDriveKey(attachment.storageKey)
+      ? await readDriveImage(environment, attachment.storageKey, attachment.ownerUserId, attachment.mimeType, attachment.sizeBytes, attachment.checksum, driveTokens)
+      : await environment.FILES.get(attachment.storageKey);
     if (
       !object
       || object.size !== attachment.sizeBytes
@@ -695,6 +651,9 @@ async function renderWeeklyPdf(
       })),
     },
   };
+  if (inlineImages.size && !layout.blocks.some(block => block.type === "table" && block.repeat === "weekly.days" && block.columns.some(column => column.field === "day.attachmentNames"))) {
+    layout.blocks.push({type:"table", repeat:"weekly.days", columns:[{header:"Date",field:"day.date"},{header:"Daily images",field:"day.attachmentNames"}]});
+  }
   const pdf = await renderDocumentPdf(layout, data, async (assetId) => {
     const row = await environment.DB.prepare(`
       SELECT owner_user_id AS ownerUserId, storage_key AS storageKey,
@@ -767,7 +726,7 @@ export async function generateInternWeeklyReport(
       idempotencyKey: "A generation request key is required.",
     });
   }
-  const membership = await getMembership(environment.DB, actor.userId, true);
+  const membership = await getInternReportMembership(environment.DB, actor.userId, true);
   const existing = await existingVersionByIdempotency(environment.DB, membership.id, input.weekStart, input.idempotencyKey);
   if (existing) {
     return {
@@ -782,6 +741,11 @@ export async function generateInternWeeklyReport(
       idempotentReplay: true,
     };
   }
+  await requirePublishedClassroomDocumentFormats(
+    environment.DB,
+    membership.classroomId,
+    WEEKLY_FORMAT_TYPES,
+  );
   const state = await readinessForMembership(environment.DB, membership, input.weekStart);
   if (!state.summary.ready) {
     if (state.summary.required === 0) throw weeklyError("NO_ELIGIBLE_DAYS", "This week has no DTR dates to report.");
@@ -995,7 +959,8 @@ export async function queueInternWeeklyReportGeneration(
       idempotencyKey: "A generation request key is required.",
     });
   }
-  const membership = await getMembership(database, actor.userId, true);
+  const membership = await getInternReportMembership(database, actor.userId, true);
+  await requirePublishedClassroomDocumentFormats(database, membership.classroomId, WEEKLY_FORMAT_TYPES);
   const state = await readinessForMembership(database, membership, input.weekStart);
   if (!state.summary.ready) {
     if (state.summary.required === 0) throw weeklyError("NO_ELIGIBLE_DAYS", "This week has no DTR dates to report.");
@@ -1111,14 +1076,15 @@ export async function getInternWeeklyReportGenerationJob(
 }
 
 export async function submitInternWeeklyReport(
-  database: D1Database,
+  environment: WeeklyEnvironment,
   actor: AuthenticatedActor,
   reportId: string,
   input: { versionId: string; expectedVersion: number; idempotencyKey: string },
   requestId?: string,
 ) {
+  const database = environment.DB;
   requireRole(actor, "INTERN");
-  const membership = await getMembership(database, actor.userId, false);
+  const membership = await getInternReportMembership(database, actor.userId, false);
   const replay = await database.prepare(`
     SELECT id, version_no AS versionNo, review_status AS reviewStatus, submitted_at AS submittedAt
     FROM weekly_report_versions
@@ -1130,10 +1096,16 @@ export async function submitInternWeeklyReport(
   if (replay?.reviewStatus === "SUBMITTED") {
     return { reportId, versionId: replay.id, versionNo: replay.versionNo, status: "SUBMITTED", submittedAt: replay.submittedAt, idempotentReplay: true };
   }
+  if (!await hasActiveDriveConnection(environment, actor.userId)) {
+    throw weeklyError("DRIVE_CONNECTION_REQUIRED", "Connect Google Drive before submitting this weekly report.");
+  }
 
+  const active = await getInternReportMembership(database, actor.userId, true);
+  if (active.id !== membership.id) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   const current = await database.prepare(`
     SELECT w.version, w.status, w.week_start AS weekStart,
       w.current_version_id AS currentVersionId,
+      v.format_version_id AS formatVersionId,
       v.source_fingerprint AS sourceFingerprint, v.review_status AS reviewStatus,
       v.generation_state AS generationState, v.version_no AS versionNo
     FROM weekly_accomplishment_reports w
@@ -1141,28 +1113,50 @@ export async function submitInternWeeklyReport(
     WHERE w.id = ? AND w.membership_id = ? AND v.id = ?
     LIMIT 1
   `).bind(reportId, membership.id, input.versionId).first<{
-    version: number; status: string; weekStart: string; currentVersionId: string; sourceFingerprint: string | null;
+    version: number; status: string; weekStart: string; currentVersionId: string; formatVersionId: string | null;
+    sourceFingerprint: string | null;
     reviewStatus: string | null; generationState: string; versionNo: number;
   }>();
   if (!current) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   if (current.version !== input.expectedVersion) throw weeklyError("WEEKLY_REPORT_VERSION_CONFLICT", "The weekly report changed. Reload it before submitting.");
   if (!["GENERATED", "NEEDS_REVISION"].includes(current.status)) throw weeklyError("WEEKLY_REPORT_LOCKED", "This report cannot be submitted in its current state.");
   if (current.generationState !== "READY" || current.reviewStatus !== null) throw weeklyError("WEEKLY_REPORT_VERSION_INVALID", "This PDF version cannot be submitted.");
-
-  const readiness = await readinessForMembership(database, membership, current.weekStart);
-  if (readiness.sourceFingerprint !== current.sourceFingerprint) {
-    throw weeklyError("WEEK_SOURCE_STALE", "Daily accomplishments changed after this PDF was generated. Generate a new version.");
+  await requirePublishedClassroomDocumentFormats(database, membership.classroomId, WEEKLY_FORMAT_TYPES);
+  if (!current.formatVersionId) {
+    throw weeklyError(
+      "DOCUMENT_FORMATS_NOT_PUBLISHED",
+      "This report was generated before the required formats were published. Generate a new version before submitting.",
+    );
   }
+
+  const snapshot = await sourceSnapshot(database, membership.id, current.weekStart);
+  if (await fingerprint(snapshot) !== current.sourceFingerprint) throw weeklyError("WEEK_SOURCE_STALE", "Daily accomplishments changed after this PDF was generated. Generate a new version.");
+  const driveTokens: DriveTokenCache = new Map();
+  for (const day of snapshot.filter(isSaved)) {
+    for (const file of day.attachments.filter(file => isDriveKey(file.storageKey))) {
+      if (file.ownerUserId !== actor.userId || file.parentId !== day.attendanceId || file.category !== "DAILY_REPORT_ATTACHMENT") {
+        throw weeklyError("WEEKLY_ATTACHMENT_UNAVAILABLE", "A daily image could not be verified.");
+      }
+      try {
+        await readDriveImage(environment, file.storageKey, actor.userId, file.mimeType, file.sizeBytes, file.checksum, driveTokens);
+      } catch (error) {
+        if (error instanceof RequestError) throw new RequestError(error.status, error.code, day.date + " (" + file.originalName + "): " + error.message);
+        throw error;
+      }
+    }
+  }
+  await getInternWeeklyReportPdf(environment, actor, reportId, input.versionId);
   const timestamp = new Date().toISOString();
   const version = await database.prepare(`
     SELECT version_no AS versionNo FROM weekly_report_versions WHERE id = ? AND weekly_report_id = ?
   `).bind(input.versionId, reportId).first<{ versionNo: number }>();
   const results = await database.batch([
+    sourceGuardStatement(database, reportId, membership.id, current.weekStart, input.expectedVersion, sourceJson(snapshot), snapshot.length),
     database.prepare(`
       UPDATE weekly_accomplishment_reports
       SET status = 'SUBMITTED', submitted_at = ?, latest_submitted_version_id = ?,
         reviewed_by = NULL, reviewed_at = NULL, feedback = NULL, version = version + 1
-      WHERE id = ? AND membership_id = ? AND version = ? AND current_version_id = ?
+      WHERE changes() = 1 AND id = ? AND membership_id = ? AND version = ? AND current_version_id = ?
         AND status IN ('GENERATED', 'NEEDS_REVISION')
         AND EXISTS (SELECT 1 FROM weekly_report_versions WHERE id = ? AND review_status IS NULL AND generation_state = 'READY')
     `).bind(timestamp, input.versionId, reportId, membership.id, input.expectedVersion, input.versionId, input.versionId),
@@ -1194,7 +1188,7 @@ export async function submitInternWeeklyReport(
       requestId: requestId ?? null,
     }), timestamp, input.versionId),
   ]);
-  if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
+  if (results[1]?.meta.changes !== 1 || results[2]?.meta.changes !== 1) {
     throw weeklyError("WEEKLY_REPORT_VERSION_CONFLICT", "The weekly report changed before submission. Refresh and try again.");
   }
   return {
@@ -1214,7 +1208,7 @@ export async function getInternWeeklyReportPdf(
   versionId: string,
 ) {
   requireRole(actor, "INTERN");
-  const membership = await getMembership(environment.DB, actor.userId, false);
+  const membership = await getInternReportMembership(environment.DB, actor.userId, false);
   const version = await environment.DB.prepare(`
     SELECT v.generated_file_id AS fileId, f.storage_key AS storageKey,
       f.original_name AS originalName, f.mime_type AS mimeType,
@@ -1259,7 +1253,7 @@ export async function updateInternWeeklyAutoSubmit(
   requestId?: string,
 ) {
   requireRole(actor, "INTERN");
-  const membership = await getMembership(database, actor.userId, true);
+  const membership = await getInternReportMembership(database, actor.userId, true);
   const timestamp = new Date().toISOString();
   const result = await database.batch([
     database.prepare(`
@@ -1278,7 +1272,7 @@ export async function updateInternWeeklyAutoSubmit(
 
 export async function getInternWeeklyAutoSubmit(database: D1Database, actor: AuthenticatedActor) {
   requireRole(actor, "INTERN");
-  const membership = await getMembership(database, actor.userId, true);
+  const membership = await getInternReportMembership(database, actor.userId, true);
   return { membershipId: membership.id, weeklyAutoSubmitEnabled: Boolean(membership.autoSubmitEnabled) };
 }
 

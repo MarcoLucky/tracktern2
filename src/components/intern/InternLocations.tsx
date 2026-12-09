@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { Alert, Card, Input } from "@/components/shared/controls";
-import { Button } from "@/components/shared/button";
+import { BackIcon, Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { LocationMap, type MapPoint } from "@/components/shared/LocationMap";
 
@@ -275,7 +275,17 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
       onClose={() => { if (!saving) { setConfirmSaveOpen(false); setError(""); } }}
       actions={
         <>
-          <Button type="button" variant="secondary" disabled={saving} onClick={() => { setConfirmSaveOpen(false); setError(""); }}>Go back</Button>
+          <Button
+            aria-label="Go back"
+            className="size-10 px-0 py-0"
+            disabled={saving}
+            title="Go back"
+            type="button"
+            variant="secondary"
+            onClick={() => { setConfirmSaveOpen(false); setError(""); }}
+          >
+            <BackIcon />
+          </Button>
           <Button type="button" loading={saving} disabled={!chosenSlot || !point || !companyName.trim()} onClick={() => void savePin()}>
             Save location permanently
           </Button>

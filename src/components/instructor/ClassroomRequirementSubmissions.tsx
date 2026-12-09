@@ -5,7 +5,7 @@ import { ApiError, apiRequest } from "@/shared/api-client";
 import { formatDate, formatDateTime, formatTime } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, EmptyState, Pagination, StatusBadge, Table, Textarea } from "@/components/shared/controls";
-import { Button, ButtonLink } from "@/components/shared/button";
+import { BackIcon, Button, ButtonLink } from "@/components/shared/button";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { PrivateFilePreviewCard } from "@/components/shared/PrivateFilePreviewCard";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
@@ -171,10 +171,13 @@ export function ClassroomRequirementSubmissions({
   return (
     <section className="space-y-5">
       <ButtonLink
+        aria-label="Back to requirements"
+        className="size-10 px-0 py-0"
         variant="secondary"
         href={`/instructor/classrooms/${encodeURIComponent(classroomId)}?section=requirements`}
+        title="Back to requirements"
       >
-        Back to requirements
+        <BackIcon />
       </ButtonLink>
 
       <div className="flex flex-wrap items-start justify-between gap-3">

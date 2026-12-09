@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table, Textarea } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
@@ -35,12 +35,12 @@ export function ClassroomAttendance({
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [date, setDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const selectedDateRef = useRef<string | null>(null);
   const [status, setStatus] = useState("");
-  const [appliedFilters, setAppliedFilters] = useState<{ search?: string; dateFrom?: string; dateTo?: string; status?: string }>({});
+  const [appliedFilters, setAppliedFilters] = useState<{ search?: string; date?: string; status?: string }>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [filterValidationError, setFilterValidationError] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [reviewTarget, setReviewTarget] = useState<InstructorAttendanceRecordDto | null>(null);
@@ -53,8 +53,8 @@ export function ClassroomAttendance({
     setLoadError("");
     const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
     if (appliedFilters.search) params.set("search", appliedFilters.search);
-    if (appliedFilters.dateFrom) params.set("dateFrom", appliedFilters.dateFrom);
-    if (appliedFilters.dateTo) params.set("dateTo", appliedFilters.dateTo);
+    const requestedDate = appliedFilters.date ?? (mode === "history" ? selectedDateRef.current ?? undefined : undefined);
+    if (requestedDate) params.set("date", requestedDate);
     if (appliedFilters.status) params.set("status", appliedFilters.status);
     if (mode === "corrections") params.set("correctionsOnly", "true");
     try {
@@ -64,6 +64,10 @@ export function ClassroomAttendance({
       setRecords(response.data);
       setPagination(response.meta?.pagination ?? EMPTY_PAGINATION);
       setSummary(response.meta?.summary ?? EMPTY_SUMMARY);
+      const responseSelectedDate = response.meta?.selectedDate ?? requestedDate ?? null;
+      selectedDateRef.current = responseSelectedDate;
+      setSelectedDate(responseSelectedDate);
+      setDate(appliedFilters.date ?? (mode === "history" ? responseSelectedDate ?? "" : ""));
     } catch (error) {
       setLoadError(errorMessage(error));
     } finally {
@@ -74,16 +78,11 @@ export function ClassroomAttendance({
   useEffect(() => { void load(); }, [load]);
 
   function commitFilters() {
-    if (dateFrom && dateTo && dateFrom > dateTo) {
-      setFilterValidationError("From date must be on or before the To date.");
-      return;
-    }
-    setFilterValidationError("");
+    if (!date) selectedDateRef.current = null;
     setPage(1);
     setAppliedFilters({
       search: search.trim() || undefined,
-      dateFrom: dateFrom || undefined,
-      dateTo: dateTo || undefined,
+      date: date || undefined,
       status: status || undefined,
     });
     setFiltersOpen(false);
@@ -96,28 +95,24 @@ export function ClassroomAttendance({
 
   function openFilters() {
     setSearch(appliedFilters.search ?? "");
-    setDateFrom(appliedFilters.dateFrom ?? "");
-    setDateTo(appliedFilters.dateTo ?? "");
+    setDate(appliedFilters.date ?? selectedDate ?? "");
     setStatus(appliedFilters.status ?? "");
-    setFilterValidationError("");
     setFiltersOpen(true);
   }
 
   function discardFilters() {
     setSearch(appliedFilters.search ?? "");
-    setDateFrom(appliedFilters.dateFrom ?? "");
-    setDateTo(appliedFilters.dateTo ?? "");
+    setDate(appliedFilters.date ?? selectedDate ?? "");
     setStatus(appliedFilters.status ?? "");
-    setFilterValidationError("");
     setFiltersOpen(false);
   }
 
   function clearFilters() {
     setSearch("");
-    setDateFrom("");
-    setDateTo("");
+    setDate("");
+    setSelectedDate(null);
+    selectedDateRef.current = null;
     setStatus("");
-    setFilterValidationError("");
     setPage(1);
     setAppliedFilters({});
     setFiltersOpen(false);
@@ -162,7 +157,7 @@ export function ClassroomAttendance({
     { label: "Today's Time Out", value: summary.todayTimeOut },
     { label: "On Duty Now", value: summary.onDutyNow },
   ];
-  const appliedFilterCount = [appliedFilters.search, appliedFilters.dateFrom, appliedFilters.dateTo, appliedFilters.status]
+  const appliedFilterCount = [appliedFilters.search, appliedFilters.date ?? (mode === "history" ? selectedDate ?? undefined : undefined), appliedFilters.status]
     .filter(Boolean).length;
 
   return (
@@ -176,7 +171,9 @@ export function ClassroomAttendance({
             <p className="mt-2 text-sm text-slate-700">
               {mode === "corrections"
                 ? "Review correction requests for attendance records in this classroom."
-                : "Attendance history for Interns enrolled in this classroom."}
+                : selectedDate
+                  ? `Showing attendance records for ${formatDate(selectedDate)}.`
+                  : "Attendance history for Interns enrolled in this classroom."}
             </p>
           </div>
         </div>
@@ -194,10 +191,9 @@ export function ClassroomAttendance({
           ))}
         </div>
       )}
-      <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[1.2fr_1fr_1fr_1fr_auto_auto]" onSubmit={applyFilters}>
+      <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[1.2fr_1fr_1fr_auto_auto]" onSubmit={applyFilters}>
         <Input label="Search Intern or ID" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-        <Input label="From date" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
-        <Input label="To date" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+        <Input label="Date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         <Select label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">All statuses</option>
           <option value="OPEN">Open</option>
@@ -207,7 +203,6 @@ export function ClassroomAttendance({
         <Button type="submit" variant="primary">Apply filters</Button>
         <Button type="button" variant="ghost" onClick={clearFilters}>Clear</Button>
       </form>
-      {filterValidationError && <p className="text-sm text-red-700" role="alert">{filterValidationError}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
         <p className="text-sm text-slate-600" aria-live="polite">
           {appliedFilterCount ? `${appliedFilterCount} filter${appliedFilterCount === 1 ? "" : "s"} applied` : "No filters applied"}
@@ -224,7 +219,7 @@ export function ClassroomAttendance({
       <Dialog
         open={filtersOpen}
         title="Filter attendance"
-        description="Choose filters and save to refresh the records."
+        description="Choose a date and other filters, then save to refresh the records."
         className="max-sm:mb-0 max-sm:mt-auto max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none"
         onClose={discardFilters}
         actions={
@@ -236,16 +231,14 @@ export function ClassroomAttendance({
       >
         <div className="space-y-4">
           <Input label="Search Intern or ID" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-          <Input label="From date" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
-          <Input label="To date" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+          <Input label="Date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           <Select label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="">All statuses</option>
             <option value="OPEN">Open</option>
             <option value="COMPLETE">Complete</option>
             <option value="FLAGGED">Flagged</option>
           </Select>
-          {filterValidationError && <p className="text-sm text-red-700" role="alert">{filterValidationError}</p>}
-          <Button type="button" variant="ghost" onClick={() => { setSearch(""); setDateFrom(""); setDateTo(""); setStatus(""); setFilterValidationError(""); }}>
+          <Button type="button" variant="ghost" onClick={() => { setSearch(""); setDate(""); setStatus(""); }}>
             Clear filters
           </Button>
         </div>
@@ -259,10 +252,12 @@ export function ClassroomAttendance({
         </Alert>
       ) : pagination.total === 0 ? (
         <EmptyState
-          title={mode === "corrections" ? "No DTR corrections" : "No attendance records yet"}
+          title={mode === "corrections" ? "No DTR corrections" : selectedDate ? "No records for this date" : "No attendance records yet"}
           description={mode === "corrections"
             ? "Correction requests for this classroom will appear here."
-            : "DTR entries for this classroom will appear here after Interns record attendance."}
+            : selectedDate
+              ? `No DTR entries were recorded on ${formatDate(selectedDate)}.`
+              : "DTR entries for this classroom will appear here after Interns record attendance."}
         />
       ) : records.length === 0 ? (
         <EmptyState title="No records on this page" description="Choose another page or adjust the filters." />

@@ -475,6 +475,8 @@ describe("shared attendance service", () => {
     const firstPage = await listInstructorAttendance(database, instructorActor, "seed-classroom-0001", {
       page: 1,
       pageSize: 2,
+      dateFrom: "0001-01-01",
+      dateTo: "9999-12-31",
     }, "Asia/Manila");
     expect(firstPage.records).toHaveLength(2);
     expect(firstPage.pagination.total).toBeGreaterThanOrEqual(5);
@@ -485,6 +487,32 @@ describe("shared attendance service", () => {
       page: 1,
       pageSize: 20,
     }, "Asia/Manila")).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+
+  it("defaults Instructor DTR history to the latest date and supports exact-date filtering", async () => {
+    const latestDateRow = await database.prepare(`
+      SELECT MAX(a.attendance_date) AS latest_date
+      FROM attendance_records a
+      INNER JOIN classroom_memberships m ON m.id = a.membership_id
+      WHERE m.classroom_id = ?
+    `).bind("seed-classroom-0001").first<{ latest_date: string | null }>();
+    expect(latestDateRow?.latest_date).toBeTruthy();
+
+    const defaultHistory = await listInstructorAttendance(database, instructorActor, "seed-classroom-0001", {
+      page: 1,
+      pageSize: 20,
+    }, "Asia/Manila");
+    expect(defaultHistory.selectedDate).toBe(latestDateRow?.latest_date);
+    expect(defaultHistory.records.length).toBeGreaterThan(0);
+    expect(defaultHistory.records.every((record) => record.attendanceDate === latestDateRow?.latest_date)).toBe(true);
+
+    const exactDate = await listInstructorAttendance(database, instructorActor, "seed-classroom-0001", {
+      page: 1,
+      pageSize: 20,
+      date: latestDateRow!.latest_date!,
+    }, "Asia/Manila");
+    expect(exactDate.selectedDate).toBe(latestDateRow?.latest_date);
+    expect(exactDate.records.every((record) => record.attendanceDate === latestDateRow?.latest_date)).toBe(true);
   });
 
   it("returns only records with correction requests in the Instructor correction queue", async () => {

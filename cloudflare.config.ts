@@ -48,6 +48,10 @@ function rateLimitNamespace(environment: DeploymentEnvironment, group: "auth" | 
 export default defineConfig(({ mode }) => {
   const environment = deploymentEnvironment(mode);
   const resources = environmentResources(environment);
+  const drivePrefix = environment === "staging" ? "TERNSKOOL_STAGING" : "TERNSKOOL_PRODUCTION";
+  const driveRedirect = process.env[`${drivePrefix}_GOOGLE_DRIVE_REDIRECT_URI`] ?? "";
+  const driveEnabled = process.env[`${drivePrefix}_GOOGLE_DRIVE_ENABLED`] === "true";
+  if (environment !== "local" && driveEnabled && !driveRedirect) throw new Error("Configure the Drive callback before enabling uploads.");
 
   return {
     worker: defineWorker({
@@ -101,6 +105,18 @@ export default defineConfig(({ mode }) => {
         GOOGLE_CALLBACK_URL: bindings.text(googleCallbackUrl(environment)),
         HEALTH_CHECK_TOKEN: bindings.secret(),
         SESSION_JWT_SECRET: bindings.secret(),
+        ...(environment === "local" ? {
+          GOOGLE_DRIVE_ENABLED: bindings.secret(),
+          GOOGLE_DRIVE_REDIRECT_URI: bindings.secret(),
+        } : {
+          GOOGLE_DRIVE_ENABLED: bindings.text(driveEnabled ? "true" : "false"),
+          GOOGLE_DRIVE_REDIRECT_URI: bindings.text(driveRedirect),
+        }),
+        ...(environment === "local" || driveRedirect ? {
+          GOOGLE_DRIVE_CLIENT_ID: bindings.secret(),
+          GOOGLE_DRIVE_CLIENT_SECRET: bindings.secret(),
+          GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY: bindings.secret(),
+        } : {}),
         GOOGLE_CLIENT_ID: bindings.secret(),
         GOOGLE_CLIENT_SECRET: bindings.secret(),
         RESEND_API_KEY: bindings.secret(),

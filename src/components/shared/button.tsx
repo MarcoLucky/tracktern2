@@ -14,6 +14,14 @@ const buttonVariants = {
 
 const buttonBaseClass = "inline-flex min-h-10 max-w-full items-center justify-center whitespace-normal rounded-lg px-4 py-2 text-center text-sm font-semibold shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
 
+export function BackIcon() {
+  return (
+    <svg aria-hidden="true" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
+      <path d="M19 12H5m7 7-7-7 7-7" />
+    </svg>
+  );
+}
+
 export function Button({
   loading = false,
   children,

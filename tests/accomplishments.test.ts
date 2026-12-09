@@ -16,6 +16,7 @@ import {
   reviewWeeklyAccomplishment,
 } from "../src/server/accomplishments/service";
 import {
+  generateInternWeeklyReport,
   getInternWeeklyReadiness,
   getInternWeeklyReportPdf,
   getInternWeeklyReportGenerationJob,
@@ -25,10 +26,18 @@ import {
   weeklyReportDueDate,
 } from "../src/server/accomplishments/weekly-service";
 import {
+  publishClassroomDocumentFormat,
+  saveClassroomDocumentFormat,
+} from "../src/server/documents/service";
+import {
   processWeeklyAutoSubmissions,
   processWeeklyReportGenerationJobs,
 } from "../src/server/accomplishments/weekly-workers";
-import { downloadFile } from "../src/server/files/service";
+import { generateInternMonthlyDtrPdf } from "../src/server/attendance/monthly-dtr";
+import { connectMockDrive } from "./helpers/mock-drive";
+import { disconnectDrive } from "../src/server/drive/connection";
+import { readDriveImage, reserveDriveObject } from "../src/server/drive/storage";
+import { completeUpload, createUploadIntent, uploadIntentContent, downloadFile } from "../src/server/files/service";
 
 const createdAt = "2026-11-19T00:00:00.000Z";
 const instructorA = actor("accomplishments-instructor-a", "INSTRUCTOR");
@@ -161,6 +170,55 @@ async function insertDailyAttachment(id: string, ownerUserId: string, parentId: 
   `).bind(id, ownerUserId, `daily/${id}`, parentId, "c".repeat(64), createdAt).run();
 }
 
+async function publishRequiredFormats() {
+  const formats = [
+    {
+      type: "MONTHLY_DTR" as const,
+      layout: {
+        pageSize: "LETTER" as const,
+        margin: 48,
+        blocks: [{ type: "field" as const, field: "month.label", label: "Month:" }],
+      },
+    },
+    {
+      type: "WEEKLY_ACCOMPLISHMENT" as const,
+      layout: {
+        pageSize: "LETTER" as const,
+        margin: 48,
+        blocks: [
+          { type: "heading" as const, level: 1 as const, text: "Weekly report" },
+          { type: "field" as const, field: "week.label", label: "Week:" },
+          {
+            type: "table" as const,
+            repeat: "weekly.days" as const,
+            columns: [
+              { header: "Date", field: "day.date" },
+              { header: "Activities", field: "day.activities" },
+            ],
+          },
+        ],
+      },
+    },
+  ];
+  for (const format of formats) {
+    const saved = await saveClassroomDocumentFormat(
+      database,
+      instructorA,
+      "accomplishments-class-a",
+      format.type,
+      format.layout,
+    );
+    if (!saved.draft) throw new Error(`The ${format.type} format draft was not created.`);
+    await publishClassroomDocumentFormat(
+      database,
+      instructorA,
+      "accomplishments-class-a",
+      format.type,
+      saved.draft.id,
+    );
+  }
+}
+
 describe("private daily accomplishment records", () => {
   beforeAll(async () => {
     const platform = await createLocalBindings();
@@ -180,6 +238,59 @@ describe("private daily accomplishment records", () => {
 
   afterAll(async () => {
     if (dispose) await dispose();
+  });
+
+  it("switches the active Drive account while retaining previous-account image access", async ({ onTestFinished }) => {
+    const drive = await connectMockDrive(database, internB);
+    onTestFinished(drive.restore);
+    const storageKey = "drive/previous-account-image";
+    const remoteId = crypto.randomUUID();
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const checksumBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const checksum = Array.from(checksumBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    drive.files.set(remoteId, {
+      id: remoteId,
+      mimeType: "image/jpeg",
+      size: String(bytes.length),
+      trashed: false,
+      ownedByMe: true,
+      shared: false,
+      parents: ["previous-folder"],
+      appProperties: { ternskoolUpload: "previous-account-image" },
+      sha256Checksum: checksum,
+    });
+    drive.media.set(remoteId, bytes);
+    await database.prepare(`
+      INSERT INTO drive_objects (storage_key, owner, subject, remote_id, checksum, parent_id)
+      VALUES (?, ?, 'fixture-subject', ?, ?, 'previous-folder')
+    `).bind(storageKey, internB.userId, remoteId, checksum).run();
+
+    await expect(drive.authorizeAccount("new-fixture-subject", "new@example.invalid", true))
+      .resolves.toMatchObject({ switched: true, email: "new@example.invalid" });
+    const previous = await database.prepare(`
+      SELECT subject, email, credential FROM drive_connection_history WHERE user_id = ?
+    `).bind(internB.userId).first<{ subject: string; email: string; credential: string }>();
+    expect(previous).toMatchObject({ subject: "fixture-subject", email: "test@example.invalid" });
+    expect(previous?.credential).toMatch(/^v1\./);
+
+    const restored = await readDriveImage(drive.env, storageKey, internB.userId, "image/jpeg", bytes.length, checksum);
+    expect(Array.from(restored.body)).toEqual(Array.from(bytes));
+    const futureKey = "drive/future-account-image";
+    await reserveDriveObject(drive.env, futureKey, internB.userId);
+    const future = await database.prepare("SELECT subject FROM drive_objects WHERE storage_key = ?")
+      .bind(futureKey).first<{ subject: string }>();
+    expect(future?.subject).toBe("new-fixture-subject");
+
+    drive.setStorageQuota("100", "100");
+    await expect(drive.authorizeAccount("full-storage-subject", "full@example.invalid", true))
+      .rejects.toMatchObject({ code: "DRIVE_STORAGE_FULL" });
+    const active = await database.prepare("SELECT subject FROM drive_connections WHERE user_id = ?")
+      .bind(internB.userId).first<{ subject: string }>();
+    expect(active?.subject).toBe("new-fixture-subject");
+
+    drive.setStorageQuota(null, null);
+    await expect(drive.authorizeAccount("unknown-quota-subject", "unknown@example.invalid", true))
+      .resolves.toMatchObject({ switched: true, email: "unknown@example.invalid" });
   });
 
   it("shows DTR-derived calendar states and keeps daily history private to its Intern", async () => {
@@ -559,7 +670,119 @@ describe("private daily accomplishment records", () => {
       .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
   });
 
-  it("writes an idempotent generation outbox job and keeps submission explicit", async () => {
+  it("blocks weekly report generation until its format is published, independently of Monthly DTR", async () => {
+    const readiness = await getInternWeeklyReadiness(database, internA, "2026-11-23");
+    expect(readiness.missingDocumentFormats).toEqual(["WEEKLY_ACCOMPLISHMENT"]);
+    const input = {
+      weekStart: "2026-11-23",
+      expectedVersion: 0,
+      expectedSourceFingerprint: "0".repeat(64),
+      idempotencyKey: "70b450c0-e2e1-46fb-a29c-3175d7a8a133",
+    };
+
+    await expect(queueInternWeeklyReportGeneration(database, internA, input))
+      .rejects.toMatchObject({ status: 409, code: "DOCUMENT_FORMATS_NOT_PUBLISHED" });
+    await expect(generateInternWeeklyReport(environment, internA, {
+      ...input,
+      idempotencyKey: "28a7f2a0-75c4-4643-91b5-b9fc6ec055af",
+    })).rejects.toMatchObject({ status: 409, code: "DOCUMENT_FORMATS_NOT_PUBLISHED" });
+
+    await publishRequiredFormats();
+    expect((await getInternWeeklyReadiness(database, internA, "2026-11-23")).missingDocumentFormats).toEqual([]);
+    const monthlyFormat = await database.prepare(`
+      SELECT id, published_version_id AS publishedVersionId
+      FROM document_formats
+      WHERE classroom_id = 'accomplishments-class-a' AND type = 'MONTHLY_DTR'
+    `).first<{ id: string; publishedVersionId: string }>();
+    if (!monthlyFormat) throw new Error("The published Monthly DTR format is missing.");
+    await database.prepare("UPDATE document_formats SET published_version_id = NULL WHERE id = ?")
+      .bind(monthlyFormat.id).run();
+    try {
+      const monthlyUnpublishedReadiness = await getInternWeeklyReadiness(database, internA, "2026-11-23");
+      expect(monthlyUnpublishedReadiness.missingDocumentFormats).toEqual([]);
+      await expect(queueInternWeeklyReportGeneration(database, internA, {
+        ...input,
+        expectedSourceFingerprint: monthlyUnpublishedReadiness.sourceFingerprint,
+        idempotencyKey: "ffdd746c-0400-472c-929a-436a612c6b21",
+      })).resolves.toMatchObject({ state: "QUEUED" });
+    } finally {
+      await database.prepare("UPDATE document_formats SET published_version_id = ? WHERE id = ?")
+        .bind(monthlyFormat.publishedVersionId, monthlyFormat.id).run();
+    }
+  });
+
+  it("generates a queued weekly PDF when Monthly DTR is unpublished", async () => {
+    const attendanceId = "weekly-format-race-attendance";
+    await insertAttendance(attendanceId, "2026-12-14", "COMPLETE");
+    await saveInternDailyAccomplishment(database, internA, {
+      attendanceId,
+      title: "Work for the week",
+      activities: "Saved before queued generation.",
+      attachmentIds: [],
+      idempotencyKey: "4e2eb95f-4efb-4eaf-8f36-c2f61f3e878f",
+    });
+    const readiness = await getInternWeeklyReadiness(database, internA, "2026-12-14");
+    const job = await queueInternWeeklyReportGeneration(database, internA, {
+      weekStart: "2026-12-14",
+      expectedVersion: 0,
+      expectedSourceFingerprint: readiness.sourceFingerprint,
+      idempotencyKey: "ef79d160-2b12-487d-a198-97659f831027",
+    });
+    const monthlyFormat = await database.prepare(`
+      SELECT id, published_version_id AS publishedVersionId
+      FROM document_formats
+      WHERE classroom_id = 'accomplishments-class-a' AND type = 'MONTHLY_DTR'
+    `).first<{ id: string; publishedVersionId: string }>();
+    if (!monthlyFormat) throw new Error("The published Monthly DTR format is missing.");
+
+    try {
+      await database.prepare("UPDATE document_formats SET published_version_id = NULL WHERE id = ?")
+        .bind(monthlyFormat.id).run();
+      await processWeeklyReportGenerationJobs(environment, 1, job.jobId);
+      await expect(getInternWeeklyReportGenerationJob(database, internA, job.jobId))
+        .resolves.toMatchObject({ state: "READY", failureCode: null });
+    } finally {
+      await database.prepare("UPDATE document_formats SET published_version_id = ? WHERE id = ?")
+        .bind(monthlyFormat.publishedVersionId, monthlyFormat.id).run();
+    }
+  }, 30_000);
+
+  it("requires Monthly DTR publication and allows Intern-only downloads without the weekly format", async () => {
+    const formats = await database.prepare(`
+      SELECT id, type, published_version_id AS publishedVersionId
+      FROM document_formats
+      WHERE classroom_id = 'accomplishments-class-a'
+    `).all<{ id: string; type: string; publishedVersionId: string }>();
+    const monthlyFormat = formats.results.find((format) => format.type === "MONTHLY_DTR");
+    const weeklyFormat = formats.results.find((format) => format.type === "WEEKLY_ACCOMPLISHMENT");
+    if (!monthlyFormat?.publishedVersionId || !weeklyFormat?.publishedVersionId) {
+      throw new Error("Both published classroom document formats are required for this test.");
+    }
+
+    await database.prepare("UPDATE document_formats SET published_version_id = NULL WHERE id = ?")
+      .bind(monthlyFormat.id).run();
+    try {
+      await expect(generateInternMonthlyDtrPdf(environment, internA, "2026-11"))
+        .rejects.toMatchObject({ status: 409, code: "DOCUMENT_FORMATS_NOT_PUBLISHED" });
+    } finally {
+      await database.prepare("UPDATE document_formats SET published_version_id = ? WHERE id = ?")
+        .bind(monthlyFormat.publishedVersionId, monthlyFormat.id).run();
+    }
+
+    await database.prepare("UPDATE document_formats SET published_version_id = NULL WHERE id = ?")
+      .bind(weeklyFormat.id).run();
+    try {
+      const pdf = await generateInternMonthlyDtrPdf(environment, internA, "2026-11");
+      expect(new TextDecoder().decode(pdf.slice(0, 4))).toBe("%PDF");
+      await expect(generateInternMonthlyDtrPdf(environment, instructorA, "2026-11"))
+        .rejects.toMatchObject({ status: 403 });
+    } finally {
+      await database.prepare("UPDATE document_formats SET published_version_id = ? WHERE id = ?")
+        .bind(weeklyFormat.publishedVersionId, weeklyFormat.id).run();
+    }
+  });
+
+  it("embeds mixed R2 and Drive sources and verifies Drive again before explicit submission", async ({ onTestFinished }) => {
     const attendanceId = "weekly-worker-attendance";
     await insertAttendance(attendanceId, "2026-11-23", "COMPLETE");
     const imageBytes = new Uint8Array(await readFile(new URL("../public/images/header.png", import.meta.url)));
@@ -577,11 +800,24 @@ describe("private daily accomplishment records", () => {
         size_bytes, checksum, category, scan_status, created_at
       ) VALUES (?, ?, ?, ?, 'daily-image.png', 'image/png', ?, ?, 'DAILY_REPORT_ATTACHMENT', 'NOT_SCANNED', ?)
     `).bind(imageFileId, internA.userId, imageStorageKey, attendanceId, imageBytes.byteLength, imageChecksum, createdAt).run();
+    const drive = await connectMockDrive(database, internA);
+    onTestFinished(drive.restore);
+    const runtime = { ...drive.env, FILES: environment.FILES };
+    const intent = await createUploadIntent(internA, runtime, {purpose:"DAILY_REPORT_ATTACHMENT",parentId:attendanceId,originalName:"evidence.png",mimeType:"IMAGE/PNG",sizeBytes:imageBytes.length});
+    await uploadIntentContent(internA, runtime, intent.id, new Request("https://localhost/upload",{method:"PUT",body:imageBytes}));
+    const driveAsset = await completeUpload(internA, runtime, intent.id);
+    const [remoteId] = drive.media.keys();
+    expect(drive.files.size).toBe(6);
+    expect(await environment.FILES.get("drive/" + intent.id)).toBeNull();
+    await expect(downloadFile(internB, runtime, driveAsset.id)).rejects.toMatchObject({status:404});
+    await expect(downloadFile(instructorA, runtime, driveAsset.id)).rejects.toMatchObject({status:404});
+    const rolledBack = await downloadFile(internA, {...runtime, GOOGLE_DRIVE_ENABLED:"false"}, driveAsset.id);
+    expect(new Uint8Array(await rolledBack.arrayBuffer())).toEqual(imageBytes);
     const saved = await saveInternDailyAccomplishment(database, internA, {
       attendanceId,
       title: "Work for the week",
       activities: "Completed a focused implementation task.",
-      attachmentIds: [imageFileId],
+      attachmentIds: [imageFileId, driveAsset.id],
       idempotencyKey: "581a0c44-254f-4ae3-9438-abc20155f70e",
     });
     const readiness = await getInternWeeklyReadiness(database, internA, "2026-11-23");
@@ -607,15 +843,15 @@ describe("private daily accomplishment records", () => {
 
     const weeklyImageDraw = vi.spyOn(PDFPage.prototype, "drawImage");
     try {
-      await processWeeklyReportGenerationJobs(environment, 1, queued.jobId);
+      await processWeeklyReportGenerationJobs(runtime, 1, queued.jobId);
       expect(weeklyImageDraw).toHaveBeenCalled();
     } finally {
       weeklyImageDraw.mockRestore();
     }
     const earlierJobAfterTargetedDispatch = await getInternWeeklyReportGenerationJob(database, internA, earlierJob.jobId);
     expect(earlierJobAfterTargetedDispatch.state).toBe("QUEUED");
-    await processWeeklyReportGenerationJobs(environment);
-    await processWeeklyReportGenerationJobs(environment);
+    await processWeeklyReportGenerationJobs(runtime);
+    await processWeeklyReportGenerationJobs(runtime);
     const job = await getInternWeeklyReportGenerationJob(database, internA, queued.jobId);
     expect(job).toMatchObject({ state: "READY", reportId: expect.any(String), versionId: expect.any(String) });
     await expect(getInternWeeklyReportGenerationJob(database, internB, queued.jobId))
@@ -678,8 +914,32 @@ describe("private daily accomplishment records", () => {
     const submissionAuditCount = await database.prepare(`
       SELECT COUNT(*) AS count FROM audit_logs WHERE entity_id = ? AND action = 'WEEKLY_REPORT_SUBMITTED'
     `).bind(job.reportId).first<{ count: number }>();
+    const remote = drive.files.get(remoteId)!;
+    remote.trashed = true;
+    const submit = () => submitInternWeeklyReport(runtime, internA, submitReportId, {
+      versionId: submitVersionId, expectedVersion: 1, idempotencyKey: "missing-drive-file",
+    });
+    await disconnectDrive(runtime, internA.userId);
+    await expect(submit()).rejects.toMatchObject({ code: "DRIVE_CONNECTION_REQUIRED" });
+    await drive.authorizeAccount("fixture-subject", "test@example.invalid");
+    const monthlyFormat = await database.prepare(`
+      SELECT id, published_version_id AS publishedVersionId
+      FROM document_formats
+      WHERE classroom_id = 'accomplishments-class-a' AND type = 'MONTHLY_DTR'
+    `).first<{ id: string; publishedVersionId: string }>();
+    if (!monthlyFormat) throw new Error("The published Monthly DTR format is missing.");
+    await database.prepare("UPDATE document_formats SET published_version_id = NULL WHERE id = ?")
+      .bind(monthlyFormat.id).run();
+    await expect(submit()).rejects.toMatchObject({ code: "DRIVE_SOURCE_UNAVAILABLE" });
+    await database.prepare("UPDATE document_formats SET published_version_id = ? WHERE id = ?")
+      .bind(monthlyFormat.publishedVersionId, monthlyFormat.id).run();
+    remote.trashed = false;
+    remote.sha256Checksum = "modified";
+    await expect(submit()).rejects.toMatchObject({code:"DRIVE_SOURCE_MODIFIED"});
+    remote.sha256Checksum = imageChecksum;
+    expect(await database.prepare("SELECT status FROM weekly_accomplishment_reports WHERE id=?").bind(submitReportId).first("status")).toBe("GENERATED");
     const concurrentSubmissions = await Promise.allSettled([0, 1].map(() => submitInternWeeklyReport(
-      database, internA, submitReportId, {
+      runtime, internA, submitReportId, {
         versionId: submitVersionId,
         expectedVersion: 1,
         idempotencyKey: "849cb08d-655e-4e16-b9f0-56a651617e03",
@@ -703,6 +963,9 @@ describe("private daily accomplishment records", () => {
     expect(submissionNotificationCountAfter?.count).toBe((submissionNotificationCount?.count ?? 0) + 1);
     expect(submissionAuditCountAfter?.count).toBe((submissionAuditCount?.count ?? 0) + 1);
 
+    await disconnectDrive(runtime, internA.userId);
+    const archived = await downloadFile(instructorA, runtime, generatedVersion.fileId, true);
+    expect(new Uint8Array(await archived.arrayBuffer())).toEqual(pdfBytes);
     const approvalNotifications = await database.prepare(`
       SELECT COUNT(*) AS count FROM notifications WHERE type = 'WEEKLY_REPORT_APPROVED'
     `).first<{ count: number }>();
@@ -728,9 +991,9 @@ describe("private daily accomplishment records", () => {
     expect(approvalNotificationsAfter?.count).toBe((approvalNotifications?.count ?? 0) + 1);
     expect(reviewAuditsAfter?.count).toBe((reviewAudits?.count ?? 0) + 1);
     expect(saved.status).toBe("SAVED");
-  });
+  }, 30_000);
 
-  it("auto-submits complete weeks at the configured Manila deadline and notifies once when incomplete", async () => {
+  it("auto-submits connected complete weeks, skips disconnected or incomplete weeks, and keeps the preference enabled", async ({ onTestFinished }) => {
     expect([1, 2, 3, 4, 5, 6, 7].map((dueDay) => weeklyReportDueDate("2026-11-30", dueDay)))
       .toEqual([
         "2026-12-07",
@@ -753,6 +1016,9 @@ describe("private daily accomplishment records", () => {
     await database.prepare(`
       UPDATE classrooms SET weekly_report_due_day = 1 WHERE id = 'accomplishments-class-a'
     `).run();
+    const drive = await connectMockDrive(database, internA);
+    onTestFinished(drive.restore);
+    const runtime = { ...drive.env, FILES: environment.FILES };
 
     const completedAttendanceId = "weekly-auto-complete-attendance";
     await insertAttendance(completedAttendanceId, "2026-11-30", "COMPLETE");
@@ -765,8 +1031,8 @@ describe("private daily accomplishment records", () => {
     });
     const completeDeadline = Date.parse("2026-12-07T15:59:00.000Z");
     expect(weeklyReportDueDate("2026-11-30", 1)).toBe("2026-12-07");
-    await processWeeklyAutoSubmissions(environment, completeDeadline);
-    await processWeeklyAutoSubmissions(environment, completeDeadline);
+    await processWeeklyAutoSubmissions(runtime, completeDeadline);
+    await processWeeklyAutoSubmissions(runtime, completeDeadline);
 
     const completed = await database.prepare(`
       SELECT a.state, w.status AS reportStatus
@@ -779,8 +1045,8 @@ describe("private daily accomplishment records", () => {
 
     await insertAttendance("weekly-auto-missing-attendance", "2026-12-07", "COMPLETE");
     const missingDeadline = Date.parse("2026-12-14T15:59:00.000Z");
-    await processWeeklyAutoSubmissions(environment, missingDeadline);
-    await processWeeklyAutoSubmissions(environment, missingDeadline);
+    await processWeeklyAutoSubmissions(runtime, missingDeadline);
+    await processWeeklyAutoSubmissions(runtime, missingDeadline);
     const skipped = await database.prepare(`
       SELECT state, reason FROM weekly_auto_submit_attempts
       WHERE membership_id = 'accomplishments-membership-a' AND week_start = '2026-12-07'
@@ -792,5 +1058,35 @@ describe("private daily accomplishment records", () => {
       WHERE user_id = ? AND type = 'WEEKLY_AUTO_SUBMIT_SKIPPED'
     `).bind(internA.userId).first<{ count: number }>();
     expect(skippedNotificationCount?.count).toBe(1);
+
+    const disconnectedAttendanceId = "weekly-auto-disconnected-attendance";
+    await insertAttendance(disconnectedAttendanceId, "2026-12-28", "COMPLETE");
+    await saveInternDailyAccomplishment(database, internA, {
+      attendanceId: disconnectedAttendanceId,
+      title: "Work without Drive",
+      activities: "Saved before the weekly deadline.",
+      attachmentIds: [],
+      idempotencyKey: "b82369c2-68b4-4a2a-a083-707b16f20ba5",
+    });
+    await disconnectDrive(runtime, internA.userId);
+    const disconnectedDeadline = Date.parse("2027-01-04T15:59:00.000Z");
+    await processWeeklyAutoSubmissions(runtime, disconnectedDeadline);
+    await processWeeklyAutoSubmissions(runtime, disconnectedDeadline);
+    const disconnected = await database.prepare(`
+      SELECT state, reason FROM weekly_auto_submit_attempts
+      WHERE membership_id = 'accomplishments-membership-a' AND week_start = '2026-12-28'
+    `).first<{ state: string; reason: string }>();
+    expect(disconnected?.state).toBe("SKIPPED");
+    expect(disconnected?.reason).toContain("Google Drive is not connected");
+    const preferenceAfterDisconnect = await database.prepare(`
+      SELECT weekly_auto_submit_enabled AS enabled
+      FROM classroom_memberships WHERE id = 'accomplishments-membership-a'
+    `).first<{ enabled: number }>();
+    expect(preferenceAfterDisconnect?.enabled).toBe(1);
+    const notificationsAfterDisconnect = await database.prepare(`
+      SELECT COUNT(*) AS count FROM notifications
+      WHERE user_id = ? AND type = 'WEEKLY_AUTO_SUBMIT_SKIPPED'
+    `).bind(internA.userId).first<{ count: number }>();
+    expect(notificationsAfterDisconnect?.count).toBe(2);
   });
 });

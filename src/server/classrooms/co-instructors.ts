@@ -126,6 +126,129 @@ export async function removeClassroomInstructor(database: D1Database, classroomI
   return { id: assignmentId, removed: true };
 }
 
+export async function transferClassroomOwnership(
+  database: D1Database,
+  classroomId: string,
+  assignmentId: string,
+  actor: AuthenticatedActor,
+  now = new Date().toISOString(),
+) {
+  requireRole(actor, "INSTRUCTOR");
+  await requireClassroomOwner(database, classroomId, actor.userId);
+
+  const classroom = await database.prepare(`
+    SELECT status, archived_at AS archivedAt
+    FROM classrooms
+    WHERE id = ? AND instructor_user_id = ?
+    LIMIT 1
+  `).bind(classroomId, actor.userId).first<{ status: string; archivedAt: string | null }>();
+  if (!classroom) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  if (classroom.status !== "ACTIVE" || classroom.archivedAt) {
+    throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classrooms cannot be transferred.");
+  }
+
+  const target = await database.prepare(`
+    SELECT ci.instructor_user_id AS instructorUserId
+    FROM classroom_instructors ci
+    INNER JOIN users u ON u.id = ci.instructor_user_id
+    INNER JOIN instructor_profiles ip ON ip.user_id = u.id
+    WHERE ci.id = ? AND ci.classroom_id = ? AND ci.status = 'ACCEPTED'
+      AND ci.instructor_user_id <> ? AND u.role = 'INSTRUCTOR' AND u.status = 'ACTIVE'
+    LIMIT 1
+  `).bind(assignmentId, classroomId, actor.userId).first<{ instructorUserId: string }>();
+  if (!target) {
+    throw new RequestError(
+      409,
+      "OWNERSHIP_TRANSFER_TARGET_INVALID",
+      "Transfer ownership only to an active Instructor who has accepted a Co-Instructor invitation.",
+    );
+  }
+
+  const formerOwnerAssignmentId = makeId();
+  const statements = [
+    database.prepare(`
+      UPDATE classrooms
+      SET instructor_user_id = ?, updated_at = ?
+      WHERE id = ? AND instructor_user_id = ? AND status = 'ACTIVE' AND archived_at IS NULL
+        AND EXISTS (
+          SELECT 1
+          FROM classroom_instructors ci
+          INNER JOIN users u ON u.id = ci.instructor_user_id
+          WHERE ci.id = ? AND ci.classroom_id = ? AND ci.status = 'ACCEPTED'
+            AND ci.instructor_user_id = ? AND u.role = 'INSTRUCTOR' AND u.status = 'ACTIVE'
+        )
+    `).bind(target.instructorUserId, now, classroomId, actor.userId, assignmentId, classroomId, target.instructorUserId),
+    database.prepare(`
+      DELETE FROM classroom_instructors
+      WHERE id = ? AND classroom_id = ? AND instructor_user_id = ? AND status = 'ACCEPTED'
+        AND EXISTS (
+          SELECT 1 FROM classrooms
+          WHERE id = ? AND instructor_user_id = ?
+        )
+    `).bind(assignmentId, classroomId, target.instructorUserId, classroomId, target.instructorUserId),
+    database.prepare(`
+      INSERT INTO classroom_instructors (
+        id, classroom_id, instructor_user_id, permission, status,
+        added_by_user_id, created_at, updated_at
+      )
+      SELECT ?, ?, ?, 'EDIT', 'ACCEPTED', ?, ?, ?
+      WHERE EXISTS (
+        SELECT 1 FROM classrooms WHERE id = ? AND instructor_user_id = ?
+      )
+      ON CONFLICT(classroom_id, instructor_user_id) DO UPDATE SET
+        permission = excluded.permission,
+        status = excluded.status,
+        added_by_user_id = excluded.added_by_user_id,
+        updated_at = excluded.updated_at
+    `).bind(
+      formerOwnerAssignmentId, classroomId, actor.userId, target.instructorUserId,
+      now, now, classroomId, target.instructorUserId,
+    ),
+    database.prepare(`
+      INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, created_at)
+      SELECT ?, ?, 'CLASSROOM_OWNERSHIP_TRANSFERRED', 'CLASSROOM', ?, ?, ?
+      WHERE EXISTS (
+        SELECT 1 FROM classrooms WHERE id = ? AND instructor_user_id = ?
+      )
+        AND EXISTS (
+          SELECT 1 FROM classroom_instructors
+          WHERE id = ? AND classroom_id = ? AND instructor_user_id = ?
+            AND permission = 'EDIT' AND status = 'ACCEPTED'
+        )
+    `).bind(
+      makeId(),
+      actor.userId,
+      classroomId,
+      JSON.stringify({
+        previousOwnerUserId: actor.userId,
+        newOwnerUserId: target.instructorUserId,
+        formerOwnerPermission: "EDIT",
+      }),
+      now,
+      classroomId,
+      target.instructorUserId,
+      formerOwnerAssignmentId,
+      classroomId,
+      actor.userId,
+    ),
+  ];
+  const result = await database.batch(statements);
+  if (result.some((statement) => statement.meta.changes !== 1)) {
+    throw new RequestError(
+      409,
+      "OWNERSHIP_TRANSFER_CONFLICT",
+      "The classroom changed before ownership could be transferred. Refresh and try again.",
+    );
+  }
+  return {
+    classroomId,
+    previousOwnerUserId: actor.userId,
+    newOwnerUserId: target.instructorUserId,
+    formerOwnerPermission: "EDIT" as const,
+    transferredAt: now,
+  };
+}
+
 export async function respondToClassroomInstructorInvitation(
   database: D1Database,
   classroomId: string,

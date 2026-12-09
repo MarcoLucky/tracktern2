@@ -2,7 +2,14 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { SignJWT } from "jose";
 import { createLocalBindings } from "./helpers/local-d1";
 import { requireInstructorClassroom, requireInstructorClassroomAccess, requireInstructorMembership, requireInternMembership } from "../src/server/dal/access";
-import { addClassroomInstructor, removeClassroomInstructor, respondToClassroomInstructorInvitation, updateClassroomInstructorPermission } from "../src/server/classrooms/co-instructors";
+import {
+  addClassroomInstructor,
+  listClassroomInstructors,
+  removeClassroomInstructor,
+  respondToClassroomInstructorInvitation,
+  transferClassroomOwnership,
+  updateClassroomInstructorPermission,
+} from "../src/server/classrooms/co-instructors";
 import { listInstructorClassrooms } from "../src/server/classrooms/service";
 import { requireActor, requireRole, resolveSession, SESSION_AUDIENCE, SESSION_COOKIE_NAME, SESSION_ISSUER } from "../src/server/auth/session";
 import { handleApi, success } from "../src/server/http";
@@ -214,6 +221,113 @@ describe("session, access control, and rate-limit foundations", () => {
     const rejectionAudit = await platform.env.DB.prepare(`SELECT COUNT(*) AS total FROM audit_logs
       WHERE action = 'CLASSROOM_INSTRUCTOR_INVITATION_REJECTED' AND entity_id = 'class-one'`).first<{ total: number }>();
     expect(rejectionAudit?.total).toBe(1);
+  });
+
+  it("transfers ownership to an accepted Co-Instructor and retains the former owner as Edit", async () => {
+    const owner = {
+      userId: "instructor-one",
+      sessionId: "owner-session",
+      jti: "owner-jti",
+      sessionExpiresAt: "2099-01-05T00:00:00.000Z",
+      role: "INSTRUCTOR" as const,
+      identity: { id: "instructor-one", firstName: "Test", lastName: "Owner", role: "INSTRUCTOR" as const },
+    };
+    const newOwner = {
+      ...owner,
+      userId: "instructor-two",
+      sessionId: "new-owner-session",
+      jti: "new-owner-jti",
+      identity: { id: "instructor-two", firstName: "Test", lastName: "New Owner", role: "INSTRUCTOR" as const },
+    };
+    await platform.env.DB.prepare(`
+      INSERT INTO classrooms (
+        id, instructor_user_id, name, target_minutes, semester, academic_year,
+        invite_code, status, created_at, updated_at
+      ) VALUES ('class-transfer', 'instructor-one', 'Transfer Class', 6000, 'First', '2026', 'TRANSFER01', 'ACTIVE', ?, ?)
+    `).bind(createdAt, createdAt).run();
+    const invitation = await addClassroomInstructor(
+      platform.env.DB,
+      "class-transfer",
+      owner.userId,
+      "instructor-two@example.invalid",
+      "VIEW_ONLY",
+      createdAt,
+    );
+    await expect(transferClassroomOwnership(
+      platform.env.DB,
+      "class-transfer",
+      invitation.id,
+      owner,
+      createdAt,
+    )).rejects.toMatchObject({ status: 409, code: "OWNERSHIP_TRANSFER_TARGET_INVALID" });
+
+    await respondToClassroomInstructorInvitation(
+      platform.env.DB,
+      "class-transfer",
+      invitation.id,
+      newOwner,
+      "ACCEPT",
+      createdAt,
+    );
+    await expect(transferClassroomOwnership(
+      platform.env.DB,
+      "class-transfer",
+      invitation.id,
+      newOwner,
+      createdAt,
+    )).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+
+    await expect(transferClassroomOwnership(
+      platform.env.DB,
+      "class-transfer",
+      invitation.id,
+      owner,
+      createdAt,
+    )).resolves.toMatchObject({
+      previousOwnerUserId: owner.userId,
+      newOwnerUserId: newOwner.userId,
+      formerOwnerPermission: "EDIT",
+    });
+    await expect(requireInstructorClassroomAccess(platform.env.DB, newOwner, "class-transfer"))
+      .resolves.toBe("OWNER");
+    await expect(requireInstructorClassroomAccess(platform.env.DB, owner, "class-transfer"))
+      .resolves.toBe("EDIT");
+    await expect(listClassroomInstructors(platform.env.DB, "class-transfer", owner.userId))
+      .rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    await expect(listClassroomInstructors(platform.env.DB, "class-transfer", newOwner.userId))
+      .resolves.toEqual([expect.objectContaining({
+        instructorUserId: owner.userId,
+        permission: "EDIT",
+        status: "ACCEPTED",
+      })]);
+
+    const audit = await platform.env.DB.prepare(`
+      SELECT actor_user_id AS actorUserId, metadata
+      FROM audit_logs
+      WHERE entity_id = 'class-transfer' AND action = 'CLASSROOM_OWNERSHIP_TRANSFERRED'
+      LIMIT 1
+    `).first<{ actorUserId: string; metadata: string }>();
+    expect(audit?.actorUserId).toBe(owner.userId);
+    expect(JSON.parse(audit?.metadata ?? "{}")).toMatchObject({
+      previousOwnerUserId: owner.userId,
+      newOwnerUserId: newOwner.userId,
+      formerOwnerPermission: "EDIT",
+    });
+
+    await platform.env.DB.prepare("UPDATE classrooms SET status = 'ARCHIVED', archived_at = ? WHERE id = 'class-transfer'")
+      .bind(createdAt).run();
+    const formerOwnerAssignment = await platform.env.DB.prepare(`
+      SELECT id FROM classroom_instructors
+      WHERE classroom_id = 'class-transfer' AND instructor_user_id = ?
+    `).bind(owner.userId).first<{ id: string }>();
+    if (!formerOwnerAssignment) throw new Error("The former owner's Co-Instructor access was not retained.");
+    await expect(transferClassroomOwnership(
+      platform.env.DB,
+      "class-transfer",
+      formerOwnerAssignment.id,
+      newOwner,
+      createdAt,
+    )).rejects.toMatchObject({ status: 409, code: "CLASSROOM_ARCHIVED" });
   });
 
   it("maps Cloudflare rate-limit rejections to a safe 429 envelope", async () => {

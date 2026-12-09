@@ -14,6 +14,7 @@ import {
   updateInstructorMembershipWeekendAttendance,
 } from "../src/server/classrooms/service";
 import { COURSE_OPTIONS } from "../src/shared/courses";
+import { calculateClassroomAttendanceProgress } from "../src/server/attendance/progress";
 
 const createdAt = "2026-11-19T00:00:00.000Z";
 const courseA = COURSE_OPTIONS[0];
@@ -48,8 +49,8 @@ async function insertUser(userId: string, role: "INTERN" | "INSTRUCTOR", email: 
     const internCode = userId === "test-intern-a" ? "11111"
       : userId === "test-intern-b" ? "22222"
         : userId === "test-intern-c" ? "44444" : "33333";
-    await database.prepare("INSERT INTO intern_profiles (user_id, intern_code, course) VALUES (?, ?, ?)")
-      .bind(userId, internCode, course)
+    await database.prepare("INSERT INTO intern_profiles (user_id, intern_code, course, contact_number) VALUES (?, ?, ?, ?)")
+      .bind(userId, internCode, course, "09171234567")
       .run();
   } else {
     await database.prepare("INSERT INTO instructor_profiles (user_id) VALUES (?)").bind(userId).run();
@@ -66,6 +67,21 @@ async function insertClassroom(id: string, instructorUserId: string, inviteCode:
 }
 
 describe("classroom lifecycle and membership", () => {
+  it("calculates safe classroom progress without exceeding the target", () => {
+    expect(calculateClassroomAttendanceProgress(60, 0)).toEqual({
+      renderedMinutes: 60,
+      targetMinutes: 0,
+      remainingMinutes: 0,
+      progressPercent: 0,
+    });
+    expect(calculateClassroomAttendanceProgress(120, 100)).toEqual({
+      renderedMinutes: 120,
+      targetMinutes: 100,
+      remainingMinutes: 0,
+      progressPercent: 100,
+    });
+  });
+
   beforeAll(async () => {
     const platform = await createLocalBindings();
     database = platform.env.DB;
@@ -212,6 +228,12 @@ describe("classroom lifecycle and membership", () => {
     expect(roster.interns).toHaveLength(1);
     expect(roster.interns[0]).toMatchObject({
       internCode: "22222",
+      email: "intern-b@example.invalid",
+      contactNumber: "09171234567",
+      renderedMinutes: 0,
+      targetMinutes: 6000,
+      remainingMinutes: 6000,
+      progressPercent: 0,
       weekendAttendanceEnabled: false,
       hasOpenWeekendAttendance: false,
     });
@@ -265,8 +287,11 @@ describe("classroom lifecycle and membership", () => {
       ) VALUES (?, ?, ?, '2026-11-28', '2026-11-28T01:00:00.000Z', NULL,
         NULL, 'Asia/Manila', 'OPEN', 'INTERN_PORTAL', ?, ?)
     `).bind("open-weekend-record", joined.membershipId, internB.userId, createdAt, createdAt).run();
-    expect((await getInstructorClassroomRoster(database, instructorB, "class-b-1", "Asia/Manila")).interns[0].hasOpenWeekendAttendance)
-      .toBe(true);
+    const openWeekendRoster = await getInstructorClassroomRoster(database, instructorB, "class-b-1", "Asia/Manila");
+    expect(openWeekendRoster.interns[0]).toMatchObject({
+      hasOpenWeekendAttendance: true,
+      renderedMinutes: 0,
+    });
     await expect(updateInstructorMembershipWeekendAttendance(
       database,
       instructorB,
@@ -305,6 +330,9 @@ describe("classroom lifecycle and membership", () => {
     expect(disabledRoster.interns[0]).toMatchObject({
       weekendAttendanceEnabled: false,
       hasOpenWeekendAttendance: false,
+      renderedMinutes: 60,
+      remainingMinutes: 5940,
+      progressPercent: 1,
     });
     const disableAudit = await database.prepare(`
       SELECT actor_user_id, metadata FROM audit_logs

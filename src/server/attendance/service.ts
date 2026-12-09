@@ -1295,6 +1295,7 @@ export async function listInstructorAttendance(
   filters: {
     page: number;
     pageSize: number;
+    date?: string;
     dateFrom?: string;
     dateTo?: string;
     search?: string;
@@ -1306,18 +1307,39 @@ export async function listInstructorAttendance(
   records: InstructorAttendanceRecordDto[];
   pagination: PaginationMeta;
   summary: InstructorAttendanceSummaryDto;
+  selectedDate: string | null;
 }> {
   await requireInstructorClassroomAccess(database, actor, classroomId);
 
   const where: string[] = ["a.membership_id IN (SELECT m.id FROM classroom_memberships m WHERE m.classroom_id = ?)"];
   const values: (string | number)[] = [classroomId];
-  if (filters.dateFrom) {
-    where.push("a.attendance_date >= ?");
-    values.push(filters.dateFrom);
+  const today = localClock(new Date(), timezone).date;
+  let defaultDate: string | null = null;
+  if (!filters.correctionsOnly && !filters.date && !filters.dateFrom && !filters.dateTo) {
+    const latestDateRow = await database.prepare(`
+      SELECT MAX(a.attendance_date) AS latest_date
+      FROM attendance_records a
+      INNER JOIN classroom_memberships m ON m.id = a.membership_id
+      WHERE m.classroom_id = ?
+    `).bind(classroomId).first<{ latest_date: string | null }>();
+    defaultDate = latestDateRow?.latest_date ?? today;
   }
-  if (filters.dateTo) {
-    where.push("a.attendance_date <= ?");
-    values.push(filters.dateTo);
+  const selectedDate = filters.date ?? defaultDate;
+  if (filters.date) {
+    where.push("a.attendance_date = ?");
+    values.push(filters.date);
+  } else if (defaultDate) {
+    where.push("a.attendance_date = ?");
+    values.push(defaultDate);
+  } else {
+    if (filters.dateFrom) {
+      where.push("a.attendance_date >= ?");
+      values.push(filters.dateFrom);
+    }
+    if (filters.dateTo) {
+      where.push("a.attendance_date <= ?");
+      values.push(filters.dateTo);
+    }
   }
   if (filters.status) {
     where.push("a.status = ?");
@@ -1346,7 +1368,6 @@ export async function listInstructorAttendance(
     )) AND ${whereSql}
   `;
   const boundValues = [classroomId, actor.userId, actor.userId, ...values];
-  const today = localClock(new Date(), timezone).date;
   const [countRow, recordsResult, summaryRow] = await Promise.all([
     database.prepare(`SELECT COUNT(*) AS total ${from}`)
       .bind(...boundValues)
@@ -1399,5 +1420,6 @@ export async function listInstructorAttendance(
       todayTimeOut: Number(summaryRow?.today_time_out ?? 0),
       onDutyNow: Number(summaryRow?.on_duty_now ?? 0),
     },
+    selectedDate,
   };
 }

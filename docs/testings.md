@@ -86,7 +86,7 @@ Browser: Reusable uploader, progress, retry, authorized download. Verify loading
 
 ### T-11 | Account settings
 
-Given: authorized fixture and isolated users, profiles, file_assets, email_challenges, auth_sessions. When: exercise PATCH /account/profile; POST /account/email-change/request, /confirm; /account/password/change. Then: Immutable role/code; current/new verification; session revocation.. Assert exact server response and persisted state; verify denied wrong-role or cross-scope requests have no unauthorized side effects.
+Given: authorized fixture and isolated users, profiles, file_assets, email_challenges, auth_sessions. When: exercise PATCH /account/profile; POST /account/email-change/request, /confirm; /account/password/change. Then: Immutable role/code; current/new verification; other sessions revoked and current session rotated but retained after password change. Assert exact server response and persisted state; verify denied wrong-role or cross-scope requests have no unauthorized side effects.
 
 Browser: Profile/avatar, password, email change, logout. Verify loading, no-data, error, correct actions, keyboard and responsive behavior; server confirmation for mutations.
 
@@ -140,9 +140,9 @@ Browser: Class settings two independent format cards; blank editor, preview, pub
 
 ### T-17 | Weekly PDF submission (revision)
 
-Given: authorized fixture and isolated weekly_accomplishment_reports, weekly_report_versions, weekly_report_items, daily_report_versions, file_assets, generation jobs/outbox and auto-submit attempts. When: exercise synchronous POST /intern/weekly-reports/generate, Prefer: respond-async, owner-only GET /intern/weekly-reports/jobs/{jobId}, explicit submit, instructor classroom weekly-report dashboard filters/aggregates, review, weekly deadline/preference routes and authorized file download. Then: Missing/stale/open week blocked; exact PDF immutable; duplicate delivery and expired leases safe; submission remains separate; revision creates a new version; week summaries, search/status/page filters and reviewer/file reads are class-scoped. Assert exact response and persisted state; verify denied requests have no unauthorized side effects.
+Given: authorized fixture and isolated weekly_accomplishment_reports, weekly_report_versions, weekly_report_items, daily_report_versions, file_assets, Drive active/history connections, generation jobs/outbox and auto-submit attempts. When: exercise synchronous POST /intern/weekly-reports/generate, Prefer: respond-async, owner-only GET /intern/weekly-reports/jobs/{jobId}, explicit submit, instructor classroom weekly-report dashboard filters/aggregates, review, weekly deadline/preference routes and authorized file download. Then: Missing/stale/open week blocked; exact PDF immutable; manual submission requires active Drive; disconnected auto-submit is skipped/notified without disabling the preference; account switching preserves old-file access and uses the new account for future uploads; duplicate delivery and expired leases safe; revision creates a new version; week summaries, search/status/page filters and reviewer/file reads are class-scoped. Assert exact response and persisted state; verify denied requests have no unauthorized side effects.
 
-Browser: Week picker, missing-day inline editor, readiness, Generate, bounded async status polling/resume, exact preview, separate Submit, versioned history; instructor weekly queue/review/deadline; Intern auto-submit preference. Verify loading, no-data, error, stale recovery, keyboard and responsive behavior; server confirmation for mutations.
+Browser: Week picker, missing-day inline editor, readiness, Generate, bounded async status polling/resume, exact preview, separate Submit, disconnected-Drive connect prompt and manual retry after OAuth, versioned history; instructor weekly queue/review/deadline; Intern auto-submit preference. Verify loading, no-data, error, stale recovery, keyboard and responsive behavior; server confirmation for mutations.
 
 ### T-18 | Progress and monthly DTR PDF
 

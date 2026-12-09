@@ -15,7 +15,7 @@ export function Cta() {
   return (
     <section aria-labelledby="cta-title" className="landing-cta" ref={section}>
       <div className="cta-copy">
-        <h2 id="cta-title">Start your internship <em>journey with TernSkool.</em></h2>
+        <h2 className="ui-heading-2" id="cta-title">Start your internship <em>journey with TernSkool.</em></h2>
         <p>A simpler, smarter, and more organized way to manage your OJT.</p>
         <Button appearance="light" href="/register">Get Started <LandingIcon name="arrowRight" /></Button>
       </div>

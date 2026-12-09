@@ -1,3 +1,6 @@
+import { validateReportImage } from "@/server/drive/images";
+import { isDriveKey, readDriveImage, putDriveImage, reserveDriveObject, deleteStoredObject } from "@/server/drive/storage";
+import type { DriveEnvironment } from "@/server/drive/connection";
 import { and, eq } from "drizzle-orm";
 import {
   classrooms,
@@ -13,7 +16,7 @@ import { RequestError } from "@/server/http";
 import { requireInstructorClassroom, requireInstructorClassroomAccess } from "@/server/dal/access";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 
-export interface FileServiceEnvironment {
+export interface FileServiceEnvironment extends DriveEnvironment {
   DB: D1Database;
   FILES: R2Bucket;
 }
@@ -182,7 +185,7 @@ async function authorizeUploadParent(
     const record = await environment.DB.prepare(`
       SELECT a.id FROM attendance_records a
       INNER JOIN classroom_memberships cm ON cm.id = a.membership_id
-      WHERE a.id = ? AND cm.intern_user_id = ? AND a.status = 'COMPLETE' AND a.time_out_at IS NOT NULL
+      WHERE a.id = ? AND cm.intern_user_id = ? AND cm.status = 'ACTIVE' AND a.status = 'COMPLETE' AND a.time_out_at IS NOT NULL
         AND NOT EXISTS (
           SELECT 1
           FROM daily_accomplishment_reports d
@@ -269,7 +272,11 @@ export async function createUploadIntent(
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
   const id = crypto.randomUUID();
-  const objectKey = `${storagePrefix(input.purpose)}/${crypto.randomUUID()}`;
+  const mimeType = input.mimeType.toLowerCase();
+  const drive = environment.GOOGLE_DRIVE_ENABLED === "true" && input.purpose === "DAILY_REPORT_ATTACHMENT" && mimeType.startsWith("image/");
+  if (drive && input.sizeBytes > 5 * 1024 * 1024) throw new RequestError(413, "FILE_TOO_LARGE", "Choose an image of 5 MB or less.");
+  if (drive && !["image/png", "image/jpeg"].includes(mimeType)) throw new RequestError(415, "UNSUPPORTED_FILE", "Choose a JPEG or PNG image for your weekly PDF.");
+  const objectKey = drive ? "drive/" + id : `${storagePrefix(input.purpose)}/${crypto.randomUUID()}`;
   const originalName = safeDisplayName(input.originalName);
 
   const inserted = await environment.DB.prepare(`
@@ -282,7 +289,7 @@ export async function createUploadIntent(
       WHERE owner_user_id = ? AND purpose = ? AND parent_id IS ?
         AND status IN ('OPEN', 'UPLOADING', 'UPLOADED') AND expires_at > ?) < ?
   `).bind(
-    id, actor.userId, input.purpose, parentId, objectKey, originalName, input.mimeType.toLowerCase(), input.sizeBytes,
+    id, actor.userId, input.purpose, parentId, objectKey, originalName, mimeType, input.sizeBytes,
     expiresAt, now.toISOString(), now.toISOString(), actor.userId, input.purpose, parentId, now.toISOString(),
     FILE_POLICIES[input.purpose].maxFiles,
   ).run();
@@ -290,6 +297,14 @@ export async function createUploadIntent(
     throw new RequestError(409, "FILE_LIMIT_REACHED", `You can upload up to ${FILE_POLICIES[input.purpose].maxFiles} file${FILE_POLICIES[input.purpose].maxFiles === 1 ? "" : "s"} at a time.`);
   }
 
+  if (drive) {
+    try {
+      await reserveDriveObject(environment, objectKey, actor.userId);
+    } catch (error) {
+      await environment.DB.prepare("UPDATE file_upload_intents SET status='EXPIRED', expires_at=? WHERE id=?").bind(now.toISOString(), id).run();
+      throw error;
+    }
+  }
   return { id, expiresAt, uploadUrl: `/api/v1/files/upload-intents/${id}/content` };
 }
 
@@ -337,14 +352,21 @@ export async function uploadIntentContent(
   if (Date.parse(intent.expiresAt) <= Date.parse(now) || intent.status === "EXPIRED") {
     throw new RequestError(410, "UPLOAD_EXPIRED", "This upload has expired. Please try again.");
   }
+  if (isDriveKey(intent.objectKey) && (intent.status === "UPLOADED" || intent.status === "COMPLETED")) {
+    const bytes = await readBoundedBody(request, intent.expectedSizeBytes);
+    const checksum = await environment.DB.prepare("SELECT checksum FROM drive_objects WHERE storage_key=? AND owner=?").bind(intent.objectKey, actor.userId).first<string>("checksum");
+    if (checksum === await checksumHex(bytes)) return;
+    throw new RequestError(409, "UPLOAD_PAYLOAD_CHANGED", "Start a new upload for a different file.");
+  }
   if (intent.status !== "OPEN") {
     throw new RequestError(409, "UPLOAD_STATE_INVALID", "This upload can no longer receive file data.");
   }
   const reserved = await environment.DB.prepare(`
     UPDATE file_upload_intents SET status = 'UPLOADING', updated_at = ?
     WHERE id = ? AND owner_user_id = ? AND status = 'OPEN' AND expires_at > ?
-  `).bind(now, id, actor.userId, now).run();
-  if (reserved.meta.changes !== 1) throw new RequestError(409, "UPLOAD_STATE_INVALID", "This upload is already in progress or has expired.");
+    ${isDriveKey(intent.objectKey) ? "AND (SELECT COUNT(*) FROM file_upload_intents WHERE owner_user_id=? AND object_key LIKE 'drive/%' AND status='UPLOADING' AND expires_at>?) < 2" : ""}
+  `).bind(now, id, actor.userId, now, ...(isDriveKey(intent.objectKey) ? [actor.userId, now] : [])).run();
+  if (reserved.meta.changes !== 1) throw new RequestError(409, "UPLOAD_STATE_INVALID", "An upload is in progress or has expired. Retry after the current uploads finish.");
 
   try {
     const bytes = await readBoundedBody(request, Math.min(intent.expectedSizeBytes, FILE_POLICIES[intent.purpose].maxBytes));
@@ -360,7 +382,11 @@ export async function uploadIntentContent(
       throw new RequestError(415, "FILE_CONTENT_MISMATCH", "The file contents do not match the selected file type.");
     }
     const checksum = await checksumHex(bytes);
-    await environment.FILES.put(intent.objectKey, bytes, {
+    if (isDriveKey(intent.objectKey)) {
+      await authorizeUploadParent(actor, environment, intent.purpose, intent.parentId ?? undefined);
+      await validateReportImage(bytes, detected);
+      await putDriveImage(environment, intent.objectKey, actor.userId, intent.parentId!, intent.originalName, detected, bytes, checksum);
+    } else await environment.FILES.put(intent.objectKey, bytes, {
       httpMetadata: { contentType: detected, cacheControl: "private, no-store" },
       customMetadata: { uploadIntentId: intent.id, ownerUserId: intent.ownerUserId, checksum },
     });
@@ -369,7 +395,7 @@ export async function uploadIntentContent(
       WHERE id = ? AND owner_user_id = ? AND status = 'UPLOADING' AND expires_at > ?
     `).bind(new Date().toISOString(), id, actor.userId, new Date().toISOString()).run();
     if (updated.meta.changes !== 1) {
-      await environment.FILES.delete(intent.objectKey);
+      await deleteStoredObject(environment, intent.objectKey);
       throw new RequestError(410, "UPLOAD_EXPIRED", "This upload has expired. Please try again.");
     }
   } catch (error) {
@@ -410,17 +436,18 @@ export async function completeUpload(
   }
   await authorizeUploadParent(actor, environment, intent.purpose, intent.parentId ?? undefined);
 
-  const object = await environment.FILES.get(intent.objectKey);
+  const drive = isDriveKey(intent.objectKey);
+  const object = drive ? await readDriveImage(environment, intent.objectKey, actor.userId, intent.expectedMimeType, intent.expectedSizeBytes) : await environment.FILES.get(intent.objectKey);
   if (
     !object
-    || !intent.objectKey.startsWith(`${storagePrefix(intent.purpose)}/`)
-    || !/^[a-f0-9-]{36}$/.test(intent.objectKey.slice(storagePrefix(intent.purpose).length + 1))
+    || (!drive && !intent.objectKey.startsWith(`${storagePrefix(intent.purpose)}/`))
+    || (!drive && !/^[a-f0-9-]{36}$/.test(intent.objectKey.slice(storagePrefix(intent.purpose).length + 1)))
     || object.size !== intent.expectedSizeBytes
     || object.customMetadata?.uploadIntentId !== intent.id
     || object.customMetadata?.ownerUserId !== actor.userId
     || object.httpMetadata?.contentType !== intent.expectedMimeType
   ) {
-    await environment.FILES.delete(intent.objectKey);
+    await deleteStoredObject(environment, intent.objectKey);
     await database.update(fileUploadIntents).set({ status: "EXPIRED", updatedAt: now }).where(eq(fileUploadIntents.id, id));
     throw new RequestError(422, "UPLOAD_VERIFICATION_FAILED", "The uploaded file could not be verified. Please upload it again.");
   }
@@ -434,19 +461,33 @@ export async function completeUpload(
     || checksum !== object.customMetadata?.checksum
     || !FILE_POLICIES[intent.purpose].extensions.includes(extensionOf(intent.originalName))
   ) {
-    await environment.FILES.delete(intent.objectKey);
+    await deleteStoredObject(environment, intent.objectKey);
     await database.update(fileUploadIntents).set({ status: "EXPIRED", updatedAt: now }).where(eq(fileUploadIntents.id, id));
     throw new RequestError(422, "UPLOAD_VERIFICATION_FAILED", "The uploaded file could not be verified. Please upload it again.");
   }
 
+  const driveGuard = drive ? `AND EXISTS (
+    SELECT 1 FROM drive_objects o
+    JOIN attendance_records a ON a.id=? JOIN classroom_memberships cm ON cm.id=a.membership_id
+    WHERE o.storage_key=? AND o.owner=cm.intern_user_id
+      AND (
+        EXISTS (SELECT 1 FROM drive_connections c WHERE c.user_id=o.owner AND c.subject=o.subject AND c.credential IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM drive_connection_history h WHERE h.user_id=o.owner AND h.subject=o.subject AND h.credential IS NOT NULL)
+      )
+      AND cm.status='ACTIVE' AND a.status='COMPLETE' AND a.time_out_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM weekly_accomplishment_reports w
+        WHERE w.membership_id=cm.id AND a.attendance_date BETWEEN w.week_start AND w.week_end
+        AND w.status IN ('SUBMITTED','APPROVED'))
+  )` : "";
   const fileId = crypto.randomUUID();
   await environment.DB.batch([
     environment.DB.prepare(`
       INSERT INTO file_assets (id, owner_user_id, storage_key, parent_id, original_name, mime_type, size_bytes, checksum, category, scan_status, created_at)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NOT_SCANNED', ?
       WHERE EXISTS (SELECT 1 FROM file_upload_intents WHERE id = ? AND owner_user_id = ? AND status = 'UPLOADED' AND expires_at > ?)
+      ${driveGuard}
       ON CONFLICT(storage_key) DO NOTHING
-    `).bind(fileId, actor.userId, intent.objectKey, intent.parentId, intent.originalName, detected, bytes.byteLength, checksum, intent.purpose, now, id, actor.userId, now),
+    `).bind(fileId, actor.userId, intent.objectKey, intent.parentId, intent.originalName, detected, bytes.byteLength, checksum, intent.purpose, now, id, actor.userId, new Date().toISOString(), ...(drive ? [intent.parentId, intent.objectKey] : [])),
     environment.DB.prepare(`
       UPDATE file_upload_intents SET status = 'COMPLETED', updated_at = ?
       WHERE id = ? AND owner_user_id = ? AND status = 'UPLOADED'
@@ -463,6 +504,11 @@ export async function completeUpload(
 }
 
 async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEnvironment, asset: typeof fileAssets.$inferSelect): Promise<boolean> {
+  if (isDriveKey(asset.storageKey)) {
+    if (actor.role !== "INTERN" || asset.category !== "DAILY_REPORT_ATTACHMENT" || asset.ownerUserId !== actor.userId) return false;
+    return Boolean(await environment.DB.prepare(`SELECT a.id FROM attendance_records a JOIN classroom_memberships cm ON cm.id=a.membership_id
+      WHERE a.id=? AND cm.intern_user_id=? AND cm.status='ACTIVE'`).bind(asset.parentId, actor.userId).first());
+  }
   if (asset.ownerUserId === actor.userId) return true;
   const db = environment.DB;
   if (asset.category === "DOCUMENT_FORMAT_LOGO") {
@@ -674,7 +720,9 @@ export async function downloadFile(
   if (inline && !asset.mimeType.startsWith("image/") && asset.mimeType !== "application/pdf") {
     throw new RequestError(415, "PREVIEW_UNSUPPORTED", "Preview is not available for this file type.");
   }
-  const object = await environment.FILES.get(asset.storageKey);
+  const object = isDriveKey(asset.storageKey)
+    ? await readDriveImage(environment, asset.storageKey, actor.userId, asset.mimeType, asset.sizeBytes, asset.checksum)
+    : await environment.FILES.get(asset.storageKey);
   if (
     !object
     || object.size !== asset.sizeBytes
@@ -776,11 +824,11 @@ export async function deleteFile(
 
 async function processDeletionJob(environment: FileServiceEnvironment, job: typeof fileDeletionJobs.$inferSelect): Promise<void> {
   try {
-    await environment.FILES.delete(job.objectKey);
+    await deleteStoredObject(environment, job.objectKey);
     await createDatabase(environment.DB).delete(fileDeletionJobs).where(eq(fileDeletionJobs.id, job.id));
   } catch {
-    await environment.DB.prepare(`UPDATE file_deletion_jobs SET attempts = attempts + 1, last_failure_code = 'R2_DELETE_FAILED', updated_at = ? WHERE id = ?`)
-      .bind(new Date().toISOString(), job.id).run().catch(() => undefined);
+    await environment.DB.prepare(`UPDATE file_deletion_jobs SET attempts = attempts + 1, last_failure_code = ?, updated_at = ? WHERE id = ?`)
+      .bind(isDriveKey(job.objectKey) ? "DRIVE_DELETE_FAILED" : "R2_DELETE_FAILED", new Date().toISOString(), job.id).run().catch(() => undefined);
   }
 }
 
@@ -794,24 +842,27 @@ export async function cancelUploadIntent(
   if (asset) throw new RequestError(409, "UPLOAD_ALREADY_COMPLETED", "Remove the uploaded file from the file list instead.");
   await environment.DB.prepare(`UPDATE file_upload_intents SET status = 'EXPIRED', updated_at = ? WHERE id = ? AND owner_user_id = ? AND status <> 'COMPLETED'`)
     .bind(new Date().toISOString(), id, actor.userId).run();
-  await environment.FILES.delete(intent.objectKey);
+  // Let the expired-intent sweep reconcile any provider request still in flight.
+  if (!isDriveKey(intent.objectKey)) await deleteStoredObject(environment, intent.objectKey);
 }
 
 export async function cleanupFileStorage(environment: FileServiceEnvironment): Promise<void> {
   const now = new Date().toISOString();
   const expired = await environment.DB.prepare(`
     SELECT id, object_key FROM file_upload_intents
-    WHERE expires_at <= ?
+    WHERE expires_at <= ? AND (object_key NOT LIKE 'drive/%' OR expires_at <= ?)
     ORDER BY expires_at LIMIT 100
-  `).bind(now).all<{ id: string; object_key: string }>();
+  `).bind(now,new Date(Date.now()-60000).toISOString()).all<{ id: string; object_key: string }>();
   for (const intent of expired.results) {
     try {
       const [asset] = await createDatabase(environment.DB).select({ id: fileAssets.id }).from(fileAssets).where(eq(fileAssets.storageKey, intent.object_key)).limit(1);
-      if (!asset) await environment.FILES.delete(intent.object_key);
+      if (!asset) await deleteStoredObject(environment, intent.object_key);
       await environment.DB.prepare(`DELETE FROM file_upload_intents WHERE id = ?`)
         .bind(intent.id).run();
     } catch {
-      // Retain the intent for the next scheduled cleanup attempt.
+      // Give disconnected accounts time to reconnect without starving later intents.
+      if (isDriveKey(intent.object_key)) await environment.DB.prepare("UPDATE file_upload_intents SET status='EXPIRED', expires_at=? WHERE id=?")
+        .bind(new Date(Date.now()+3600000).toISOString(),intent.id).run();
     }
   }
 

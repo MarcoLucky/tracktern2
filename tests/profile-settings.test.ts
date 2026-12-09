@@ -208,19 +208,22 @@ describe("shared profile and account settings", () => {
     )).rejects.toMatchObject({ status: 409, code: "EMAIL_ALREADY_REGISTERED" });
   });
 
-  it("requires the current password, revokes every active session, and stores only a password hash", async () => {
+  it("requires the current password, keeps its session active, revokes other sessions, and stores only a hash", async () => {
     const user = actor("password-intern", "INTERN");
     const firstSession = await createSession(user.userId, sessionEnvironment());
     const secondSession = await createSession(user.userId, sessionEnvironment());
+    const currentActor = await resolveSession(`${SESSION_COOKIE_NAME}=${firstSession.token}`, sessionEnvironment());
+    if (!currentActor) throw new Error("Expected the current password-change session to resolve.");
     const input = passwordChangeSchema.parse({
       currentPassword: "Original secure password 48!",
       newPassword: "A different secure password 79!",
       confirmPassword: "A different secure password 79!",
     });
 
-    await changePassword(environment(), user, input, "password-test-request");
+    await changePassword(environment(), currentActor, input, "password-test-request");
 
-    await expect(resolveSession(`${SESSION_COOKIE_NAME}=${firstSession.token}`, sessionEnvironment())).resolves.toBeNull();
+    await expect(resolveSession(`${SESSION_COOKIE_NAME}=${firstSession.token}`, sessionEnvironment()))
+      .resolves.toMatchObject({ userId: user.userId, sessionId: currentActor.sessionId });
     await expect(resolveSession(`${SESSION_COOKIE_NAME}=${secondSession.token}`, sessionEnvironment())).resolves.toBeNull();
     const stored = await platform.env.DB.prepare(`
       SELECT password_hash FROM users WHERE id = ?

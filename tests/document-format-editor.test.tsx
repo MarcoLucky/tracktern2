@@ -122,6 +122,53 @@ describe("classroom document format editor", () => {
     ]);
   }, 10000);
 
+  it("shows server validation details when a draft layout is rejected", async () => {
+    const formatPath = "/api/v1/instructor/classrooms/classroom-a/document-formats/MONTHLY_DTR";
+    const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/v1/instructor/classrooms/classroom-a") {
+        return Promise.resolve(response({ status: "ACTIVE" }));
+      }
+      if (path === formatPath && init?.method === "PUT") {
+        return Promise.resolve(Response.json({
+          success: false,
+          error: {
+            code: "INVALID_DOCUMENT_FIELD",
+            message: "This field is not available for the selected document type.",
+            fields: { "blocks.2.field": "Choose a field from this document type's catalog." },
+          },
+          requestId: "format-editor-test",
+        }, { status: 422 }));
+      }
+      if (path === formatPath) {
+        return Promise.resolve(response({
+          classroomId: "classroom-a",
+          type: "MONTHLY_DTR",
+          formatId: null,
+          draft: null,
+          published: null,
+          history: [],
+          blankLayout: { pageSize: "LETTER", margin: 48, blocks: [] },
+        }));
+      }
+      return Promise.reject(new Error(`Unexpected request: ${path}`));
+    });
+    vi.stubGlobal("fetch", fetch);
+
+    render(<ClassroomDocumentFormats
+      classroomId="classroom-a"
+      disabled={false}
+      editorType="MONTHLY_DTR"
+    />);
+
+    expect(await screen.findByRole("region", { name: "Printable page editor" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Save draft" }));
+
+    expect(await screen.findByText(
+      "This field is not available for the selected document type. blocks.2.field: Choose a field from this document type's catalog.",
+    )).toBeTruthy();
+  }, 10000);
+
   it("moves and resizes logos with keyboard controls and saves their page position", async () => {
     const formatPath = "/api/v1/instructor/classrooms/classroom-a/document-formats/WEEKLY_ACCOMPLISHMENT";
     const initialLayout = {

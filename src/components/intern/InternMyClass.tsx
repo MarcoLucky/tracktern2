@@ -6,7 +6,7 @@ import { classroomBackground } from "@/shared/classroom-background";
 import { formatDate } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, Input, StatusBadge } from "@/components/shared/controls";
-import { Button } from "@/components/shared/button";
+import { BackIcon, Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
 import { AnnouncementFeed } from "@/components/shared/announcements";
@@ -219,8 +219,15 @@ export function InternMyClass() {
     <section>
       {viewingClassroom ? (
         <>
-          <Button className="mb-4" type="button" variant="secondary" onClick={closeClassroomDetail}>
-            Back to classrooms
+          <Button
+            aria-label="Back to classrooms"
+            className="mb-4 size-10 px-0 py-0"
+            title="Back to classrooms"
+            type="button"
+            variant="secondary"
+            onClick={closeClassroomDetail}
+          >
+            <BackIcon />
           </Button>
           <PageTitle
             title={classroomDetail?.name ?? viewingClassroom.name}

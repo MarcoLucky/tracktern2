@@ -382,7 +382,7 @@ Week is Monday–Sunday in APP_TIMEZONE (default Asia/Manila). All eligible clos
 
 ###### **AC-04** 
 
-Weekly composer lists required days and lets Intern enter missing daily reports in place using the same Save endpoint; entries persist immediately on calendar. Generate/preview one complete PDF using saved versions, accepted minutes and published weekly format (or default). No manual upload of replacement weekly PDF. 
+Weekly composer lists required days and lets Intern enter missing daily reports in place using the same Save endpoint; entries persist immediately on calendar. Generate/preview one complete PDF using saved versions, accepted minutes and the published Weekly Accomplishment format; Monthly DTR publication is independent and is required only for Monthly DTR downloads. No manual upload of replacement weekly PDF.
 
 ###### **AC-05** 
 
@@ -608,8 +608,8 @@ Pair 13 is reported complete by the project owner. Do not reopen or recreate the
 |3|BE-14 / FE-14 (extend existing)|Public QDTR consumes revised attendance policies.|
 |4|BE-15 / FE-15; BE-16 / FE-16 (extend existing)|Corrections and daily reports respect valid weekend<br>attendance.|
 |5|BE-17-T / FE-17-T (new, before Pair 17)|Generic document format builder for two independent<br>document types.|
-|6|BE-17 / FE-17 (extend existing)|Weekly report generation using published weekly format.|
-|7|BE-18 / FE-18 (extend existing)|Monthly DTR generation using published DTR format.|
+|6|BE-17 / FE-17 (extend existing)|Weekly report generation and submission require only the published Weekly Accomplishment format.|
+|7|BE-18 / FE-18 (extend existing)|Intern-only Monthly DTR download using the independently published DTR format.|
 |8|BE-22 / FE-22; BE-23 / FE-23; BE-24 / FE-24<br>(extend existing)|Audit, regression tests, migration, release.|
 
 
@@ -645,7 +645,7 @@ Replace D-06; add D-16 through D-20. All other original decisions remain unless 
 |D-17 | Permanent pin|Intern may create a pin once per active slot; no update/delete API for interns. Instructor resets a<br>specific pin via Interns tab, revoking it and allowing a replacement. Slot removal deactivates it,<br>preserving references.|
 |D-18 | Location proof|Request fresh device position only for pin setup or attendance with location required. Server<br>validates coordinates/accuracy and computes Haversine distance. OpenFreeMap is display-only.<br>Browser location can be spoofed; no assertion of tamper-proof GPS.|
 |D-19 | Document formats|Two separate classroom templates: MONTHLY_DTR and WEEKLY_ACCOMPLISHMENT. Draft,<br>preview, publish, replace; published versions are immutable and separate from requirement-file<br>templates.|
-|D-20 | Export binding|Resolve published template and data server-side. Monthly DTR uses the selected calendar month<br>and accepted DTR values. Weekly PDF uses selected Mon-Sun week and eligible daily-report<br>versions. Preserve already submitted weekly PDFs.|
+|D-20 | Export binding|Resolve the independently published template and data server-side. Only the Intern may download<br>Monthly DTR for the selected calendar month and accepted DTR values. Weekly PDF uses the<br>selected Mon-Sun week and eligible daily-report versions. Preserve submitted weekly PDFs.|
 
 
 
@@ -921,23 +921,23 @@ Done when
 
 Depends on: Original dependencies + BE-17-T / FE-17-T respectively 
 
-###### **BE-18 / FE-18 - Monthly DTR export (extend)** 
+###### **BE-18 / FE-18 - Intern Monthly DTR export (extend)**
 
-Scope: Existing progress aggregation and DTR download. 
+Scope: Existing progress aggregation and the Intern's DTR download.
 
-Summary: Add month-specific PDF output without changing canonical progress totals. 
+Summary: Add an Intern-only month-specific PDF endpoint without changing canonical progress totals.
 
 Tasks 
 
-- BE-18: extend existing export with month=YYYY-MM; load only authorized membership dates in that local month, use effective accepted correction values and server-rendered minutes. Render published MONTHLY_DTR format or default layout. Keep existing all-record export if already implemented. 
+- BE-18: add month=YYYY-MM to the Intern attendance export; load only the active membership's records in that campus-local month and use effective accepted correction values and server-rendered minutes. Require and render the published MONTHLY_DTR format; do not fall back to a default layout. Instructors publish the format but cannot download an Intern's PDF.
 
-- FE-18: add month selector and Download Monthly DTR PDF to DTR/Progress; display selected month and format label, loading/error/no-record states. Do not add intern format editing. 
+- FE-18: add month selector and Download Monthly DTR PDF to the Intern's DTR and shared Attendance Logs views, not Progress or Instructor attendance. Show a setup dialog when the published format is missing plus loading/error/no-record states. Do not add Intern format editing.
 
 Done when 
 
 - Month boundaries and totals reconcile with accepted closed attendance; enabled weekend records are included. 
 
-- Published Monthly DTR layout controls the downloaded PDF; weekly formats do not affect it and another intern cannot export it. 
+- Published Monthly DTR layout controls the downloaded PDF; weekly formats do not affect it, and Instructor or another Intern cannot export it.
 
 Depends on: Original dependencies + BE-17-T / FE-17-T respectively 
 

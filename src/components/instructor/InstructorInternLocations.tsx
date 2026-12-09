@@ -33,7 +33,7 @@ export function InstructorInternLocations({ classroomId, membershipId, internNam
     finally { setResetting(false); }
   }
   return <>
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-slate-950/50 p-3 sm:grid sm:place-items-center" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/50 p-3 sm:grid sm:place-items-center" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="intern-location-title" className="mx-auto my-3 max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:my-0">
         <div className="flex items-start justify-between gap-3"><div><h2 id="intern-location-title" className="ui-heading-2">{internName} · Locations</h2><p className="mt-1 text-sm text-slate-600">Saved pins and their attendance radius.</p></div><Button variant="ghost" type="button" onClick={onClose}>Close</Button></div>
         {error && <div className="mt-4"><Alert error>{error}</Alert></div>}

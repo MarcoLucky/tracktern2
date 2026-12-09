@@ -271,14 +271,15 @@ export function ClassroomAccomplishments({
         </div>
         <Button
           type="button"
-          variant="secondary"
-          className="size-11 shrink-0 justify-center p-0"
-          aria-label="Choose report week"
-          title="Choose report week"
+          variant="primary"
+          className="min-h-12 shrink-0 gap-2 px-4"
+          aria-label="Select Week"
+          title="Select Week"
           disabled={!dashboard}
           onClick={openWeekPicker}
         >
-          <CalendarIcon className="size-6" />
+          <CalendarIcon className="size-7 shrink-0" />
+          <span>Select Week</span>
         </Button>
       </header>
 

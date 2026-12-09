@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import { Flip } from "@/lib/gsap";
@@ -20,6 +21,11 @@ const roleContent = {
     "Approve or reject submissions",
     "Review internship progress",
   ],
+};
+
+const roleDescriptions: Record<RoleName, string> = {
+  Interns: "Keep your practicum journey organized, from attendance to final reports.",
+  Instructors: "Manage your classrooms and guide interns through every submission.",
 };
 
 type RoleName = keyof typeof roleContent;
@@ -59,7 +65,7 @@ export function Roles() {
       <div className="landing-container">
         <div className="roles-header">
           <div>
-            <h2 className="section-heading" id="roles-title">Built for <em>interns and educators.</em></h2>
+            <h2 className="section-heading ui-heading-2" id="roles-title">Built for <em>interns and educators.</em></h2>
           </div>
           <div aria-label="Choose a role" className="role-tabs" onKeyDown={onTabKeyDown} role="tablist">
             {(["Interns", "Instructors"] as const).map((role) => (
@@ -90,14 +96,20 @@ export function Roles() {
           </div>
           <div className="role-details">
             <h3>For {activeRole}</h3>
+            <p>{roleDescriptions[activeRole]}</p>
             <ul>
               {roleContent[activeRole].map((item) => (
                 <li key={item}><span aria-hidden="true"><LandingIcon name="check" /></span>{item}</li>
               ))}
             </ul>
-            <a className="role-next-link" href={activeRole === "Interns" ? "/register" : "/login"} aria-label={`Get started as ${activeRole === "Interns" ? "an intern" : "an instructor"}`}>
+            <Link
+              aria-label={activeRole === "Interns" ? "Get started as an intern" : "Sign in as an instructor"}
+              className="landing-button landing-button--primary role-next-link"
+              href={activeRole === "Interns" ? "/register" : "/login"}
+            >
+              {activeRole === "Interns" ? "Get Started as an Intern" : "Sign In as an Instructor"}
               <LandingIcon name="arrowRight" />
-            </a>
+            </Link>
           </div>
         </article>
       </div>

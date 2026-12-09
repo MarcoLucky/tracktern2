@@ -5,6 +5,7 @@ import { RequestError } from "@/server/http";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import type { CourseName } from "@/shared/courses";
 import { requireInstructorClassroomOwner, requireInstructorClassroomAccess, requireInstructorClassroomManager } from "@/server/dal/access";
+import { calculateClassroomAttendanceProgress } from "@/server/attendance/progress";
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const INVITE_CODE_LENGTH = 8;
@@ -812,7 +813,11 @@ export async function getInstructorClassroomRoster(
   const requestedPage = Math.max(1, options.page ?? 1);
   const pageSize = Math.min(options.pageSize ?? DEFAULT_ROSTER_PAGE_SIZE, MAX_ROSTER_PAGE_SIZE);
   const [classroom] = await createDatabase(databaseBinding)
-    .select({ id: classrooms.id, instructorUserId: classrooms.instructorUserId })
+    .select({
+      id: classrooms.id,
+      instructorUserId: classrooms.instructorUserId,
+      targetMinutes: classrooms.targetMinutes,
+    })
     .from(classrooms)
     .where(eq(classrooms.id, classroomId))
     .limit(1);
@@ -858,8 +863,14 @@ export async function getInstructorClassroomRoster(
           WHERE a.membership_id = m.id AND a.status = 'OPEN' AND a.time_out_at IS NULL
             AND strftime('%w', a.attendance_date) IN ('0', '6')
         ) AS has_open_weekend_attendance,
-        u.first_name, u.last_name, p.profile_file_id, p.intern_code, p.course,
+        u.first_name, u.last_name, u.email, p.contact_number, p.profile_file_id, p.intern_code, p.course,
         p.company_name, p.company_location,
+        COALESCE((
+          SELECT SUM(a.duration_minutes)
+          FROM attendance_records a
+          WHERE a.membership_id = m.id AND a.status = 'COMPLETE'
+            AND a.time_out_at IS NOT NULL AND a.duration_minutes IS NOT NULL
+        ), 0) AS rendered_minutes,
         ${todayStatusSql} AS attendance_status
       FROM classroom_memberships m
       INNER JOIN intern_profiles p ON p.user_id = m.intern_user_id
@@ -877,11 +888,14 @@ export async function getInstructorClassroomRoster(
         has_open_weekend_attendance: number;
         first_name: string;
         last_name: string;
+        email: string;
+        contact_number: string | null;
         profile_file_id: string | null;
         intern_code: string;
         course: string | null;
         company_name: string | null;
         company_location: string | null;
+        rendered_minutes: number;
         attendance_status: string | null;
       }>(),
     databaseBinding.prepare(`
@@ -906,6 +920,7 @@ export async function getInstructorClassroomRoster(
     classroomId,
     permission: access,
     interns: rosterResult.results.map((intern) => ({
+      ...calculateClassroomAttendanceProgress(Number(intern.rendered_minutes ?? 0), classroom.targetMinutes),
       membershipId: intern.membership_id,
       status: intern.status,
       joinedAt: intern.joined_at,
@@ -914,6 +929,8 @@ export async function getInstructorClassroomRoster(
       hasOpenWeekendAttendance: intern.has_open_weekend_attendance === 1,
       firstName: intern.first_name,
       lastName: intern.last_name,
+      email: intern.email,
+      contactNumber: intern.contact_number,
       profileImageId: intern.profile_file_id,
       internCode: intern.intern_code,
       course: intern.course,

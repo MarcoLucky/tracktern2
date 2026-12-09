@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       return success(request, queued, 202);
     }
     const result = await generateInternWeeklyReport(
-      { DB: env.DB, FILES: env.FILES },
+      env,
       actor,
       input,
       requestId(request),

@@ -13,7 +13,19 @@ type CoInstructor = {
   status: "PENDING" | "ACCEPTED";
 };
 
-export function ClassroomInstructors({ classroomId, ownerName, ownerEmail }: { classroomId: string; ownerName: string; ownerEmail: string }) {
+export function ClassroomInstructors({
+  classroomId,
+  ownerName,
+  ownerEmail,
+  allowOwnershipTransfer,
+  onOwnershipTransferred,
+}: {
+  classroomId: string;
+  ownerName: string;
+  ownerEmail: string;
+  allowOwnershipTransfer: boolean;
+  onOwnershipTransferred: (newOwnerName: string) => Promise<void> | void;
+}) {
   const [instructors, setInstructors] = useState<CoInstructor[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -21,6 +33,7 @@ export function ClassroomInstructors({ classroomId, ownerName, ownerEmail }: { c
   const [message, setMessage] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<CoInstructor | null>(null);
+  const [transferTarget, setTransferTarget] = useState<CoInstructor | null>(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -67,11 +80,33 @@ export function ClassroomInstructors({ classroomId, ownerName, ownerEmail }: { c
     } finally { setSaving(false); }
   }
 
+  async function transferOwnership() {
+    if (!transferTarget) return;
+    setError("");
+    setMessage("");
+    setSaving(true);
+    try {
+      await apiRequest(
+        `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/instructors/${encodeURIComponent(transferTarget.id)}/transfer-ownership`,
+        { method: "POST", body: {} },
+      );
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "Unable to transfer classroom ownership.");
+      setTransferTarget(null);
+      setSaving(false);
+      return;
+    }
+    const newOwnerName = `${transferTarget.firstName} ${transferTarget.lastName}`;
+    setTransferTarget(null);
+    setSaving(false);
+    await onOwnershipTransferred(newOwnerName);
+  }
+
   return <section className="space-y-4" aria-labelledby="classroom-instructors-heading">
     <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
       <div>
         <h2 id="classroom-instructors-heading" className="ui-heading-2 text-slate-950">Classroom Instructors</h2>
-        <p className="mt-1 text-sm text-slate-600">Add registered Instructors and choose the access they need.</p>
+        <p className="mt-1 text-sm text-slate-600">Add registered Instructors, choose their access, or transfer ownership to an accepted Co-Instructor.</p>
       </div>
       <Button type="button" className="w-full sm:w-auto" onClick={() => { setError(""); setDialogOpen(true); }}>Add Instructor</Button>
     </header>
@@ -89,6 +124,9 @@ export function ClassroomInstructors({ classroomId, ownerName, ownerEmail }: { c
           <select id={`permission-${instructor.id}`} className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm" value={instructor.permission} disabled={saving} onChange={(event) => void update(instructor, event.target.value as Permission)}>
             <option value="VIEW_ONLY">View Only</option><option value="EDIT">Edit</option>
           </select>
+          {allowOwnershipTransfer && instructor.status === "ACCEPTED" && (
+            <Button type="button" variant="secondary" disabled={saving} onClick={() => setTransferTarget(instructor)}>Transfer ownership</Button>
+          )}
           <Button type="button" variant="danger" disabled={saving} onClick={() => setRemoveTarget(instructor)}>Remove</Button>
         </div>
       </Card></li>)}
@@ -102,5 +140,15 @@ export function ClassroomInstructors({ classroomId, ownerName, ownerEmail }: { c
       </form>
     </Dialog>
     <ConfirmDialog open={Boolean(removeTarget)} title="Remove Co-Instructor?" description={`${removeTarget?.firstName ?? "This Instructor"} will immediately lose access to this classroom.`} confirmLabel="Remove Instructor" destructive loading={saving} onClose={() => { if (!saving) setRemoveTarget(null); }} onConfirm={() => void remove()} />
+    <ConfirmDialog
+      open={Boolean(transferTarget)}
+      title="Transfer classroom ownership?"
+      description={`Transfer ownership to ${transferTarget ? `${transferTarget.firstName} ${transferTarget.lastName}` : "this Instructor"}? They will become the Classroom Owner, and you will remain as an EDIT Co-Instructor.`}
+      confirmLabel="Transfer ownership"
+      destructive
+      loading={saving}
+      onClose={() => { if (!saving) setTransferTarget(null); }}
+      onConfirm={() => void transferOwnership()}
+    />
   </section>;
 }

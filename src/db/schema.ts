@@ -735,3 +735,41 @@ export const auditLogs = sqliteTable("audit_logs", {
   index("audit_logs_entity_created_idx").on(table.entityType, table.entityId, table.createdAt),
   check("audit_logs_metadata_json_check", sql`${table.metadata} IS NULL OR json_valid(${table.metadata})`),
 ]);
+
+export const driveConnections = sqliteTable("drive_connections", {
+  userId: text("user_id").primaryKey().references(() => users.id),
+  subject: text("subject"),
+  email: text("email"),
+  credential: text("credential"),
+  challenge: text("challenge"),
+  verifier: text("verifier"),
+  sessionId: text("session_id"),
+  expires: integer("expires"),
+  switching: integer("switching").notNull().default(0),
+});
+
+export const driveConnectionHistory = sqliteTable("drive_connection_history", {
+  userId: text("user_id").notNull().references(() => users.id),
+  subject: text("subject").notNull(),
+  email: text("email").notNull(),
+  credential: text("credential"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.subject] })]);
+
+export const driveObjects = sqliteTable("drive_objects", {
+  storageKey: text("storage_key").primaryKey().notNull(),
+  owner: text("owner").notNull().references(() => users.id),
+  subject: text("subject").notNull(),
+  remoteId: text("remote_id").notNull().unique(),
+  checksum: text("checksum"),
+  parentId: text("parent_id"),
+});
+
+export const driveFolders = sqliteTable("drive_folders", {
+  owner: text("owner").notNull().references(() => users.id),
+  subject: text("subject").notNull(),
+  path: text("path").notNull(),
+  ready: integer("ready").notNull().default(0),
+  remoteId: text("remote_id").notNull(),
+}, (table) => [primaryKey({ columns: [table.owner, table.subject, table.path] })]);

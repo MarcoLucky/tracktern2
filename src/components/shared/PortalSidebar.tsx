@@ -15,39 +15,29 @@ const icons: Record<PortalIconName, ReactNode> = {
   report: <><path d="M5 3h14v18H5zM8 7h8M8 11h5" /><path d="m8 16 2 2 5-5" /></>,
   requirements: <><path d="M9 5h11M9 12h11M9 19h11" /><path d="m3 5 1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2" /></>,
   progress: <><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7" /><path d="M2 21h20" /></>,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.1.9-1.5 2.6-1.4-.5a8 8 0 0 1-1.7 1l-.2 1.5h-3l-.2-1.5a8 8 0 0 1-1.7-1l-1.4.5-1.5-2.6 1.1-.9a7 7 0 0 1 0-2l-1.1-.9 1.5-2.6 1.4.5a8 8 0 0 1 1.7-1l.2-1.5h3l.2 1.5a8 8 0 0 1 1.7 1l1.4-.5 1.5 2.6-1.1.9a7 7 0 0 1 0 2Z" transform="translate(-1 -1)" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33h-.08a1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.77 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.23 9c.45.45 1.06.7 1.7.7H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></>,
 };
 
 const navigation = {
   Intern: [
-    { title: "Overview", items: [{ label: "Dashboard", href: "/intern", icon: "dashboard" }] },
-    {
-      title: "OJT Work",
-      items: [
-        { label: "My Class", href: "/intern/my-class", icon: "classroom" },
-        { label: "Daily Time Record", href: "/intern/dtr", icon: "clock" },
-        { label: "Accomplishment Reports", href: "/intern/accomplishment-reports", icon: "report" },
-        { label: "Requirements", href: "/intern/requirements", icon: "requirements" },
-      ],
-    },
-    {
-      title: "Records",
-      items: [
-        { label: "Progress", href: "/intern/progress", icon: "progress" },
-        { label: "Settings", href: "/intern/settings", icon: "settings" },
-      ],
-    },
+    { label: "Dashboard", href: "/intern", icon: "dashboard" },
+    { label: "My Class", href: "/intern/my-class", icon: "classroom" },
+    { label: "Daily Time Record", href: "/intern/dtr", icon: "clock" },
+    { label: "Accomplishment Reports", href: "/intern/accomplishment-reports", icon: "report" },
+    { label: "Requirements", href: "/intern/requirements", icon: "requirements" },
+    { label: "Progress", href: "/intern/progress", icon: "progress" },
+    { label: "Settings", href: "/intern/settings", icon: "settings" },
   ],
   Instructor: [
-    { title: "Overview", items: [{ label: "Dashboard", href: "/instructor", icon: "dashboard" }] },
-    { title: "OJT Work", items: [{ label: "Classrooms", href: "/instructor/classrooms", icon: "classroom" }] },
-    { title: "Records", items: [{ label: "Settings", href: "/instructor/settings", icon: "settings" }] },
+    { label: "Dashboard", href: "/instructor", icon: "dashboard" },
+    { label: "Classrooms", href: "/instructor/classrooms", icon: "classroom" },
+    { label: "Settings", href: "/instructor/settings", icon: "settings" },
   ],
 } as const;
 
 function PortalIcon({ name }: { name: PortalIconName }) {
   return (
-    <svg aria-hidden="true" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+    <svg aria-hidden="true" className={name === "settings" ? "size-5 shrink-0" : "size-4 shrink-0"} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
       {icons[name]}
     </svg>
   );
@@ -79,7 +69,7 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
         aria-controls={menuId}
         aria-expanded={menuOpen}
         aria-label={`${menuOpen ? "Close" : "Open"} ${role.toLowerCase()} navigation`}
-        className="fixed left-4 top-3 z-[60] inline-flex size-10 items-center justify-center rounded-lg bg-[#1f1f1f] text-white shadow-sm hover:bg-[#333333] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white xl:hidden"
+        className="fixed left-4 top-3 z-[60] inline-flex size-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-blue-700 shadow-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 xl:hidden"
         onClick={() => setMenuOpen((open) => !open)}
         type="button"
       >
@@ -90,52 +80,49 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
       {menuOpen && (
         <button
           aria-label="Close navigation menu"
-          className="fixed inset-0 z-40 bg-slate-950/45 xl:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/30 xl:hidden"
           onClick={() => setMenuOpen(false)}
           type="button"
         />
       )}
       <aside
         aria-label={`${role} sidebar`}
-        className={`${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-68 max-w-[85vw] flex-col overflow-y-auto bg-[#1f1f1f] text-white shadow-xl transition-transform duration-200 motion-reduce:transition-none xl:visible xl:sticky xl:top-0 xl:h-screen xl:self-start xl:w-64 xl:max-w-none xl:shrink-0 xl:translate-x-0 xl:shadow-none`}
+        className={`${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-68 max-w-[85vw] flex-col overflow-y-auto border-r border-slate-200 bg-slate-50 text-slate-700 shadow-xl transition-transform duration-200 motion-reduce:transition-none xl:visible xl:sticky xl:top-0 xl:h-screen xl:self-start xl:w-60 xl:max-w-none xl:shrink-0 xl:translate-x-0 xl:shadow-none`}
         id={menuId}
       >
-        <div className="flex min-h-[4.5rem] items-center justify-center border-b border-white/10 px-4">
-          <Link aria-label="TernSkool home" className="shrink-0" href="/">
-            <BrandLogo className="h-9 w-36" priority />
+        <div className="flex min-h-[4.5rem] items-center border-b border-slate-200 px-4">
+          <Link aria-label="TernSkool home" className="inline-flex w-full items-center justify-center" href="/">
+            <BrandLogo className="h-10 w-auto" />
           </Link>
         </div>
-        <div className="flex flex-1 flex-col px-4 py-5">
-          <nav aria-label={`${role} portal`} className="space-y-5">
-            {navigation[role].map((section) => (
-              <section key={section.title}>
-                <h2 className="mb-2 px-2 text-xs font-bold uppercase tracking-wide text-white/75">{section.title}</h2>
-                <ul className="space-y-1">
-                  {section.items.map((item) => {
-                    const current = item.href === `/${role.toLowerCase()}`
-                      ? pathname === item.href
-                      : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                    return (
-                      <li key={item.href}>
-                        <Link
-                          aria-current={current ? "page" : undefined}
-                          className={`-mx-4 flex min-h-10 items-center gap-3 px-6 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                            current ? "bg-blue-600 text-white" : "text-white hover:bg-white/10"
-                          }`}
-                          href={item.href}
-                          onClick={() => setMenuOpen(false)}
-                        >
-                          <PortalIcon name={item.icon} />
-                          <span>{item.label}</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
+        <div className="flex flex-1 flex-col px-3 py-4">
+          <nav aria-label={`${role} portal`}>
+            <ul className="space-y-1">
+              {navigation[role].map((item) => {
+                const current = item.href === `/${role.toLowerCase()}`
+                  ? pathname === item.href
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      aria-current={current ? "page" : undefined}
+                      className={`flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                        current ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-blue-50 hover:text-blue-800"
+                      }`}
+                      href={item.href}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <span className={current ? "text-white" : "text-blue-700"}>
+                        <PortalIcon name={item.icon} />
+                      </span>
+                      <span>{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </nav>
-          <div className="mt-auto border-t border-white/20 pt-4">
+          <div className="mt-auto border-t border-slate-200 pt-4">
             <LogoutButton />
           </div>
         </div>

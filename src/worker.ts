@@ -38,7 +38,7 @@ export default {
       await cleanupExpiredRecipients(env).catch(() => {
         console.error(JSON.stringify({ event: "registration_recipient_cleanup_failed" }));
       });
-      await cleanupFileStorage({ DB: env.DB, FILES: env.FILES }).catch(() => {
+      await cleanupFileStorage(env).catch(() => {
         console.error(JSON.stringify({ event: "file_storage_cleanup_failed" }));
       });
     }

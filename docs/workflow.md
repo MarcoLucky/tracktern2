@@ -178,7 +178,7 @@ Done when: Saved content survives reload and remains private; invalid dates cann
 - Validate layout JSON: text, headings, images (private logo asset IDs), tables, bound scalar fields and repeating rows; enforce page size, margin, style, block/row limits and type-specific field allow-list. Reject raw HTML/JS, remote image URLs and arbitrary expressions.
 - Add authorized create/read/save/preview/publish APIs; use R2 uploader with classroom-scoped logos; preview with sample data or explicitly scoped real records.
 - Prove renderer runs in Worker runtime with fonts, wrapping, tables, images and page breaks; reuse PDF adapter and store/stream authorized output.
-- Include document_format_assets references; bind only type-specific allow-listed fields from architecture.md. Use default layout when unpublished; rate-limit generation and prove Worker PDF compatibility.
+- Include document_format_assets references; bind only type-specific allow-listed fields from architecture.md. Require the published Weekly Accomplishment format before weekly report generation or submission; require Monthly DTR publication only for the Intern's Monthly DTR download. Do not fall back to a default layout. Rate-limit generation and prove Worker PDF compatibility.
 Done when: Drafts are not used in exports; separate types publish independently and older versions remain retrievable for snapshots. Unknown fields, cross-class access, unsafe content and oversized layouts are rejected; preview and final PDF use same renderer.
 38. FE-17-T — Instructor generic format document editor
 - Add Create/Edit Monthly DTR Format and Create/Edit Weekly Accomplishment Format with draft/published indicators.
@@ -188,22 +188,22 @@ Done when: Drafts are not used in exports; separate types publish independently 
 Done when: Instructor creates both layouts independently, saves/reopens drafts and publishes; preview displays logo, title, placeholders and repeating rows. Editor is keyboard usable; no intern editor controls or cross-class assets; exported layout follows preview.
 39. BE-17 — Weekly accomplishment aggregation, PDF and review
 - Consolidate eligible daily report versions for the selected campus-local Monday–Sunday week, including valid weekends; enforce missing-day policy and no duplicate weekly submission.
-- Resolve the classroom published WEEKLY_ACCOMPLISHMENT version or default layout; bind authorized report data, record exact format version and daily item versions, generate private R2 PDF.
+- Require only the classroom's published WEEKLY_ACCOMPLISHMENT format; bind authorized report data, record the exact weekly format version and daily item versions, and generate a private R2 PDF. Monthly DTR publication is independent.
 - Preserve generated/submitted/review state; unsubmitted regeneration may use latest format but submitted PDFs are immutable.
 Done when: Preview and download reflect correct published weekly layout and source data; template edits do not alter submitted PDFs or Monthly DTR; authorization and week-boundary tests pass.
 40. FE-17 — Weekly report preview, submission and review
-- Build week selector, included/missing daily report summary, format label/version and authorized PDF preview/download.
+- Build week selector, included/missing daily report summary, format label/version and authorized PDF preview/download. Show an actionable setup dialog and disable generation/submission only while the Weekly Accomplishment format is unpublished.
 - Keep Submit separate from generation; show submission status, Instructor review, feedback and history; handle duplicate/generation errors.
 Done when: Intern previews/downloads and submits correct week; Instructor reviews only owned class; submitted snapshot remains unchanged.
 41. BE-18 — Canonical progress and Monthly DTR export
 - Use one canonical server aggregation of accepted closed attendance and approved corrections for rendered/remaining minutes, progress, roster, dashboards and evaluation gate.
-- Extend existing PDF export with month=YYYY-MM, campus-local month boundaries, authorized membership records and published MONTHLY_DTR format or default; include valid weekends and exclude incomplete rows from totals.
-- Preserve existing all-record export if implemented; use bounded Worker renderer and private/authorized download.
-Done when: Month totals reconcile to accepted records; overall progress unchanged; monthly format independent of weekly; cross-user/class export fails.
+- Provide an Intern-only PDF endpoint with month=YYYY-MM, campus-local month boundaries, active membership records and the published MONTHLY_DTR format; include valid weekends and exclude incomplete rows from totals.
+- Keep the Instructor responsible for publishing the format, not downloading the Intern's Monthly DTR; use the bounded Worker renderer and private, authorized download.
+Done when: Month totals reconcile to accepted records; overall progress is unchanged; monthly format is independent of weekly; Instructor and cross-user/class downloads fail.
 42. FE-18 — Intern Progress, roster metrics and Monthly DTR download
 - Show target/rendered/remaining hours, progress and DTR history using canonical API; extend Instructor roster hour columns.
-- Add month selector, format label and Download Monthly DTR PDF to DTR/Progress; keep existing exports if present. Show loading, empty and generation errors; no intern editor.
-Done when: Downloaded PDF follows instructor monthly format, selected month and server totals; corrected/time-out data refreshes progress.
+- Add month selector and Download Monthly DTR PDF to the Intern's DTR and shared Attendance Logs views, not Progress or Instructor attendance. Show a setup dialog when the published format is missing, plus loading, empty and generation errors; no Intern format editor.
+Done when: Downloaded PDF follows the Instructor-published monthly format, selected month and server totals; corrected/time-out data refreshes progress.
 43. BE-19 — Role-specific dashboard aggregates and pagination
 - Provide Intern progress, recent DTR/reports, announcements and due-soon requirements; Instructor active classes, counts and currently timed-in Interns.
 - Use canonical progress and owner scope; paginate currently timed-in rows five per page and include valid weekend activity.
@@ -263,7 +263,7 @@ TrackTern is ready for release when:
 - Weekday attendance works by default; Saturday and Sunday actions require the owning Instructor's per-membership permission and server enforcement.
 - Location enforcement is optional and default OFF. When ON, interns register only allowed company slots; pins are immutable except for instructor reset; both Time In and Time Out satisfy the server-validated configured 1–3 km radius and accuracy policy. No continuous tracking; browser geolocation is not tamper-proof.
 - Eligible weekend records appear in DTR history, daily/weekly reports, Monthly DTR and progress; policy changes never erase historical evidence.
-- Instructors independently create, preview and publish Monthly DTR and Weekly Accomplishment formats with titles, logos, fields and repeating tables. Interns download server-populated PDFs using the correct published format or default; submitted weekly snapshots remain unchanged.
+- Instructors independently create, preview and publish Monthly DTR and Weekly Accomplishment formats with titles, logos, fields and repeating tables. Weekly reports require only the Weekly Accomplishment format and use the exact published weekly version; Monthly DTR downloads require only their own published format and are Intern-only; submitted weekly snapshots remain unchanged.
 - Private files and PDFs remain authorized; rendered hours and evaluation eligibility use one consistent server rule.
 - Empty/error/loading/permission states, accessibility and responsive interactions are verified; required tests, security checks and production build pass.
 - Production is deployed with secrets, reviewed migrations, monitoring and tested D1/R2 recovery procedures; known limitations and stakeholder decisions are documented.

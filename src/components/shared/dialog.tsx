@@ -35,9 +35,11 @@ export function Dialog({ open, title, hideTitle = false, description, className,
       <h2 id={titleId} className={hideTitle ? "sr-only" : "ui-heading-2 min-w-0 break-words"}>{title}</h2>
       {description && <p id={descriptionId} className="ui-description mt-2 break-words text-slate-600">{description}</p>}
       {children && <div className="mt-4 min-w-0">{children}</div>}
-      <div className="mt-6 flex flex-wrap justify-end gap-2">
-        {actions ?? <Button variant="secondary" onClick={onClose}>Close</Button>}
-      </div>
+      {actions !== null && (
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          {actions ?? <Button variant="secondary" onClick={onClose}>Close</Button>}
+        </div>
+      )}
     </dialog>
   );
 }
