@@ -13,6 +13,12 @@ import { InternRequirementSubmission } from "../src/components/intern/InternRequ
 import { InternRequirements } from "../src/components/intern/InternRequirements";
 import { ClassroomAttendance } from "../src/components/instructor/ClassroomAttendance";
 import { InstructorClassrooms } from "../src/components/instructor/InstructorClassrooms";
+import { ClassroomNavigationProvider, useClassroomNavigation } from "../src/components/shared/ClassroomNavigationContext";
+
+function ClassroomNavigationProbe() {
+  const { navigation } = useClassroomNavigation();
+  return <nav aria-label="Classroom sidebar test">{navigation?.items.map((item) => <button key={item.id} type="button" onClick={() => navigation.onSelect(item.id)}>{item.label}</button>)}</nav>;
+}
 
 Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
   configurable: true,
@@ -38,6 +44,29 @@ function response(data: unknown, meta?: unknown): Response {
 }
 
 describe("classroom requirement and accomplishment views", () => {
+  it("shows a Settings card when the intern has no course during classroom join", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      if (path === "/api/v1/intern/classrooms") return response([]);
+      if (path === "/api/v1/classroommemberships/join") return Response.json({
+        success: false,
+        error: { code: "INTERN_COURSE_REQUIRED", message: "Select your course in account settings before joining a classroom." },
+        requestId: "course-test",
+      }, { status: 409 });
+      throw new Error(`Unexpected API request: ${path}`);
+    }));
+    render(<InternMyClass />);
+
+    await screen.findByText("You have not joined a classroom");
+    fireEvent.click(screen.getByRole("button", { name: "Join classroom" }));
+    const dialog = await screen.findByRole("dialog", { name: "Join a classroom" });
+    fireEvent.change(within(dialog).getByLabelText(/Classroom invitation code/), { target: { value: "CLASS123" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Join classroom" }));
+
+    expect(await screen.findByRole("heading", { name: "Set up your course to join" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to Settings" }).getAttribute("href")).toBe("/intern/settings");
+  });
+
   it("shows pending assigned classroom invitations dimmed and accepts them", async () => {
     const pending = {
       id: "assigned-classroom", name: "Field Study", course: "BS Biology", targetMinutes: 6000,
@@ -488,7 +517,7 @@ describe("classroom requirement and accomplishment views", () => {
       throw new Error(`Unexpected API request: ${path}`);
     });
     vi.stubGlobal("fetch", fetch);
-    render(<InternMyClass />);
+    render(<ClassroomNavigationProvider><ClassroomNavigationProbe /><InternMyClass /></ClassroomNavigationProvider>);
 
     fireEvent.click(await screen.findByRole("button", { name: "View classroom" }));
     fireEvent.click(await screen.findByRole("button", { name: "Requirements" }));
@@ -533,8 +562,8 @@ describe("classroom requirement and accomplishment views", () => {
     expect(screen.getByRole("button", { name: "Create requirement" })).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Classroom requirements" })).toBeNull();
     expect(screen.getByRole("button", { name: "Filters" }).className).toContain("bg-blue-600");
-    const desktopSearch = screen.getAllByLabelText("Search requirements").find((input) => input.closest("form"));
-    expect(desktopSearch?.closest("form")?.className).toContain("hidden");
+    const desktopSearch = screen.getAllByLabelText("Search requirements").find((input) => input.closest(".hidden"));
+    expect(desktopSearch?.closest(".hidden")?.className).toContain("hidden");
     const requirementCard = screen.getByRole("heading", { name: "Weekly evidence" }).closest<HTMLElement>(".ui-card");
     if (!requirementCard) throw new Error("Requirement card was not rendered.");
     expect(within(requirementCard).getByText("Open")).toBeTruthy();
@@ -916,7 +945,7 @@ describe("classroom requirement and accomplishment views", () => {
       expect(screen.getByText("Today's Time Out")).toBeTruthy();
       expect(screen.getByText("On Duty Now")).toBeTruthy();
       expect(screen.getByText("32")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Apply filters" }).className).toContain("bg-blue-600");
+      expect(screen.queryByRole("button", { name: "Apply filters" })).toBeNull();
       expect(screen.getByRole("region", { name: "Classroom DTR history (scrollable table)" })).toBeTruthy();
       expect(screen.queryByRole("heading", { name: "Alex Intern" })).toBeNull();
       expect(screen.queryByText("12345")).toBeNull();
@@ -1322,7 +1351,7 @@ describe("classroom requirement and accomplishment views", () => {
     fireEvent.click(savedCell);
     expect(await screen.findByRole("heading", { name: "Edit daily accomplishment" })).toBeTruthy();
     expect(screen.queryByText(/DTR date ·/)).toBeNull();
-    expect(screen.getByText("Hours:").parentElement?.textContent).toBe("Hours: 8");
+    expect(screen.getByText("Hours:").parentElement?.textContent).toBe("Hours: 8 h 0 m");
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty("value", "Daily report");
     expect(screen.getByRole("textbox", { name: "Activities" })).toHaveProperty("value", "Prepared the classroom materials.");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();

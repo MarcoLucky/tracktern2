@@ -10,13 +10,33 @@ type Mapping = { owner: string; subject: string; remote_id: string; parent_id: s
 type Metadata = { id: string; mimeType: string; size?: string; trashed: boolean; ownedByMe: boolean; shared: boolean; parents?: string[]; appProperties?: Record<string, string>; sha256Checksum?: string };
 
 async function request(token: string, url: string, init: RequestInit = {}) {
+  const operation = url.includes("/generateIds") ? "allocate_id"
+    : url.includes("/upload/") ? "upload_image"
+      : url.includes("?alt=media") ? "read_image"
+        : init.method === "POST" ? "create_folder"
+          : init.method === "PATCH" ? "update_file" : "read_metadata";
+  const timeout = operation === "upload_image" ? 25_000 : 15_000;
   // Reads and preallocated-ID creates are safe to retry after an ambiguous response.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(url, { ...init, headers: { ...init.headers, Authorization: "Bearer " + token }, redirect: "error", signal: AbortSignal.timeout(15000) });
+      const response = await fetch(url, { ...init, headers: { ...init.headers, Authorization: "Bearer " + token }, redirect: "manual", signal: AbortSignal.timeout(timeout) });
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel();
+        throw new RequestError(503, "DRIVE_UNAVAILABLE", "Google Drive returned an unexpected redirect. Try again.");
+      }
       if (attempt || ![502, 503, 504].includes(response.status)) return response;
+      console.error(JSON.stringify({ event: "drive_provider_retry", operation, attempt: attempt + 1, status: response.status }));
       await response.body?.cancel();
-    } catch {
+    } catch (error) {
+      if (error instanceof RequestError) throw error;
+      const cause = error instanceof Error ? error.cause : undefined;
+      const rawCode = cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;
+      console.error(JSON.stringify({
+        event: "drive_provider_transport_failure", operation, attempt: attempt + 1,
+        errorType: error instanceof Error ? error.name : "unknown",
+        ...(cause instanceof Error ? { causeType: cause.name } : {}),
+        ...(typeof rawCode === "string" && /^[A-Z0-9_]{1,64}$/.test(rawCode) ? { networkCode: rawCode } : {}),
+      }));
       if (attempt) break;
     }
     await new Promise(resolve => setTimeout(resolve, 200 + Math.random() * 300));

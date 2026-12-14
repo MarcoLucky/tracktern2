@@ -142,7 +142,7 @@ async function checkStorageQuota(accessToken: string): Promise<StorageQuotaStatu
   try {
     response = await fetch("https://www.googleapis.com/drive/v3/about?fields=storageQuota(limit,usage)", {
       headers: { Authorization: "Bearer " + accessToken },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(12000),
     });
   } catch (error) {
@@ -170,7 +170,7 @@ async function checkStorageQuota(accessToken: string): Promise<StorageQuotaStatu
 export async function startDrive(env: DriveEnvironment, actor: AuthenticatedActor, origin: string, switchAccount = false) {
   requireDriveEnabled(env);
   const { id, redirect } = config(env);
-  if (origin !== new URL(redirect).origin) throw new RequestError(403, "INVALID_ORIGIN", "Open Accomplishment Reports on the configured application domain.");
+  if (origin !== new URL(redirect).origin) throw new RequestError(403, "INVALID_ORIGIN", "Open Intern Settings on the configured application domain.");
   const current = await env.DB.prepare("SELECT subject FROM drive_connections WHERE user_id=?").bind(actor.userId).first<{ subject: string | null }>();
   if (switchAccount && !current?.subject) throw new RequestError(409, "DRIVE_SWITCH_UNAVAILABLE", "Connect a Google account before switching accounts.");
   const state = random(), verifier = random();
@@ -196,7 +196,7 @@ export async function finishDrive(env: DriveEnvironment, actor: AuthenticatedAct
     RETURNING verifier,subject,credential,switching`).bind(claim, actor.userId, actor.sessionId, challenge, Date.now()).first<{
       verifier: string; subject: string | null; credential: string | null; switching: number;
     }>();
-  if (!row || url.origin + url.pathname !== redirect || !url.searchParams.get("code")) throw new RequestError(409, "DRIVE_CANCELLED", "Connection cancelled or expired. Start again from Accomplishment Reports.");
+  if (!row || url.origin + url.pathname !== redirect || !url.searchParams.get("code")) throw new RequestError(409, "DRIVE_CANCELLED", "Connection cancelled or expired. Start again from Intern Settings.");
   const tokens = await exchange(env, { code: url.searchParams.get("code")!, code_verifier: row.verifier, redirect_uri: redirect, grant_type: "authorization_code" }, requestId);
   const { payload } = await jwtVerify(tokens.id_token ?? "", jwks, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: id, algorithms: ["RS256"], requiredClaims: ["exp", "sub"] });
   if (!payload.sub || payload.nonce !== state || payload.email_verified !== true || typeof payload.email !== "string" || !tokens.scope?.split(" ").includes(scope)) throw new RequestError(409, "DRIVE_CONSENT", "Allow file access using a verified Google account.");
@@ -249,7 +249,7 @@ export async function driveAccess(env: DriveEnvironment, owner: string, subject?
     : null;
   const row = current ?? historical;
   if (!row) {
-    if (!subject) throw new RequestError(409, "DRIVE_CONNECTION_REQUIRED", "Connect a Google Drive account from Accomplishment Reports.");
+    if (!subject) throw new RequestError(409, "DRIVE_CONNECTION_REQUIRED", "Connect a Google Drive account from Intern Settings.");
     throw new RequestError(409, "DRIVE_RECONNECT", "Reconnect the original Google Drive account or replace its unavailable images.");
   }
   const cacheKey = JSON.stringify([owner, row.subject]);
@@ -311,7 +311,7 @@ export async function disconnectDrive(env: DriveEnvironment, owner: string) {
         const response = await fetch("https://oauth2.googleapis.com/revoke", {
           method: "POST",
           body: new URLSearchParams({ token }),
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(10000),
         });
         if (!response.ok) revoked = false;

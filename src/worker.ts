@@ -4,6 +4,7 @@ import { checkMutation, contentSecurityPolicy, secureResponse } from "./server/s
 import { processOutbox, type DispatchEnvironment } from "./server/integrations/resend";
 import { cleanupFileStorage } from "./server/files/service";
 import { cleanupExpiredRecipients } from "./server/auth/registrationState";
+import { flagOverdueAttendance } from "./server/attendance/service";
 import {
   processWeeklyAutoSubmissions,
   processWeeklyReportGenerationJobs,
@@ -19,6 +20,9 @@ function generationJobFromPayload(payload: unknown): { jobId: string; state: str
 
 export default {
   async scheduled(event: ScheduledController, env: DispatchEnvironment): Promise<void> {
+    await flagOverdueAttendance(env.DB, new Date(event.scheduledTime)).catch(() => {
+      console.error(JSON.stringify({ event: "attendance_overdue_flagging_failed" }));
+    });
     await processOutbox(env).catch(() => {
       console.error(JSON.stringify({ event: "email_outbox_processing_failed" }));
     });

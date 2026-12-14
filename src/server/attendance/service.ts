@@ -286,6 +286,7 @@ async function readAttendanceState(
   internUserId: string,
   now: Date,
 ): Promise<AttendanceState> {
+  await flagOverdueAttendance(environment.DB, now, internUserId);
   const timezone = timezoneFor(environment);
   const clock = localClock(now, timezone);
   const [membership, incompleteAttendance, todayAttendance] = await Promise.all([
@@ -309,7 +310,9 @@ async function readAttendanceState(
   const canTimeOut = membership ? attendanceDayAllowed(actionClock, membership) : false;
 
   if (membership) {
-    if (
+    if (todayAttendance?.status === "FLAGGED" && todayAttendance.time_out_at === null) {
+      permittedAction = "REQUEST_TIMEOUT_REVIEW";
+    } else if (
       incompleteAttendance
       && incompleteAttendance.membership_id === membership.id
       && incompleteAttendance.status === "OPEN"
@@ -358,6 +361,14 @@ async function readAttendanceState(
     todayAttendance,
     currentAttendance,
   };
+}
+
+export async function flagOverdueAttendance(database: D1Database, now = new Date(), internUserId?: string): Promise<void> {
+  await database.prepare(`UPDATE attendance_records SET status='FLAGGED', updated_at=?
+    WHERE status='OPEN' AND time_out_at IS NULL AND time_in_at < ?
+      ${internUserId ? "AND intern_user_id=?" : ""}`)
+    .bind(now.toISOString(), new Date(now.getTime() - MAX_ATTENDANCE_MILLISECONDS).toISOString(), ...(internUserId ? [internUserId] : []))
+    .run();
 }
 
 function requirePermittedAction(state: AttendanceState, action: AttendanceAction): MembershipRow {
@@ -443,12 +454,12 @@ async function validateLocationForAttendance(
     pin,
     distanceM: distanceMeters(location.latitude, location.longitude, Number(pin.latitude), Number(pin.longitude)),
   }));
-  const candidates = distances.filter(({ pin, distanceM }) => distanceM <= Number(pin.radius_m))
+  const candidates = distances.filter(({ pin, distanceM }) => distanceM + location.accuracyM <= Number(pin.radius_m))
     .sort((left, right) => left.distanceM - right.distanceM);
   const match = candidates[0];
   if (!match) {
     const nearest = distances.sort((left, right) => left.distanceM - right.distanceM)[0];
-    throw new RequestError(422, "OUTSIDE_ALLOWED_LOCATION", `Your reported position is ${Math.ceil(nearest.distanceM).toLocaleString()} m from the nearest saved location, outside its ${Number(nearest.pin.radius_m).toLocaleString()} m attendance radius.`);
+    throw new RequestError(422, "OUTSIDE_ALLOWED_LOCATION", `Your reported position is ${Math.ceil(nearest.distanceM).toLocaleString()} m from the nearest saved location with ${Math.ceil(location.accuracyM).toLocaleString()} m accuracy. Move closer until the full accuracy range is inside its ${Number(nearest.pin.radius_m).toLocaleString()} m attendance radius, then retry.`);
   }
   return {
     pinId: match.pin.id,
@@ -893,7 +904,7 @@ export async function requestInternAttendanceCorrection(
   const now = new Date();
   const nowIso = now.toISOString();
   const row = await findAttendance(environment.DB, "a.id = ? AND a.intern_user_id = ?", [attendanceId, actor.userId]);
-  if (!row || !["OPEN", "FLAGGED", "COMPLETE"].includes(row.status)) {
+  if (!row || !["FLAGGED", "COMPLETE"].includes(row.status)) {
     throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   }
   if (row.correction_status === "PENDING") {
@@ -913,8 +924,8 @@ export async function requestInternAttendanceCorrection(
   const result = await environment.DB.batch([
     environment.DB.prepare(`
       UPDATE attendance_records
-      SET status = CASE WHEN time_out_at IS NULL THEN 'FLAGGED' ELSE status END, updated_at = ?
-      WHERE id = ? AND intern_user_id = ? AND status IN ('OPEN', 'FLAGGED', 'COMPLETE')
+      SET updated_at = ?
+      WHERE id = ? AND intern_user_id = ? AND status IN ('FLAGGED', 'COMPLETE')
         AND NOT EXISTS (
           SELECT 1 FROM dtr_correction_requests
           WHERE attendance_id = attendance_records.id AND status = 'PENDING'
@@ -928,7 +939,7 @@ export async function requestInternAttendanceCorrection(
       ) SELECT ?, a.id, ?, ?, ?, 'PENDING', NULL, NULL, NULL,
         a.time_in_at, a.time_out_at, ?
       FROM attendance_records a
-      WHERE a.id = ? AND a.intern_user_id = ? AND a.status IN ('OPEN', 'FLAGGED', 'COMPLETE')
+      WHERE a.id = ? AND a.intern_user_id = ? AND a.status IN ('FLAGGED', 'COMPLETE')
         AND NOT EXISTS (
           SELECT 1 FROM dtr_correction_requests r
           WHERE r.attendance_id = a.id AND r.status = 'PENDING'
@@ -1311,19 +1322,12 @@ export async function listInstructorAttendance(
 }> {
   await requireInstructorClassroomAccess(database, actor, classroomId);
 
+  await flagOverdueAttendance(database);
+
   const where: string[] = ["a.membership_id IN (SELECT m.id FROM classroom_memberships m WHERE m.classroom_id = ?)"];
   const values: (string | number)[] = [classroomId];
   const today = localClock(new Date(), timezone).date;
-  let defaultDate: string | null = null;
-  if (!filters.correctionsOnly && !filters.date && !filters.dateFrom && !filters.dateTo) {
-    const latestDateRow = await database.prepare(`
-      SELECT MAX(a.attendance_date) AS latest_date
-      FROM attendance_records a
-      INNER JOIN classroom_memberships m ON m.id = a.membership_id
-      WHERE m.classroom_id = ?
-    `).bind(classroomId).first<{ latest_date: string | null }>();
-    defaultDate = latestDateRow?.latest_date ?? today;
-  }
+  const defaultDate = !filters.correctionsOnly && !filters.date && !filters.dateFrom && !filters.dateTo ? today : null;
   const selectedDate = filters.date ?? defaultDate;
   if (filters.date) {
     where.push("a.attendance_date = ?");

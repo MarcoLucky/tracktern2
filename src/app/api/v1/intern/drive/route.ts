@@ -13,7 +13,7 @@ async function intern(request: Request) {
   requireRole(actor, "INTERN");
   if (request.method !== "GET") {
     if (request.headers.get("origin") !== new URL(request.url).origin || request.headers.get("X-Tracktern-Request") !== "1") {
-      throw new RequestError(403, "INVALID_ORIGIN", "Open Accomplishment Reports to manage your connection.");
+      throw new RequestError(403, "INVALID_ORIGIN", "Open Intern Settings to manage your connection.");
     }
     await enforceRateLimit(request, env.AUTH_RATE_LIMITER, "drive-connection", actor.userId);
   }

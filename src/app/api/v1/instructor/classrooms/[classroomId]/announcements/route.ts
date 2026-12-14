@@ -8,7 +8,7 @@ import { FILE_POLICIES } from "@/shared/files";
 const pathSchema = z.object({ classroomId: z.string().uuid() }).strict();
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(10),
+  pageSize: z.coerce.number().int().min(1).max(50).default(25),
 }).strict();
 const attachmentIdsSchema = z.array(z.string().uuid()).max(FILE_POLICIES.ANNOUNCEMENT_ATTACHMENT.maxFiles).refine((ids) => new Set(ids).size === ids.length, {
   message: "Choose up to five different attachments.",

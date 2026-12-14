@@ -36,8 +36,6 @@ export function DriveSettings({
   onDisconnect,
   onRefresh,
 }: Props) {
-  if (status && !status.enabled && !status.email && !message) return null;
-
   return (
     <Card role="region" aria-label="Google Drive storage" className="space-y-3 p-5">
       <h2 className="ui-heading-3 text-slate-950">Google Drive storage</h2>

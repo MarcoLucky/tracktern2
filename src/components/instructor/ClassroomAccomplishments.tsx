@@ -72,7 +72,7 @@ type ReviewTarget = {
   file: FileMetadataDto;
 };
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 25;
 
 function CalendarIcon({ className = "size-5" }: { className?: string }) {
   return (

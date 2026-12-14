@@ -27,7 +27,7 @@ type Requirement = {
 type PaginationData = { page: number; pageSize: number; total: number; totalPages: number };
 type RequirementListResponse = { classroomId: string; requirements: Requirement[] };
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 25;
 const FETCH_PAGE_SIZE = 50;
 
 function manilaInput(value?: string): string {
@@ -310,15 +310,6 @@ export function ClassroomRequirements({
     setFiltersOpen(false);
   }
 
-  function clearFilters() {
-    setSearch("");
-    setStatusFilter("");
-    setAppliedSearch("");
-    setAppliedStatusFilter("");
-    setPage(1);
-    setFiltersOpen(false);
-  }
-
   const appliedFilterCount = Number(Boolean(appliedSearch)) + Number(Boolean(appliedStatusFilter));
 
   return (
@@ -359,7 +350,7 @@ export function ClassroomRequirements({
             ))}
           </div>
 
-          <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.6fr)_auto]" onSubmit={(event) => { event.preventDefault(); setPage(1); }}>
+          <div className="hidden items-end gap-3 lg:grid lg:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.6fr)]">
             <Input label="Search requirements" placeholder="Search title or instructions" value={search} onChange={(event) => { setSearch(event.target.value); setAppliedSearch(event.target.value.trim()); setPage(1); }} />
             <Select label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setAppliedStatusFilter(event.target.value); setPage(1); }}>
               <option value="">All statuses</option>
@@ -367,8 +358,7 @@ export function ClassroomRequirements({
               <option value="CLOSED">Closed</option>
               <option value="ARCHIVED">Archived</option>
             </Select>
-            <Button type="button" variant="ghost" onClick={clearFilters}>Clear filters</Button>
-          </form>
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
             <p className="text-sm text-slate-600" aria-live="polite">

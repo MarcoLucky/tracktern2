@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { classroomBackground } from "@/shared/classroom-background";
 import { formatDate } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, Input, StatusBadge } from "@/components/shared/controls";
-import { BackIcon, Button } from "@/components/shared/button";
+import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
+import { useClassroomNavigation } from "@/components/shared/ClassroomNavigationContext";
 import { AnnouncementFeed } from "@/components/shared/announcements";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 import { InternAccomplishments } from "./InternAccomplishments";
@@ -80,6 +82,7 @@ function joinErrorMessage(error: unknown): string {
 }
 
 export function InternMyClass() {
+  const { setNavigation } = useClassroomNavigation();
   const [classrooms, setClassrooms] = useState<MembershipClassroom[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -88,6 +91,7 @@ export function InternMyClass() {
   const [activeClassroomNotice, setActiveClassroomNotice] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState("");
+  const [joinCourseRequired, setJoinCourseRequired] = useState(false);
   const [joinMessage, setJoinMessage] = useAutoDismissMessage();
   const [viewingClassroom, setViewingClassroom] = useState<MembershipClassroom | null>(null);
   const [classroomDetail, setClassroomDetail] = useState<ClassroomDetail | null>(null);
@@ -131,6 +135,7 @@ export function InternMyClass() {
 
   function requestJoinClassroom() {
     setJoinError("");
+    setJoinCourseRequired(false);
     setJoinMessage("");
     const activeClassroom = classrooms.find((classroom) => classroom.membershipStatus === "ACTIVE");
     if (activeClassroom) {
@@ -156,6 +161,7 @@ export function InternMyClass() {
   async function joinClassroom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setJoinError("");
+    setJoinCourseRequired(false);
     setJoinMessage("");
     setJoining(true);
     try {
@@ -172,6 +178,8 @@ export function InternMyClass() {
       if (error instanceof ApiError && error.code === "ACTIVE_CLASSROOM_EXISTS") {
         setJoinDialogOpen(false);
         setActiveClassroomNotice(joinErrorMessage(error));
+      } else if (error instanceof ApiError && error.code === "INTERN_COURSE_REQUIRED") {
+        setJoinCourseRequired(true);
       } else {
         setJoinError(joinErrorMessage(error));
       }
@@ -189,6 +197,21 @@ export function InternMyClass() {
     setClassroomDetail(null);
     setDetailError("");
   }
+
+  useEffect(() => {
+    if (!viewingClassroom) {
+      setNavigation(null);
+      return;
+    }
+    setNavigation({
+      title: classroomDetail?.name ?? viewingClassroom.name,
+      items: [...classroomSections],
+      activeId: activeClassroomSection,
+      onSelect: (id) => setActiveClassroomSection(id as ClassroomSection),
+      onBack: closeClassroomDetail,
+    });
+    return () => setNavigation(null);
+  }, [viewingClassroom, classroomDetail?.name, activeClassroomSection, setNavigation]);
 
   async function leaveClassroom() {
     if (!classroomDetail) return;
@@ -219,40 +242,9 @@ export function InternMyClass() {
     <section>
       {viewingClassroom ? (
         <>
-          <Button
-            aria-label="Back to classrooms"
-            className="mb-4 size-10 px-0 py-0"
-            title="Back to classrooms"
-            type="button"
-            variant="secondary"
-            onClick={closeClassroomDetail}
-          >
-            <BackIcon />
-          </Button>
-          <PageTitle
-            title={classroomDetail?.name ?? viewingClassroom.name}
-            description={classroomDetail ? `${classroomDetail.semester} \u00b7 ${classroomDetail.academicYear}` : `${viewingClassroom.semester} \u00b7 ${viewingClassroom.academicYear}`}
-          />
           {classroomDetail?.classroomStatus === "ARCHIVED" && (
             <div className="mb-5"><Alert>This classroom is archived. Its history remains available in read-only mode.</Alert></div>
           )}
-          <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto border-b border-slate-200">
-            <ul className="flex min-w-max gap-1">
-              {classroomSections.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-current={activeClassroomSection === item.id ? "page" : undefined}
-                    className={`block border-b-2 px-3 py-2 text-sm font-medium ${activeClassroomSection === item.id ? "border-blue-700 text-blue-900" : "border-transparent text-slate-600 hover:text-slate-950"}`}
-                    onClick={() => setActiveClassroomSection(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
           {detailLoading ? (
             <p role="status" className="py-8 text-slate-600">Loading classroom…</p>
           ) : detailError ? (
@@ -463,6 +455,13 @@ export function InternMyClass() {
             onChange={(event) => setCode(event.target.value.toUpperCase())}
             required
           />
+          {joinCourseRequired && (
+            <Card className="mt-4 space-y-2 p-4" role="alert">
+              <h3 className="ui-heading-3 text-slate-950">Set up your course to join</h3>
+              <p className="text-sm text-slate-700">Select your course in account settings, then return and try joining this classroom again.</p>
+              <Link className="inline-block text-sm font-semibold text-blue-700 underline underline-offset-2" href="/intern/settings">Go to Settings</Link>
+            </Card>
+          )}
           {joinError && <p className="mt-3 text-sm text-red-700" role="alert">{joinError}</p>}
         </form>
       </Dialog>

@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table } from "@/components/shared/controls";
-import { BackIcon, Button } from "@/components/shared/button";
+import { Button } from "@/components/shared/button";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
 import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
@@ -17,12 +16,12 @@ import { ClassroomWeeklyReportSettings } from "@/components/instructor/Classroom
 import { ClassroomInstructors } from "@/components/instructor/ClassroomInstructors";
 import { ClassroomDocumentFormats } from "@/components/instructor/ClassroomDocumentFormats";
 import { COURSE_OPTIONS } from "@/shared/courses";
+import { useClassroomNavigation } from "@/components/shared/ClassroomNavigationContext";
 import { DOCUMENT_FORMAT_TYPES, type DocumentFormatType } from "@/shared/document-formats";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
 type AttendanceStatus = "OPEN" | "COMPLETE" | "FLAGGED";
-type RosterAttendanceFilter = AttendanceStatus | "NONE" | "ALL";
 type Classroom = {
   id: string;
   name: string;
@@ -77,7 +76,6 @@ type RosterResponse = {
 
 type RosterFilters = {
   search?: string;
-  attendanceStatus?: Exclude<RosterAttendanceFilter, "ALL">;
 };
 
 type SettingsForm = {
@@ -96,11 +94,11 @@ type SettingsUpdate = Partial<{
   academicYear: string;
 }>;
 
-const ROSTER_PAGE_SIZE = 20;
+const ROSTER_PAGE_SIZE = 25;
 const sections = [
   { id: "interns", label: "Interns" },
-  { id: "dtr", label: "DTR" },
-  { id: "dtr-corrections", label: "DTR Corrections" },
+  { id: "dtr", label: "Daily Time Records" },
+  { id: "dtr-corrections", label: "Correction Requests" },
   { id: "requirements", label: "Requirements" },
   { id: "accomplishment-reports", label: "Accomplishment Reports" },
   { id: "grades-evaluation", label: "Grades & Evaluation" },
@@ -292,6 +290,7 @@ function InternProfileCard({
 
 export function ClassroomManagement({ classroomId, section }: { classroomId: string; section: string }) {
   const router = useRouter();
+  const { setNavigation } = useClassroomNavigation();
   const activeSection = sections.find((item) => item.id === section)?.id ?? "interns";
   const [classroom, setClassroom] = useState<Classroom | null>(null);
   const [missingDocumentFormatCount, setMissingDocumentFormatCount] = useState<number | null>(null);
@@ -310,7 +309,6 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [pageCount, setPageCount] = useState(0);
   const [rosterTotal, setRosterTotal] = useState(0);
   const [rosterSearch, setRosterSearch] = useState("");
-  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<RosterAttendanceFilter>("ALL");
   const [appliedRosterFilters, setAppliedRosterFilters] = useState<RosterFilters>({});
   const [rosterFiltersOpen, setRosterFiltersOpen] = useState(false);
   const [addInternDialogOpen, setAddInternDialogOpen] = useState(false);
@@ -336,6 +334,22 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
 
+  useEffect(() => {
+    if (!classroom) return;
+    setNavigation({
+      title: classroom.name,
+      items: sections.filter((item) => item.id !== "settings" || classroom.permission !== "VIEW_ONLY").map((item) => ({
+        id: item.id,
+        label: item.label,
+        badge: item.id === "settings" ? missingDocumentFormatCount ?? 0 : 0,
+      })),
+      activeId: activeSection,
+      onSelect: (id) => router.push(`/instructor/classrooms/${classroomId}?section=${id}`),
+      onBack: () => router.push("/instructor/classrooms"),
+    });
+    return () => setNavigation(null);
+  }, [classroom, classroomId, activeSection, missingDocumentFormatCount, router, setNavigation]);
+
   const load = useCallback(async (requestedPage = page, filters = appliedRosterFilters) => {
     setError("");
     setActionError("");
@@ -350,7 +364,6 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
           pageSize: String(ROSTER_PAGE_SIZE),
         });
         if (filters.search) params.set("search", filters.search);
-        if (filters.attendanceStatus) params.set("attendanceStatus", filters.attendanceStatus);
         const rosterResponse = await apiRequest<RosterResponse>(
           `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/interns?${params}`,
         );
@@ -405,33 +418,17 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     setPage(1);
     setAppliedRosterFilters({
       search: rosterSearch.trim() || undefined,
-      attendanceStatus: attendanceStatusFilter === "ALL" ? undefined : attendanceStatusFilter,
     });
     setRosterFiltersOpen(false);
   }
 
-  function applyRosterFilters(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    commitRosterFilters();
-  }
-
   function openRosterFilters() {
     setRosterSearch(appliedRosterFilters.search ?? "");
-    setAttendanceStatusFilter(appliedRosterFilters.attendanceStatus ?? "ALL");
     setRosterFiltersOpen(true);
   }
 
   function discardRosterFilters() {
     setRosterSearch(appliedRosterFilters.search ?? "");
-    setAttendanceStatusFilter(appliedRosterFilters.attendanceStatus ?? "ALL");
-    setRosterFiltersOpen(false);
-  }
-
-  function clearRosterFilters() {
-    setRosterSearch("");
-    setAttendanceStatusFilter("ALL");
-    setPage(1);
-    setAppliedRosterFilters({});
     setRosterFiltersOpen(false);
   }
 
@@ -451,7 +448,6 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
       setAddInternDialogOpen(false);
       setInternCodeToAdd("");
       setRosterSearch("");
-      setAttendanceStatusFilter("ALL");
       setAppliedRosterFilters({});
       setPage(1);
       await load(1, {});
@@ -632,21 +628,10 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     { label: "Currently Time In", value: rosterSummary.todayTimeIn },
     { label: "Currently On Duty", value: rosterSummary.onDutyNow },
   ];
-  const appliedRosterFilterCount = Number(Boolean(appliedRosterFilters.search))
-    + Number(Boolean(appliedRosterFilters.attendanceStatus));
+  const appliedRosterFilterCount = Number(Boolean(appliedRosterFilters.search));
 
   return (
     <section>
-      <Button
-        aria-label="Back to classrooms"
-        className="mb-4 size-10 px-0 py-0"
-        title="Back to classrooms"
-        type="button"
-        variant="secondary"
-        onClick={() => router.push("/instructor/classrooms")}
-      >
-        <BackIcon />
-      </Button>
       {loading ? (
         <p role="status" className="py-8 text-slate-600">Loading classroom…</p>
       ) : error ? (
@@ -655,40 +640,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         <EmptyState title="Classroom not found" description="Return to your classroom list and open one of your classrooms." action={<Button onClick={() => window.location.assign("/instructor/classrooms")}>View classrooms</Button>} />
       ) : (
         <>
-          <header className="mb-6 space-y-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="ui-heading-1 min-w-0 break-words text-slate-950">{classroom.name}</h1>
-              <StatusBadge variant={classroom.status === "ACTIVE" ? "success" : "neutral"}>{classroom.status === "ACTIVE" ? "Active classroom" : "Archived classroom"}</StatusBadge>
-            </div>
-            <p className="ui-description text-slate-700">{classroom.semester} · {classroom.academicYear}</p>
-          </header>
           {classroom.status === "ARCHIVED" && (
             <Alert><p>This classroom is archived. Its history remains available in read-only mode.</p></Alert>
           )}
-          <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto overscroll-x-contain border-b border-slate-200">
-            <ul className="flex min-w-max gap-1">
-              {sections.filter((item) => item.id !== "settings" || classroom.permission !== "VIEW_ONLY").map((item) => (
-                <li key={item.id}>
-                  <Link
-                    aria-current={activeSection === item.id ? "page" : undefined}
-                    className={`block min-h-11 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium lg:min-h-0 lg:py-2 ${activeSection === item.id ? "border-blue-700 text-blue-900" : "border-transparent text-slate-600 hover:text-slate-950"}`}
-                    href={`/instructor/classrooms/${classroomId}?section=${item.id}`}
-                  >
-                    {item.label}
-                    {item.id === "settings" && (missingDocumentFormatCount ?? 0) > 0 && (
-                      <span
-                        aria-label={`${missingDocumentFormatCount} document format${missingDocumentFormatCount === 1 ? "" : "s"} need to be published`}
-                        className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-red-100 text-xs font-bold leading-none text-red-700"
-                      >
-                        {missingDocumentFormatCount}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
           {activeSection === "interns" ? (
             <div className="space-y-5">
               <header className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-start">
@@ -731,27 +685,14 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
               {actionError && <p className="mb-4 text-sm text-red-700" role="alert">{actionError}</p>}
               {actionMessage && <Alert>{actionMessage}</Alert>}
-              <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[minmax(16rem,1fr)_12rem_auto_auto]" onSubmit={applyRosterFilters}>
+              <div className="hidden lg:block">
                 <Input
                   label="Search intern name or ID"
                   maxLength={100}
                   value={rosterSearch}
-                  onChange={(event) => setRosterSearch(event.target.value)}
+                  onChange={(event) => { const value = event.target.value; setRosterSearch(value); setPage(1); setAppliedRosterFilters({ search: value.trim() || undefined }); }}
                 />
-                <Select
-                  label="Attendance"
-                  value={attendanceStatusFilter}
-                  onChange={(event) => setAttendanceStatusFilter(event.target.value as RosterAttendanceFilter)}
-                >
-                  <option value="ALL">All statuses</option>
-                  <option value="OPEN">On Duty</option>
-                  <option value="COMPLETE">Complete</option>
-                  <option value="FLAGGED">Pending Review</option>
-                  <option value="NONE">Not Timed In</option>
-                </Select>
-                <Button type="submit" variant="primary">Apply Filters</Button>
-                <Button type="button" variant="secondary" onClick={clearRosterFilters}>Clear</Button>
-              </form>
+              </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
                 <p className="text-sm text-slate-600" aria-live="polite">
@@ -787,18 +728,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                     value={rosterSearch}
                     onChange={(event) => setRosterSearch(event.target.value)}
                   />
-                  <Select
-                    label="Attendance"
-                    value={attendanceStatusFilter}
-                    onChange={(event) => setAttendanceStatusFilter(event.target.value as RosterAttendanceFilter)}
-                  >
-                    <option value="ALL">All statuses</option>
-                    <option value="OPEN">On Duty</option>
-                    <option value="COMPLETE">Complete</option>
-                    <option value="FLAGGED">Pending Review</option>
-                    <option value="NONE">Not Timed In</option>
-                  </Select>
-                  <Button type="button" variant="ghost" onClick={() => { setRosterSearch(""); setAttendanceStatusFilter("ALL"); }}>
+                  <Button type="button" variant="ghost" onClick={() => setRosterSearch("")}>
                     Clear filters
                   </Button>
                 </div>
@@ -806,11 +736,11 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
               {rosterTotal === 0 ? (
                 <EmptyState
-                  title={appliedRosterFilters.search || appliedRosterFilters.attendanceStatus
+                  title={appliedRosterFilters.search
                     ? "No Interns match these filters"
                     : "No Interns have joined"}
-                  description={appliedRosterFilters.search || appliedRosterFilters.attendanceStatus
-                    ? "Adjust the search or attendance filter and try again."
+                  description={appliedRosterFilters.search
+                    ? "Adjust the search and try again."
                     : classroom.status === "ACTIVE"
                       ? "Use Add Interns or share the classroom invitation code."
                       : "This classroom has no membership history."}
