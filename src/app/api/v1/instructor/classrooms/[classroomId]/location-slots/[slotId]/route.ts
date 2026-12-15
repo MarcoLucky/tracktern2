@@ -5,7 +5,7 @@ import { handleApi, parseJson, RequestError, requestId, success } from "@/server
 import { updateLocationSlot } from "@/server/locations/service";
 
 const pathSchema = z.object({ classroomId: z.string().uuid(), slotId: z.string().uuid() }).strict();
-const bodySchema = z.object({ label: z.string().trim().min(1).max(80).optional(), radiusM: z.number().int().min(1000).max(3000).optional(), active: z.boolean().optional() }).strict().refine((body) => Object.keys(body).length > 0);
+const bodySchema = z.object({ label: z.string().trim().min(1).max(80).optional(), radiusM: z.number().int().min(10).max(3000).optional(), active: z.boolean().optional() }).strict().refine((body) => Object.keys(body).length > 0);
 export async function PATCH(request: Request, context: { params: Promise<{ classroomId: string; slotId: string }> }) {
   return handleApi(request, async () => {
     const params = pathSchema.safeParse(await context.params);

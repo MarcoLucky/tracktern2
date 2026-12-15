@@ -22,6 +22,8 @@ const EARTH_RADIUS_METERS = 6_371_000;
 
 interface AttendanceLocationCheck {
   pinId: string;
+  recordedLatitude: number;
+  recordedLongitude: number;
   distanceM: number;
   accuracyM: number;
   radiusM: number;
@@ -377,7 +379,7 @@ function requirePermittedAction(state: AttendanceState, action: AttendanceAction
   }
   if (state.actionBlockedReason) {
     if (state.actionBlockedReason === "LOCATION_SETUP_REQUIRED") {
-      throw new RequestError(409, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
+      throw new RequestError(400, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
     }
     throw new RequestError(
       409,
@@ -431,23 +433,23 @@ async function validateLocationForAttendance(
     WHERE p.membership_id=? AND s.classroom_id=? AND p.revoked_at IS NULL AND s.active=1
     ORDER BY p.created_at, p.id`).bind(membership.id, membership.classroom_id).all<EligibleLocationPin>();
   if (!(pins.results?.length)) {
-    throw new RequestError(409, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
+    throw new RequestError(400, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
   }
   if (!location) {
-    throw new RequestError(422, "LOCATION_REQUIRED", "Allow location access and retry this attendance action.");
+    throw new RequestError(400, "LOCATION_REQUIRED", "Allow location access and retry this attendance action.");
   }
   if (!Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90
     || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180
     || !Number.isFinite(location.accuracyM) || location.accuracyM < 0) {
-    throw new RequestError(422, "LOCATION_REQUIRED", "A valid current location is required for attendance.");
+    throw new RequestError(400, "LOCATION_REQUIRED", "A valid current location is required for attendance.");
   }
   const capturedAt = Date.parse(location.capturedAt);
   const age = now.getTime() - capturedAt;
   if (!Number.isFinite(capturedAt) || age > MAX_LOCATION_AGE_MILLISECONDS || age < -MAX_LOCATION_FUTURE_SKEW_MILLISECONDS) {
-    throw new RequestError(422, "LOCATION_REQUIRED", "Your location is no longer current. Retry the attendance action.");
+    throw new RequestError(400, "LOCATION_REQUIRED", "Your location is no longer current. Retry the attendance action.");
   }
   if (location.accuracyM > MAX_ATTENDANCE_LOCATION_ACCURACY_METERS) {
-    throw new RequestError(422, "LOCATION_ACCURACY_LOW", `Your device reports location accuracy of ${Math.ceil(location.accuracyM).toLocaleString()} m. Attendance requires a fresh reading with reported accuracy at or below ${MAX_ATTENDANCE_LOCATION_ACCURACY_METERS.toLocaleString()} m.`);
+    throw new RequestError(400, "LOCATION_ACCURACY_LOW", `Your device reports location accuracy of ${Math.ceil(location.accuracyM).toLocaleString()} m. Attendance requires a fresh reading with reported accuracy at or below ${MAX_ATTENDANCE_LOCATION_ACCURACY_METERS.toLocaleString()} m.`);
   }
 
   const distances = pins.results.map((pin) => ({
@@ -459,10 +461,12 @@ async function validateLocationForAttendance(
   const match = candidates[0];
   if (!match) {
     const nearest = distances.sort((left, right) => left.distanceM - right.distanceM)[0];
-    throw new RequestError(422, "OUTSIDE_ALLOWED_LOCATION", `Your reported position is ${Math.ceil(nearest.distanceM).toLocaleString()} m from the nearest saved location with ${Math.ceil(location.accuracyM).toLocaleString()} m accuracy. Move closer until the full accuracy range is inside its ${Number(nearest.pin.radius_m).toLocaleString()} m attendance radius, then retry.`);
+    throw new RequestError(403, "OUTSIDE_ALLOWED_LOCATION", `Outside work radius: you are ${Math.ceil(nearest.distanceM).toLocaleString()}m away (allowed: ${Number(nearest.pin.radius_m).toLocaleString()}m). GPS accuracy: ${Math.ceil(location.accuracyM).toLocaleString()}m; the full accuracy range must fit inside the radius.`);
   }
   return {
     pinId: match.pin.id,
+    recordedLatitude: location.latitude,
+    recordedLongitude: location.longitude,
     distanceM: Math.ceil(match.distanceM),
     accuracyM: Math.ceil(location.accuracyM),
     radiusM: Number(match.pin.radius_m),
@@ -660,9 +664,9 @@ async function recordAttendanceAction(
       ),
       ...(locationCheck ? [environment.DB.prepare(`
         INSERT INTO attendance_location_checks (
-          id, attendance_id, action, matched_pin_id, distance_m, accuracy_m, radius_m, policy_version, checked_at
+          id, attendance_id, action, matched_pin_id, recorded_latitude, recorded_longitude, distance_m, accuracy_m, radius_m, policy_version, checked_at
         )
-        SELECT ?, ?, 'TIME_IN', ?, ?, ?, ?, ?, ?
+        SELECT ?, ?, 'TIME_IN', ?, ?, ?, ?, ?, ?, ?, ?
         WHERE EXISTS (SELECT 1 FROM attendance_records WHERE id=? AND created_at=?)
           AND EXISTS (
             SELECT 1 FROM membership_location_pins p
@@ -673,7 +677,7 @@ async function recordAttendanceAction(
               AND s.radius_m=? AND c.location_required=1 AND c.location_policy_version=?
           )
       `).bind(
-        crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.distanceM,
+        crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.recordedLatitude, locationCheck.recordedLongitude, locationCheck.distanceM,
         locationCheck.accuracyM, locationCheck.radiusM, locationCheck.policyVersion, locationCheck.checkedAt,
         attendanceId, nowIso, locationCheck.pinId, membership.id, locationCheck.radiusM, locationCheck.policyVersion,
       )] : []),
@@ -759,9 +763,9 @@ async function recordAttendanceAction(
     ),
     ...(locationCheck ? [environment.DB.prepare(`
       INSERT INTO attendance_location_checks (
-        id, attendance_id, action, matched_pin_id, distance_m, accuracy_m, radius_m, policy_version, checked_at
+        id, attendance_id, action, matched_pin_id, recorded_latitude, recorded_longitude, distance_m, accuracy_m, radius_m, policy_version, checked_at
       )
-      SELECT ?, ?, 'TIME_OUT', ?, ?, ?, ?, ?, ?
+      SELECT ?, ?, 'TIME_OUT', ?, ?, ?, ?, ?, ?, ?, ?
       WHERE EXISTS (
         SELECT 1 FROM attendance_records
         WHERE id=? AND status='COMPLETE' AND time_out_at=? AND updated_at=?
@@ -775,7 +779,7 @@ async function recordAttendanceAction(
             AND s.radius_m=? AND c.location_required=1 AND c.location_policy_version=?
         )
     `).bind(
-      crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.distanceM,
+      crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.recordedLatitude, locationCheck.recordedLongitude, locationCheck.distanceM,
       locationCheck.accuracyM, locationCheck.radiusM, locationCheck.policyVersion, locationCheck.checkedAt,
       attendanceId, nowIso, nowIso, locationCheck.pinId, membership.id, locationCheck.radiusM, locationCheck.policyVersion,
     )] : []),

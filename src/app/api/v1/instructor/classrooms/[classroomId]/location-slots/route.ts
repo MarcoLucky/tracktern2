@@ -5,7 +5,7 @@ import { handleApi, parseJson, RequestError, requestId, success } from "@/server
 import { createLocationSlot, getInstructorLocationSettings } from "@/server/locations/service";
 
 const pathSchema = z.object({ classroomId: z.string().uuid() }).strict();
-const bodySchema = z.object({ label: z.string().trim().min(1).max(80), radiusM: z.number().int().min(1000).max(3000) }).strict();
+const bodySchema = z.object({ label: z.string().trim().min(1).max(80), radiusM: z.number().int().min(10).max(3000) }).strict();
 export async function GET(request: Request, context: { params: Promise<{ classroomId: string }> }) {
   return handleApi(request, async () => {
     const params = pathSchema.safeParse(await context.params);

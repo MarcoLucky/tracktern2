@@ -11,7 +11,7 @@ import {
   undoInternAttendanceTimeIn,
 } from "../src/server/attendance/service";
 import { updateInstructorMembershipWeekendAttendance } from "../src/server/classrooms/service";
-import { createInternLocationPin, createLocationSlot, resetInternLocationPin, setLocationPolicy } from "../src/server/locations/service";
+import { createInternLocationPin, createLocationSlot, getInstructorMembershipLocations, getInternLocations, resetInternLocationPin, setLocationPolicy, updateLocationSlot } from "../src/server/locations/service";
 import { createLocalBindings } from "./helpers/local-d1";
 
 const createdAt = "2026-01-05T00:00:00.000Z";
@@ -553,40 +553,48 @@ describe("shared attendance service", () => {
     const policy = await setLocationPolicy(database, instructorActor, "seed-classroom-0001", true, "location-policy-on");
     expect(policy.locationRequired).toBe(true);
     await expect(recordInternAttendanceAction(environment(), actor("attendance-intern-b", "INTERN"), "TIME_IN", "location-setup-required"))
-      .rejects.toMatchObject({ status: 409, code: "LOCATION_SETUP_REQUIRED" });
+      .rejects.toMatchObject({ status: 400, code: "LOCATION_SETUP_REQUIRED" });
     await createInternLocationPin(database, internActor, "seed-classroom-0001", slot.slots[0].id,
-      { companyName: "Office A", latitude: 0, longitude: 0 }, "location-pin-a");
+      { companyName: "Office A", mapAddress: "Office A, Main Street, Quezon City, Philippines", latitude: 0, longitude: 0 }, "location-pin-a");
+    const internLocations = await getInternLocations(database, internActor, "seed-classroom-0001");
+    expect(internLocations.slots[0].pin?.mapAddress).toBe("Office A, Main Street, Quezon City, Philippines");
+    const membership = await database.prepare("SELECT id FROM classroom_memberships WHERE classroom_id=? AND intern_user_id=?")
+      .bind("seed-classroom-0001", internActor.userId).first<{ id: string }>();
+    const instructorLocations = await getInstructorMembershipLocations(database, instructorActor, "seed-classroom-0001", membership!.id);
+    expect(instructorLocations.slots[0].pin?.mapAddress).toBe("Office A, Main Street, Quezon City, Philippines");
 
     const capture = (latitude: number, longitude: number, accuracyM = 50) => ({
       latitude, longitude, accuracyM, capturedAt: new Date().toISOString(),
     });
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-required"))
-      .rejects.toMatchObject({ status: 422, code: "LOCATION_REQUIRED" });
+      .rejects.toMatchObject({ status: 400, code: "LOCATION_REQUIRED" });
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-low-accuracy", capture(0, 0, 101)))
-      .rejects.toMatchObject({ status: 422, code: "LOCATION_ACCURACY_LOW" });
+      .rejects.toMatchObject({ status: 400, code: "LOCATION_ACCURACY_LOW" });
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-stale", {
       ...capture(0, 0), capturedAt: new Date(Date.now() - 61_000).toISOString(),
-    })).rejects.toMatchObject({ status: 422, code: "LOCATION_REQUIRED" });
+    })).rejects.toMatchObject({ status: 400, code: "LOCATION_REQUIRED" });
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-outside", capture(0.01, 0)))
-      .rejects.toMatchObject({ status: 422, code: "OUTSIDE_ALLOWED_LOCATION" });
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
     const uncertainBoundaryLatitude = (951 / 6_371_000) * (180 / Math.PI);
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-uncertain-boundary", capture(uncertainBoundaryLatitude, 0)))
-      .rejects.toMatchObject({ status: 422, code: "OUTSIDE_ALLOWED_LOCATION" });
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
 
     const nearBoundaryLatitude = (949.9 / 6_371_000) * (180 / Math.PI);
     const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-inside", capture(nearBoundaryLatitude, 0));
     expect(opened.status).toBe("OPEN");
-    const timeInEvidence = await database.prepare(`SELECT matched_pin_id, distance_m, accuracy_m, radius_m
+    const timeInEvidence = await database.prepare(`SELECT matched_pin_id, recorded_latitude, recorded_longitude, distance_m, accuracy_m, radius_m
       FROM attendance_location_checks WHERE attendance_id=? AND action='TIME_IN'`).bind(opened.id)
-      .first<{ matched_pin_id: string; distance_m: number; accuracy_m: number; radius_m: number }>();
+      .first<{ matched_pin_id: string; recorded_latitude: number; recorded_longitude: number; distance_m: number; accuracy_m: number; radius_m: number }>();
     expect(timeInEvidence).toMatchObject({ accuracy_m: 50, radius_m: 1000 });
     expect(timeInEvidence?.distance_m).toBeGreaterThan(0);
     expect(Number(timeInEvidence?.distance_m)).toBeLessThanOrEqual(1000);
     expect(timeInEvidence?.matched_pin_id).toBeTruthy();
+    expect(timeInEvidence?.recorded_latitude).toBeCloseTo(nearBoundaryLatitude);
+    expect(timeInEvidence?.recorded_longitude).toBe(0);
 
     vi.advanceTimersByTime(30 * 60_000);
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "location-timeout-outside", capture(0.01, 0)))
-      .rejects.toMatchObject({ status: 422, code: "OUTSIDE_ALLOWED_LOCATION" });
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
     const closed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "location-timeout-inside", capture(0, 0));
     expect(closed.status).toBe("COMPLETE");
     const evidenceCount = await database.prepare(`SELECT COUNT(*) AS total FROM attendance_location_checks WHERE attendance_id=?`)
@@ -598,6 +606,34 @@ describe("shared attendance service", () => {
     const reopened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-policy-disabled");
     expect(reopened.status).toBe("OPEN");
   }, 30_000);
+
+  it("accepts a 10 meter radius and rejects positions whose accuracy crosses its edge", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T01:00:00.000Z"));
+    const slot = await database.prepare("SELECT id FROM classroom_location_slots WHERE classroom_id=? AND label=?")
+      .bind("seed-classroom-0001", "Office A").first<{ id: string }>();
+    expect(slot).not.toBeNull();
+    await expect(updateLocationSlot(database, instructorActor, "seed-classroom-0001", slot!.id, { radiusM: 9 }, "too-small-radius"))
+      .rejects.toMatchObject({ status: 422, code: "INVALID_LOCATION_SLOT" });
+    await updateLocationSlot(database, instructorActor, "seed-classroom-0001", slot!.id, { radiusM: 10 }, "ten-meter-radius");
+    const saved = await database.prepare("SELECT radius_m FROM classroom_location_slots WHERE id=?")
+      .bind(slot!.id).first<{ radius_m: number }>();
+    expect(saved?.radius_m).toBe(10);
+    await setLocationPolicy(database, instructorActor, "seed-classroom-0001", true, "ten-meter-policy");
+    const capture = (distanceM: number) => ({
+      latitude: (distanceM / 6_371_000) * (180 / Math.PI),
+      longitude: 0,
+      accuracyM: 3,
+      capturedAt: new Date().toISOString(),
+    });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "ten-meter-outside", capture(8)))
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "ten-meter-inside", capture(6));
+    expect(opened.status).toBe("OPEN");
+    const evidence = await database.prepare("SELECT radius_m FROM attendance_location_checks WHERE attendance_id=?")
+      .bind(opened.id).first<{ radius_m: number }>();
+    expect(evidence?.radius_m).toBe(10);
+  });
 
   it("serializes concurrent pin creation and reset, preserves revoked pins, and rejects cross-class access", async () => {
     const secondIntern = actor("attendance-intern-b", "INTERN");

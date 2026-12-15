@@ -39,6 +39,8 @@ export type AccountProfileDto =
     companyName: string | null;
     companyLocation: string | null;
     course: string | null;
+      courseLocked: boolean;
+      savedLocations: Array<{ id: string; companyName: string; mapAddress: string | null; latitude: number; longitude: number }>;
   })
   | (AccountProfileBaseDto & {
     role: "INSTRUCTOR";

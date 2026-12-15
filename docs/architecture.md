@@ -641,7 +641,7 @@ Replace D-06; add D-16 through D-20. All other original decisions remain unless 
 |**Decision**|**Revised implementation rule**|
 |---|---|
 |D-06 | Weekend attendance|Mon-Fri unchanged. Saturday/Sunday use membership.weekend_attendance_enabled, checked<br>on Worker for both actions using campus timezone. Do not retrospectively invalidate accepted<br>records.|
-|D-16 | Location policy|Classroom location enforcement defaults OFF. Instructor defines one or more named slots, each<br>radius 1,000-3,000 m. When ON, at least one active locked pin is required and each attendance<br>action must be in range of an eligible pin.|
+|D-16 | Location policy|Classroom location enforcement defaults OFF. Instructor defines one or more named slots, each<br>radius 10-3,000 m. When ON, at least one active locked pin is required and each attendance<br>action must be in range of an eligible pin.|
 |D-17 | Permanent pin|Intern may create a pin once per active slot; no update/delete API for interns. Instructor resets a<br>specific pin via Interns tab, revoking it and allowing a replacement. Slot removal deactivates it,<br>preserving references.|
 |D-18 | Location proof|Request fresh device position only for pin setup or attendance with location required. Server<br>validates coordinates/accuracy and computes Haversine distance. OpenFreeMap is display-only.<br>Browser location can be spoofed; no assertion of tamper-proof GPS.|
 |D-19 | Document formats|Two separate classroom templates: MONTHLY_DTR and WEEKLY_ACCOMPLISHMENT. Draft,<br>preview, publish, replace; published versions are immutable and separate from requirement-file<br>templates.|
@@ -787,7 +787,7 @@ Summary: Allow instructor-configured slots and enforce per-intern geofences on t
 
 Tasks 
 
-- Add classroom location_required and policy revision; create named location slots with radius in meters (1,000-3,000), active state and audit. Reject enablement without active slots. 
+- Add classroom location_required and policy revision; create named location slots with radius in meters (10-3,000), active state and audit. Reject enablement without active slots.
 
 - Create immutable membership pin per active slot; validate finite lat/lon, name and ownership; enforce one active pin per membership/slot, with atomic create/reset. Instructor reset revokes; no intern edit/delete. 
 
@@ -972,9 +972,9 @@ Extend the existing Drizzle/SQLite schema. Names below are proposed contracts; r
 |---|---|
 |classroom_memberships (extend)|weekend_attendance_enabled INTEGER NOT NULL DEFAULT 0 CHECK IN (0,1);<br>policy revision INTEGER NOT NULL DEFAULT 0.|
 |classrooms (extend)|location_required INTEGER NOT NULL DEFAULT 0 CHECK IN (0,1);<br>location_policy_version INTEGER NOT NULL DEFAULT 0.|
-|classroom_location_slots (new)|id TEXT PK, classroom_id FK, label TEXT, radius_m INTEGER CHECK 1000..3000,<br>active INTEGER, created_at, archived_at. Index classroom_id + active.|
+|classroom_location_slots (new)|id TEXT PK, classroom_id FK, label TEXT, radius_m INTEGER CHECK 10..3000,<br>active INTEGER, created_at, archived_at. Index classroom_id + active.|
 |membership_location_pins (new)|id TEXT PK, membership_id FK, slot_id FK, company_name TEXT, latitude REAL<br>CHECK -90..90, longitude REAL CHECK -180..180, locked_at, revoked_at nullable,<br>revoked_by FK. Partial UNIQUE(membership_id, slot_id) WHERE revoked_at IS<br>NULL. Enforce same-class ownership in service/constraints.|
-|attendance_location_checks (new)|id PK, attendance_id FK, action TIME_IN/TIME_OUT, matched_pin_id FK,<br>distance_m, accuracy_m, radius_m, policy_version, checked_at UTC.<br>UNIQUE(attendance_id, action). Keep historical match and radius after reset; no raw<br>live position retained by default.|
+|attendance_location_checks (new)|id PK, attendance_id FK, action TIME_IN/TIME_OUT, matched_pin_id FK,<br>recorded_latitude, recorded_longitude, distance_m, accuracy_m, radius_m, policy_version, checked_at UTC.<br>UNIQUE(attendance_id, action). Keep historical match, live browser coordinates, and radius after reset when location checks are enabled.|
 |document_formats (new)|id TEXT PK, classroom_id FK, type CHECK MONTHLY_DTR or<br>WEEKLY_ACCOMPLISHMENT, published_version_id nullable,<br>UNIQUE(classroom_id,type), created_at.|
 |document_format_versions (new)|id TEXT PK, format_id FK, version_no INTEGER, state<br>DRAFT/PUBLISHED/SUPERSEDED, layout_json TEXT, created_by FK, created_at,<br>published_at; UNIQUE(format_id,version_no); one draft via partial unique index.|
 |document_format_assets (new)|version_id FK, file_asset_id FK; composite PK. Immutable published asset references;<br>private R2 logos.|
@@ -1059,7 +1059,7 @@ The following procedures supersede any conflicting weekday-only, fixed PDF or in
 
 ###### **Integration and security notes** 
 
-MapLibre GL JS with OpenFreeMap is for map presentation; Geolocation API supplies position with user consent on HTTPS. Keep attribution visible, handle unavailable tiles and request position only when required. Do not use map tile availability as authorization. Browser coordinates and freshness metadata are not strong proof of physical presence; risk remains even after server distance checks. Prefer no raw location retention, document retention period for locked pins/evidence, and authorize any instructor access. 
+MapLibre GL JS with OpenFreeMap is for map presentation; Geolocation API supplies position with user consent on HTTPS. Keep attribution visible, handle unavailable tiles and request position only when required. Do not use map tile availability as authorization. Browser coordinates and freshness metadata are not strong proof of physical presence; risk remains even after server distance checks. Retain live coordinates only in attendance location evidence when location checks are enabled; document retention period for locked pins/evidence, and authorize any instructor access.
 
 Editor implementation: use existing React components or a vetted structured rich-text editor; do not commit to a library until compatibility and pagination tests pass. Render PDF server-side using the existing Worker-compatible adapter; no unproven headless browser dependency. Sanitize text, validate file IDs, bound PDF resource use, and keep assets private. 
 

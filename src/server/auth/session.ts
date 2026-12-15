@@ -8,9 +8,8 @@ import { RequestError } from "@/server/http";
 export const SESSION_COOKIE_NAME = "tracktern_session";
 export const SESSION_ISSUER = "tracktern";
 export const SESSION_AUDIENCE = "tracktern-web";
-// Keep the signed cookie valid across browser restarts. The D1 session remains
-// authoritative, so logout and password reset can revoke it before this limit.
-export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+// A login and its signed cookie have a five-hour absolute lifetime.
+export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 5 * 60 * 60;
 
 export interface SessionEnvironment {
   DB: D1Database;
@@ -227,6 +226,7 @@ export async function resolveSession(cookieHeader: string | null, environment: S
       status: users.status,
       internCode: internProfiles.internCode,
       sessionExpiresAt: authSessions.expiresAt,
+      sessionIssuedAt: authSessions.issuedAt,
     })
     .from(authSessions)
     .innerJoin(users, eq(authSessions.userId, users.id))
@@ -246,13 +246,19 @@ export async function resolveSession(cookieHeader: string | null, environment: S
     || (record.role !== "INTERN" && record.role !== "INSTRUCTOR")
     || typeof payload.exp !== "number"
     || payload.exp * 1000 > Date.parse(record.sessionExpiresAt)
+    || Date.now() >= Date.parse(record.sessionIssuedAt) + SESSION_ABSOLUTE_LIFETIME_SECONDS * 1000
   ) return null;
+
+  const effectiveExpiry = new Date(Math.min(
+    Date.parse(record.sessionExpiresAt),
+    Date.parse(record.sessionIssuedAt) + SESSION_ABSOLUTE_LIFETIME_SECONDS * 1000,
+  )).toISOString();
 
   return {
     userId: record.userId,
     sessionId: record.sessionId,
     jti: payload.jti,
-    sessionExpiresAt: record.sessionExpiresAt,
+    sessionExpiresAt: effectiveExpiry,
     role: record.role,
     identity: {
       id: record.userId,

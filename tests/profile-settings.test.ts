@@ -15,10 +15,12 @@ import {
 import {
   createSession,
   resolveSession,
+  SESSION_ABSOLUTE_LIFETIME_SECONDS,
   SESSION_COOKIE_NAME,
   type AuthenticatedActor,
 } from "../src/server/auth/session";
 import { createLocalBindings } from "./helpers/local-d1";
+import { COURSE_OPTIONS } from "../src/shared/courses";
 
 const createdAt = "2026-11-21T00:00:00.000Z";
 const otpSecret = "profile-test-otp-secret-not-used-outside-tests-123";
@@ -127,6 +129,39 @@ describe("shared profile and account settings", () => {
     expect(internProfilePatchSchema.parse({ course: "BS in Computer Science (BSCS)" }).course)
       .toBe("BS in Computer Science (BSCS)");
     expect(() => instructorProfilePatchSchema.parse({ companyName: "Not allowed" })).toThrow();
+  });
+
+  it("locks course changes during an active classroom and unlocks them after leaving", async () => {
+    const db = platform.env.DB;
+    await db.prepare(`INSERT INTO classrooms (id, instructor_user_id, name, course, target_minutes, semester, academic_year,
+      invite_code, status, created_at, updated_at)
+      VALUES ('profile-classroom', 'profile-instructor', 'Profile classroom', ?, 6000, 'Second Semester', '2026-2027',
+      'PROFILE1', 'ACTIVE', ?, ?)`).bind(COURSE_OPTIONS[0], createdAt, createdAt).run();
+    await db.prepare(`INSERT INTO classroom_memberships (id, classroom_id, intern_user_id, status, joined_at)
+      VALUES ('profile-membership', 'profile-classroom', 'profile-intern', 'ACTIVE', ?)`)
+      .bind(createdAt).run();
+    const intern = actor("profile-intern", "INTERN");
+    await expect(getAccountProfile(environment(), intern)).resolves.toMatchObject({ courseLocked: true });
+    await expect(updateAccountProfile(environment(), intern,
+      { role: "INTERN", patch: internProfilePatchSchema.parse({ course: COURSE_OPTIONS[0] }) }, "locked-course"))
+      .rejects.toMatchObject({ status: 409, code: "COURSE_LOCKED_ACTIVE_CLASSROOM" });
+    await db.prepare("UPDATE classroom_memberships SET status='LEFT', ended_at=? WHERE id='profile-membership'")
+      .bind(new Date().toISOString()).run();
+    const updated = await updateAccountProfile(environment(), intern,
+      { role: "INTERN", patch: internProfilePatchSchema.parse({ course: COURSE_OPTIONS[0] }) }, "unlocked-course");
+    expect(updated).toMatchObject({ course: COURSE_OPTIONS[0], courseLocked: false });
+  });
+
+  it("expires sessions five hours after login, including older issued sessions", async () => {
+    const session = await createSession("profile-intern", sessionEnvironment());
+    const lifetime = Date.parse(session.expiresAt) - Date.now();
+    expect(lifetime).toBeGreaterThan(0);
+    expect(lifetime).toBeLessThanOrEqual(SESSION_ABSOLUTE_LIFETIME_SECONDS * 1000);
+    const active = await resolveSession(`${SESSION_COOKIE_NAME}=${session.token}`, sessionEnvironment());
+    expect(active?.sessionId).toBeTruthy();
+    await platform.env.DB.prepare("UPDATE auth_sessions SET issued_at=? WHERE id=?")
+      .bind(new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(), active!.sessionId).run();
+    await expect(resolveSession(`${SESSION_COOKIE_NAME}=${session.token}`, sessionEnvironment())).resolves.toBeNull();
   });
 
   it("updates only the authenticated profile fields and records names, not values, in the audit log", async () => {
