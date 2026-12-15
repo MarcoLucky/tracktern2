@@ -395,24 +395,24 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
       {driveMessage && <div className="mb-5"><Alert>{driveMessage}</Alert></div>}
       {driveStorageFull && <div className="mb-5"><Alert error>Google Drive is out of storage. Free space or switch accounts in <Link className="font-semibold underline" href="/intern/settings">Settings</Link>.</Alert></div>}
       <section aria-label="Accomplishment reports" className="mb-8 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="tablist" aria-label="Accomplishment report sections" className="inline-flex rounded-lg border border-slate-300 bg-white p-1">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div role="tablist" aria-label="Accomplishment report sections" className="flex w-full rounded-lg border border-slate-300 bg-white p-1 sm:w-auto">
             <button type="button" role="tab" aria-selected={activeTab === "daily"} onClick={() => setActiveTab("daily")}
-              className={`rounded-md px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 ${activeTab === "daily" ? "bg-blue-800 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+              className={`min-w-0 flex-1 whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 sm:flex-none sm:px-4 ${activeTab === "daily" ? "bg-blue-800 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
               Daily calendar
             </button>
             <button type="button" role="tab" aria-selected={activeTab === "weekly"} onClick={() => setActiveTab("weekly")}
-              className={`rounded-md px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 ${activeTab === "weekly" ? "bg-blue-800 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+              className={`min-w-0 flex-1 whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 sm:flex-none sm:px-4 ${activeTab === "weekly" ? "bg-blue-800 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
               Weekly reports
             </button>
           </div>
-          {activeTab === "daily" && <label className="relative grid size-10 cursor-pointer place-items-center rounded-lg border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 focus-within:outline focus-within:outline-2 focus-within:outline-blue-700" title="Choose month">
+          {activeTab === "daily" && <label className="relative grid size-10 shrink-0 cursor-pointer place-items-center self-end rounded-lg border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 focus-within:outline focus-within:outline-2 focus-within:outline-blue-700 sm:self-auto" title="Choose month">
             <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
               <rect x="3.5" y="5" width="17" height="15" rx="2" />
               <path strokeLinecap="round" d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17" />
             </svg>
             <input type="month" aria-label="Choose calendar month" value={month} onChange={(event) => setMonth(event.target.value)}
-              className="absolute inset-0 size-full cursor-pointer opacity-0" />
+              className="absolute inset-0 size-full min-w-0 cursor-pointer opacity-0" />
           </label>}
         </div>
         {activeTab === "daily" && <>
@@ -427,15 +427,15 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
             <EmptyState title="No classroom yet" description="Join a classroom before your DTR dates can appear here." />
           ) : (
             <Card className="space-y-3">
-              <div className="flex items-center justify-center gap-3">
-                <Button type="button" variant="secondary" aria-label="Previous month" onClick={() => changeMonth(-1)}>←</Button>
-                <h2 className="min-w-40 text-center ui-heading-3 text-slate-950" aria-live="polite">{monthLabel}</h2>
-                <Button type="button" variant="secondary" aria-label="Next month" onClick={() => changeMonth(1)}>→</Button>
+              <div className="flex min-w-0 items-center justify-center gap-2 sm:gap-3">
+                <Button className="shrink-0" type="button" variant="secondary" aria-label="Previous month" onClick={() => changeMonth(-1)}>←</Button>
+                <h2 className="min-w-0 flex-1 whitespace-nowrap text-center text-base font-semibold text-slate-950 sm:text-lg" aria-live="polite">{monthLabel}</h2>
+                <Button className="shrink-0" type="button" variant="secondary" aria-label="Next month" onClick={() => changeMonth(1)}>→</Button>
               </div>
-              <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-600" aria-hidden="true">
+              <div className="grid grid-cols-7 gap-0.5 text-center text-xs font-semibold text-slate-600 sm:gap-1" aria-hidden="true">
                 {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <span key={day} className="py-2">{day}</span>)}
               </div>
-              <div className="grid grid-cols-7 gap-1" role="grid" aria-label={`Accomplishment calendar for ${monthLabel}`}>
+              <div className="grid grid-cols-7 gap-0.5 sm:gap-1" role="grid" aria-label={`Accomplishment calendar for ${monthLabel}`}>
                 {Array.from({ length: calendarOffset }, (_, index) => <span key={`blank-${index}`} aria-hidden="true" />)}
                 {calendar.days.map((day) => {
                   const display = calendarStatus(day.status);
@@ -448,7 +448,7 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
                       disabled={!day.selectable}
                       aria-label={`${formatDate(day.date)}: ${display.label}${day.lockReason ? `. ${day.lockReason}` : ""}`}
                       onClick={() => void openDay(day)}
-                      className={`min-h-16 rounded-lg border-2 border-solid p-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 ${day.selectable ? "hover:ring-2 hover:ring-blue-700" : "cursor-not-allowed opacity-75"} ${display.cellClass}`}
+                      className={`min-h-12 rounded-lg border-2 border-solid p-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 sm:min-h-16 sm:p-1.5 ${day.selectable ? "hover:ring-2 hover:ring-blue-700" : "cursor-not-allowed opacity-75"} ${display.cellClass}`}
                     >
                       <span className="block text-sm font-semibold">{dayNumber}</span>
                       <span className={`mt-1 hidden max-w-full px-1 text-[10px] font-semibold leading-tight sm:inline-flex ${display.textClass}`}>{display.label}</span>
@@ -467,7 +467,7 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
         </>}
       </section>
 
-      {activeTab === "weekly" && (
+      {activeTab === "weekly" && calendar?.hasClass && (
         <InternWeeklyComposer
           refreshToken={weeklyRefreshToken}
           onEditDay={openWeeklyDay}
@@ -476,6 +476,9 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
           onConnectDrive={() => void connectDrive()}
           onRefreshDrive={() => void loadDriveStatus()}
         />
+      )}
+      {activeTab === "weekly" && !calendarLoading && !calendarError && calendar?.hasClass === false && (
+        <EmptyState title="No active classroom" description="Join an active classroom to create weekly reports. Archived reports remain in My Class." />
       )}
 
       <Dialog

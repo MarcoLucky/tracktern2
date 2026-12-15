@@ -15,7 +15,7 @@ import type {
 } from "@/shared/api";
 import { MAX_ATTENDANCE_LOCATION_ACCURACY_METERS } from "@/shared/api";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { formatDateTime, formatDateTimeInput, formatTime } from "@/shared/date-format";
+import { formatDateTime, formatDateTimeInput, formatMonthlyDtrFileName, formatTime } from "@/shared/date-format";
 
 const PAGE_SIZE = 25;
 const EMPTY_PAGINATION: PaginationMeta = { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 };
@@ -154,7 +154,7 @@ function apiFailureDetails(value: unknown): { code: string | null; message: stri
   };
 }
 
-export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
+export function InternDtr({ historyOnly = false, classroomId }: { historyOnly?: boolean; classroomId?: string }) {
   const [attendance, setAttendance] = useState<InternAttendanceDto | null>(null);
   const [pagination, setPagination] = useState(EMPTY_PAGINATION);
   const [page, setPage] = useState(1);
@@ -184,7 +184,9 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
     setLoadError("");
     const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
     if (selectedMonth) params.set("month", selectedMonth);
+    if (classroomId && !selectedMonth) params.set("dateFrom", "1900-01-01");
     if (statusFilter) params.set("status", statusFilter);
+    if (classroomId) params.set("classroomId", classroomId);
     try {
       const response = await apiRequest<InternAttendanceDto>(`/api/v1/intern/attendance?${params}`);
       setAttendance(response.data);
@@ -196,7 +198,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
     } finally {
       setLoading(false);
     }
-  }, [page, selectedMonth, statusFilter]);
+  }, [page, selectedMonth, statusFilter, classroomId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -207,8 +209,8 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
   }, [attendance?.currentAttendance?.status, load]);
 
   useEffect(() => {
-    if (attendance && !selectedMonth) setSelectedMonth(attendance.selectedMonth);
-  }, [attendance, selectedMonth]);
+    if (attendance && !selectedMonth && !classroomId) setSelectedMonth(attendance.selectedMonth);
+  }, [attendance, selectedMonth, classroomId]);
 
   async function downloadMonthlyDtr() {
     const month = selectedMonth || attendance?.selectedMonth;
@@ -245,7 +247,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
       const url = URL.createObjectURL(pdf);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `Monthly-DTR-${month}.pdf`;
+      link.download = formatMonthlyDtrFileName(month);
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     } catch (error) {
@@ -315,6 +317,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
       setConfirmationAction(null);
       setLoading(true);
       await load();
+      window.dispatchEvent(new Event("tracktern:attendance-changed"));
     } catch (error) {
       if (error instanceof LocationAccuracyError || (error instanceof ApiError && error.code === "LOCATION_ACCURACY_LOW")) {
         const message = error instanceof LocationAccuracyError
@@ -632,7 +635,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
             {pagination.total === 0 ? (
               <EmptyState
                 title={statusFilter ? "No attendance records match these filters" : "No attendance records for this month"}
-                description={statusFilter ? "Adjust or clear your status filter to see more records." : "Choose another month or record attendance to see your DTR history."}
+                description={statusFilter ? "Adjust or clear your status filter to see more records." : "Choose another month or record attendance to see your attendance logs."}
               />
             ) : attendance.records.length === 0 ? (
               <EmptyState title="No records on this page" description="Choose another page or adjust the date range." />

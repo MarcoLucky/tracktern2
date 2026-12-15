@@ -17,7 +17,11 @@ import { ClassroomNavigationProvider, useClassroomNavigation } from "../src/comp
 
 function ClassroomNavigationProbe() {
   const { navigation } = useClassroomNavigation();
-  return <nav aria-label="Classroom sidebar test">{navigation?.items.map((item) => <button key={item.id} type="button" onClick={() => navigation.onSelect(item.id)}>{item.label}</button>)}</nav>;
+  return <nav aria-label="Classroom sidebar test">
+    <span data-testid="classroom-navigation-title">{navigation?.title ?? ""}</span>
+    {navigation && <button type="button" onClick={navigation.onBack}>Back to classrooms</button>}
+    {navigation?.items.map((item) => <button key={item.id} type="button" onClick={() => navigation.onSelect(item.id)}>{item.label}</button>)}
+  </nav>;
 }
 
 Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
@@ -517,14 +521,29 @@ describe("classroom requirement and accomplishment views", () => {
       throw new Error(`Unexpected API request: ${path}`);
     });
     vi.stubGlobal("fetch", fetch);
-    render(<ClassroomNavigationProvider><ClassroomNavigationProbe /><InternMyClass /></ClassroomNavigationProvider>);
+    window.history.replaceState(null, "", "/intern/my-class");
+    const { unmount } = render(<ClassroomNavigationProvider><ClassroomNavigationProbe /><InternMyClass /></ClassroomNavigationProvider>);
 
     fireEvent.click(await screen.findByRole("button", { name: "View classroom" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Requirements" }));
+    const requirementsNavigation = await screen.findByRole("button", { name: "Requirements" });
+    expect(screen.getByTestId("classroom-navigation-title").textContent).toBe("");
+    expect(new URLSearchParams(window.location.search).get("classroomId")).toBe("class-a");
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("dtr");
+    fireEvent.click(requirementsNavigation);
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("requirements");
 
     expect(await screen.findByText("Evidence task")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Submit" }).getAttribute("href"))
       .toBe("/intern/requirements/requirement-a?source=classroom");
+
+    unmount();
+    render(<ClassroomNavigationProvider><ClassroomNavigationProbe /><InternMyClass /></ClassroomNavigationProvider>);
+
+    expect(await screen.findByText("Evidence task")).toBeTruthy();
+    expect(screen.getByTestId("classroom-navigation-title").textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Back to classrooms" }));
+    expect(new URLSearchParams(window.location.search).has("classroomId")).toBe(false);
+    expect(new URLSearchParams(window.location.search).has("section")).toBe(false);
   });
 
   it("preserves Instructor requirement cards and exposes labeled actions on small screens", async () => {
@@ -1347,7 +1366,10 @@ describe("classroom requirement and accomplishment views", () => {
     vi.stubGlobal("fetch", fetch);
     render(<InternAccomplishments />);
 
+    expect(screen.getByRole("tablist", { name: "Accomplishment report sections" }).className).toContain("w-full");
+    expect(screen.getByLabelText("Choose calendar month").className).toContain("min-w-0");
     const savedCell = await screen.findByRole("gridcell", { name: /Saved/ });
+    expect(screen.getByRole("heading", { level: 2, name: /20\d\d/ }).className).toContain("flex-1");
     fireEvent.click(savedCell);
     expect(await screen.findByRole("heading", { name: "Edit daily accomplishment" })).toBeTruthy();
     expect(screen.queryByText(/DTR date ·/)).toBeNull();

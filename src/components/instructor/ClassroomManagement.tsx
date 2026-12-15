@@ -54,8 +54,10 @@ type ClassroomIntern = {
   contactNumber: string | null;
   profileImageId: string | null;
   renderedMinutes: number;
+  renderedHours: string;
   targetMinutes: number;
   remainingMinutes: number;
+  remainingHours: string;
   progressPercent: number;
   internCode: string;
   course: string | null;
@@ -184,7 +186,7 @@ function InternProfileCard({
   onUnenroll: () => void;
 }) {
   const progressPercent = Math.max(0, Math.min(100, intern.progressPercent));
-  const progressStatus = intern.renderedMinutes >= intern.targetMinutes
+  const progressStatus = intern.targetMinutes > 0 && intern.renderedMinutes >= intern.targetMinutes
     ? "Complete"
     : intern.renderedMinutes > 0 ? "In progress" : "Not started";
 
@@ -318,7 +320,6 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   useEffect(() => {
     if (!classroom) return;
     setNavigation({
-      title: classroom.name,
       items: sections.filter((item) => item.id !== "settings" || classroom.permission !== "VIEW_ONLY").map((item) => ({
         id: item.id,
         label: item.label,
@@ -366,6 +367,17 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     setLoading(true);
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (activeSection !== "interns") return;
+    const refresh = () => { void load(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("tracktern:attendance-changed", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("tracktern:attendance-changed", refresh);
+    };
+  }, [activeSection, load]);
 
   useEffect(() => {
     if (!classroom || classroom.permission === "VIEW_ONLY") {
@@ -735,6 +747,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                         <th scope="col">Intern ID</th>
                         <th scope="col">Weekend Attendance</th>
                         <th scope="col">Attendance Status</th>
+                        <th scope="col">Rendered Hours</th>
+                        <th scope="col">Remaining</th>
+                        <th scope="col">Progress %</th>
                         <th scope="col">Actions</th>
                       </tr>
                     </thead>
@@ -809,6 +824,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                               return <StatusBadge variant={badge.variant}>{badge.label}</StatusBadge>;
                             })()}
                           </td>
+                          <td className="font-mono tabular-nums">{intern.renderedHours}</td>
+                          <td className="font-mono tabular-nums">{intern.remainingHours}</td>
+                          <td className="font-mono tabular-nums">{intern.progressPercent}%</td>
                           <td>
                             <Button
                               aria-label={`View information for ${intern.firstName} ${intern.lastName}`}

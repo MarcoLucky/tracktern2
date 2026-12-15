@@ -14,6 +14,8 @@ import { MAX_ATTENDANCE_LOCATION_ACCURACY_METERS } from "@/shared/api";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import { RequestError } from "@/server/http";
 import { requireInstructorClassroomAccess } from "@/server/dal/access";
+import { getMembershipProgress } from "@/server/attendance/progress";
+import { getInternArchiveSnapshot } from "@/server/classrooms/archive-snapshot";
 
 const MAX_ATTENDANCE_MILLISECONDS = 8 * 60 * 60 * 1000;
 const MAX_LOCATION_AGE_MILLISECONDS = 60_000;
@@ -911,6 +913,11 @@ export async function requestInternAttendanceCorrection(
   if (!row || !["FLAGGED", "COMPLETE"].includes(row.status)) {
     throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   }
+  const activeClassroom = await environment.DB.prepare(`SELECT 1 AS allowed FROM classroom_memberships m
+    INNER JOIN classrooms c ON c.id=m.classroom_id
+    WHERE m.id=? AND m.intern_user_id=? AND m.status='ACTIVE' AND c.status='ACTIVE' AND c.archived_at IS NULL`)
+    .bind(row.membership_id, actor.userId).first<{ allowed: number }>();
+  if (!activeClassroom) throw new RequestError(409, "CLASSROOM_ARCHIVED", "Archived classroom attendance is read-only.");
   if (row.correction_status === "PENDING") {
     throw new RequestError(409, "ATTENDANCE_REVIEW_PENDING", "This attendance record already has a pending correction.");
   }
@@ -930,6 +937,8 @@ export async function requestInternAttendanceCorrection(
       UPDATE attendance_records
       SET updated_at = ?
       WHERE id = ? AND intern_user_id = ? AND status IN ('FLAGGED', 'COMPLETE')
+        AND EXISTS (SELECT 1 FROM classroom_memberships m INNER JOIN classrooms c ON c.id=m.classroom_id
+          WHERE m.id=attendance_records.membership_id AND m.status='ACTIVE' AND c.status='ACTIVE' AND c.archived_at IS NULL)
         AND NOT EXISTS (
           SELECT 1 FROM dtr_correction_requests
           WHERE attendance_id = attendance_records.id AND status = 'PENDING'
@@ -944,6 +953,8 @@ export async function requestInternAttendanceCorrection(
         a.time_in_at, a.time_out_at, ?
       FROM attendance_records a
       WHERE a.id = ? AND a.intern_user_id = ? AND a.status IN ('FLAGGED', 'COMPLETE')
+        AND EXISTS (SELECT 1 FROM classroom_memberships m INNER JOIN classrooms c ON c.id=m.classroom_id
+          WHERE m.id=a.membership_id AND m.status='ACTIVE' AND c.status='ACTIVE' AND c.archived_at IS NULL)
         AND NOT EXISTS (
           SELECT 1 FROM dtr_correction_requests r
           WHERE r.attendance_id = a.id AND r.status = 'PENDING'
@@ -997,7 +1008,7 @@ export async function reviewInstructorAttendanceCorrection(
     INNER JOIN classroom_memberships m ON m.id = a.membership_id
     INNER JOIN classrooms c ON c.id = m.classroom_id
     INNER JOIN dtr_correction_requests r ON r.attendance_id = a.id
-    WHERE a.id = ? AND c.id = ? AND (c.instructor_user_id = ? OR EXISTS (
+    WHERE a.id = ? AND c.id = ? AND c.status = 'ACTIVE' AND c.archived_at IS NULL AND (c.instructor_user_id = ? OR EXISTS (
       SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
         AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
     ))
@@ -1031,7 +1042,7 @@ export async function reviewInstructorAttendanceCorrection(
             SELECT 1 FROM attendance_records a
             INNER JOIN classroom_memberships m ON m.id = a.membership_id
             INNER JOIN classrooms c ON c.id = m.classroom_id
-            WHERE a.id = ? AND a.intern_user_id = ?
+            WHERE a.id = ? AND a.intern_user_id = ? AND c.status='ACTIVE' AND c.archived_at IS NULL
               AND a.time_in_at = ? AND a.time_out_at IS ?
               AND (c.instructor_user_id = ? OR EXISTS (
                 SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
@@ -1093,7 +1104,8 @@ export async function reviewInstructorAttendanceCorrection(
         )
         AND EXISTS (
           SELECT 1 FROM classroom_memberships m INNER JOIN classrooms c ON c.id = m.classroom_id
-          WHERE m.id = attendance_records.membership_id AND (c.instructor_user_id = ? OR EXISTS (
+          WHERE m.id = attendance_records.membership_id AND c.status='ACTIVE' AND c.archived_at IS NULL
+            AND (c.instructor_user_id = ? OR EXISTS (
             SELECT 1 FROM classroom_instructors ci WHERE ci.classroom_id = c.id
               AND ci.instructor_user_id = ? AND ci.status = 'ACCEPTED' AND ci.permission = 'EDIT'
           ))
@@ -1157,9 +1169,48 @@ export async function reviewInstructorAttendanceCorrection(
 export async function listInternAttendance(
   environment: AttendanceEnvironment,
   actor: AuthenticatedActor,
-  filters: { page: number; pageSize: number; dateFrom?: string; dateTo?: string; month?: string; status?: AttendanceStatus },
+  filters: { page: number; pageSize: number; dateFrom?: string; dateTo?: string; month?: string; status?: AttendanceStatus; classroomId?: string },
 ): Promise<{ attendance: InternAttendanceDto; pagination: PaginationMeta }> {
   requireRole(actor, "INTERN");
+  if (filters.classroomId) {
+    const snapshot = await getInternArchiveSnapshot(environment.DB, actor.userId, filters.classroomId);
+    if (snapshot) {
+      const detail = JSON.parse(snapshot.detail_json) as { id: string; name: string };
+      const saved = JSON.parse(snapshot.attendance_json) as Array<{
+        id: string; attendanceDate: string; timeInAt: string; timeOutAt: string | null;
+        renderedMinutes: number | null; timezone: string; status: AttendanceStatus;
+        correctionStatus: AttendanceCorrectionStatus;
+      }>;
+      const selectedMonth = filters.month ?? new Date().toISOString().slice(0, 7);
+      const records = saved.filter((row) =>
+        (filters.dateFrom || filters.dateTo || row.attendanceDate.slice(0, 7) === selectedMonth)
+        && (!filters.dateFrom || row.attendanceDate >= filters.dateFrom)
+        && (!filters.dateTo || row.attendanceDate <= filters.dateTo)
+        && (!filters.status || row.status === filters.status),
+      ).sort((a, b) => b.attendanceDate.localeCompare(a.attendanceDate) || b.timeInAt.localeCompare(a.timeInAt));
+      const pageRecords = records.slice((filters.page - 1) * filters.pageSize, filters.page * filters.pageSize).map((row) => ({
+        ...row,
+        renderedHours: row.renderedMinutes === null ? null : (row.renderedMinutes / 60).toFixed(2),
+        renderedDuration: row.renderedMinutes === null ? null : renderedDurationLabel(row.renderedMinutes),
+        correctionRequest: null,
+        classroom: { id: detail.id, name: detail.name },
+      }));
+      const emptyDuration = renderedDurationLabel(0);
+      const attendance: InternAttendanceDto = {
+        internFirstName: actor.identity.firstName, serverTime: new Date().toISOString(), timezone: timezoneFor(environment),
+        localDate: new Date().toISOString().slice(0, 10), isWeekday: true,
+        permittedAction: "NONE", actionBlockedReason: null, activeMembership: null,
+        currentAttendance: null, lastRecord: null,
+        todayRenderedMinutes: 0, todayRenderedHours: "0", todayRenderedDuration: emptyDuration,
+        currentMonthRenderedDuration: emptyDuration, currentWeekCompletedDates: [],
+        selectedMonth, selectedMonthRenderedMinutes: 0, selectedMonthRenderedHours: "0",
+        activeSessionDuration: null, renderedMinutes: snapshot.rendered_minutes,
+        renderedHours: (snapshot.rendered_minutes / 60).toFixed(2), records: pageRecords,
+      };
+      return { attendance, pagination: { page: filters.page, pageSize: filters.pageSize, total: records.length,
+        totalPages: Math.ceil(records.length / filters.pageSize) } };
+    }
+  }
   const now = new Date();
   const state = await readAttendanceState(environment, actor.userId, now);
   const selectedMonth = filters.month ?? state.localClock.date.slice(0, 7);
@@ -1169,8 +1220,13 @@ export async function listInternAttendance(
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth)) {
     throw new RequestError(400, "INVALID_MONTH_FILTER", "Choose a valid attendance month.");
   }
-  const where: string[] = ["a.intern_user_id = ?"];
-  const values: (string | number)[] = [actor.userId];
+  const scopedMembership = filters.classroomId
+    ? await environment.DB.prepare(`SELECT m.id FROM classroom_memberships m WHERE m.intern_user_id=? AND m.classroom_id=? LIMIT 1`)
+      .bind(actor.userId, filters.classroomId).first<{ id: string }>()
+    : state.membership;
+  if (filters.classroomId && !scopedMembership) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
+  const where: string[] = ["a.intern_user_id = ?", "a.membership_id = ?"];
+  const values: (string | number)[] = [actor.userId, scopedMembership?.id ?? ""];
   if (!filters.dateFrom && !filters.dateTo) {
     where.push("substr(a.attendance_date, 1, 7) = ?");
     values.push(selectedMonth);
@@ -1218,8 +1274,9 @@ export async function listInternAttendance(
         COALESCE(SUM(CASE WHEN substr(attendance_date, 1, 7) = ? THEN duration_minutes ELSE 0 END), 0) AS month_rendered_minutes,
         COALESCE(SUM(duration_minutes), 0) AS rendered_minutes
       FROM attendance_records
-      WHERE intern_user_id = ? AND time_out_at IS NOT NULL AND duration_minutes IS NOT NULL
-    `).bind(state.localClock.date, currentMonth, selectedMonth, actor.userId).first<{
+      WHERE intern_user_id = ? AND membership_id = ? AND status = 'COMPLETE'
+        AND time_out_at IS NOT NULL AND duration_minutes IS NOT NULL
+    `).bind(state.localClock.date, currentMonth, selectedMonth, actor.userId, scopedMembership?.id ?? "").first<{
       today_rendered_minutes: number;
       current_month_rendered_minutes: number;
       month_rendered_minutes: number;
@@ -1228,18 +1285,18 @@ export async function listInternAttendance(
     environment.DB.prepare(`
       SELECT attendance_date
       FROM attendance_records
-      WHERE intern_user_id = ? AND attendance_date >= ? AND attendance_date <= ?
-        AND time_out_at IS NOT NULL AND duration_minutes IS NOT NULL
+      WHERE intern_user_id = ? AND membership_id = ? AND attendance_date >= ? AND attendance_date <= ?
+        AND status = 'COMPLETE' AND time_out_at IS NOT NULL AND duration_minutes IS NOT NULL
       ORDER BY attendance_date
-    `).bind(actor.userId, weekStart, weekEnd).all<{ attendance_date: string }>(),
+    `).bind(actor.userId, scopedMembership?.id ?? "", weekStart, weekEnd).all<{ attendance_date: string }>(),
     environment.DB.prepare(`
       SELECT attendance_date, time_out_at, timezone
       FROM attendance_records
-      WHERE intern_user_id = ? AND attendance_date < ?
-        AND time_out_at IS NOT NULL AND duration_minutes IS NOT NULL
+      WHERE intern_user_id = ? AND membership_id = ? AND attendance_date < ?
+        AND status = 'COMPLETE' AND time_out_at IS NOT NULL AND duration_minutes IS NOT NULL
       ORDER BY attendance_date DESC, time_in_at DESC
       LIMIT 1
-    `).bind(actor.userId, state.localClock.date).first<{
+    `).bind(actor.userId, scopedMembership?.id ?? "", state.localClock.date).first<{
       attendance_date: string;
       time_out_at: string;
       timezone: string;
@@ -1249,7 +1306,7 @@ export async function listInternAttendance(
   const todayMinutes = Number(summaryRow?.today_rendered_minutes ?? 0);
   const currentMonthMinutes = Number(summaryRow?.current_month_rendered_minutes ?? 0);
   const monthMinutes = Number(summaryRow?.month_rendered_minutes ?? 0);
-  const totalMinutes = Number(summaryRow?.rendered_minutes ?? 0);
+  const totalMinutes = scopedMembership ? (await getMembershipProgress(environment.DB, scopedMembership.id)).renderedMinutes : 0;
   const activeSessionMinutes = state.currentAttendance?.status === "OPEN" && state.currentAttendance.time_out_at === null
     ? Math.max(0, Math.floor((now.getTime() - Date.parse(state.currentAttendance.time_in_at)) / 60_000))
     : null;
@@ -1273,7 +1330,8 @@ export async function listInternAttendance(
           activePinCount: state.membership.active_pin_count,
         }
         : null,
-      currentAttendance: state.currentAttendance ? toAttendanceDto(state.currentAttendance) : null,
+      currentAttendance: state.currentAttendance && state.currentAttendance.membership_id === scopedMembership?.id
+        ? toAttendanceDto(state.currentAttendance) : null,
       lastRecord: lastRecordRow
         ? {
           attendanceDate: lastRecordRow.attendance_date,

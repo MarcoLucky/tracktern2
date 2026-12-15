@@ -5,7 +5,8 @@ import { RequestError } from "@/server/http";
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import type { CourseName } from "@/shared/courses";
 import { requireInstructorClassroomOwner, requireInstructorClassroomAccess, requireInstructorClassroomManager } from "@/server/dal/access";
-import { calculateClassroomAttendanceProgress } from "@/server/attendance/progress";
+import { getMembershipProgresses } from "@/server/attendance/progress";
+import { getInternArchiveSnapshot, INSERT_CLASSROOM_ARCHIVE_SNAPSHOTS } from "@/server/classrooms/archive-snapshot";
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const INVITE_CODE_LENGTH = 8;
@@ -340,6 +341,7 @@ export async function archiveInstructorClassroom(
 
   const archivedAt = new Date().toISOString();
   const results = await databaseBinding.batch([
+    databaseBinding.prepare(INSERT_CLASSROOM_ARCHIVE_SNAPSHOTS).bind(archivedAt, classroomId, actor.userId),
     databaseBinding.prepare(`
       UPDATE classrooms SET status = 'ARCHIVED', archived_at = ?, updated_at = ?
       WHERE id = ? AND instructor_user_id = ? AND status = 'ACTIVE' AND archived_at IS NULL
@@ -357,7 +359,7 @@ export async function archiveInstructorClassroom(
       classroomId, actor.userId, archivedAt,
     ),
   ]);
-  if (results[0].meta.changes !== 1) {
+  if (results[1].meta.changes !== 1) {
     throw new RequestError(409, "CLASSROOM_ARCHIVED", "This classroom is already archived.");
   }
   return { classroomId, status: "ARCHIVED" as const, archivedAt };
@@ -480,6 +482,8 @@ export async function getInternClassroomView(
   classroomId: string,
 ) {
   requireRole(actor, "INTERN");
+  const snapshot = await getInternArchiveSnapshot(databaseBinding, actor.userId, classroomId);
+  if (snapshot) return JSON.parse(snapshot.detail_json) as Record<string, unknown>;
   const [classroom] = await createDatabase(databaseBinding)
     .select({
       id: classrooms.id,
@@ -816,7 +820,6 @@ export async function getInstructorClassroomRoster(
     .select({
       id: classrooms.id,
       instructorUserId: classrooms.instructorUserId,
-      targetMinutes: classrooms.targetMinutes,
     })
     .from(classrooms)
     .where(eq(classrooms.id, classroomId))
@@ -865,12 +868,6 @@ export async function getInstructorClassroomRoster(
         ) AS has_open_weekend_attendance,
         u.first_name, u.last_name, u.email, p.contact_number, p.profile_file_id, p.intern_code, p.course,
         p.company_name, p.company_location,
-        COALESCE((
-          SELECT SUM(a.duration_minutes)
-          FROM attendance_records a
-          WHERE a.membership_id = m.id AND a.status = 'COMPLETE'
-            AND a.time_out_at IS NOT NULL AND a.duration_minutes IS NOT NULL
-        ), 0) AS rendered_minutes,
         ${todayStatusSql} AS attendance_status
       FROM classroom_memberships m
       INNER JOIN intern_profiles p ON p.user_id = m.intern_user_id
@@ -895,7 +892,6 @@ export async function getInstructorClassroomRoster(
         course: string | null;
         company_name: string | null;
         company_location: string | null;
-        rendered_minutes: number;
         attendance_status: string | null;
       }>(),
     databaseBinding.prepare(`
@@ -914,30 +910,39 @@ export async function getInstructorClassroomRoster(
         on_duty_now: number;
       }>(),
   ]);
+  const progressByMembership = await getMembershipProgresses(
+    databaseBinding,
+    rosterResult.results.map((intern) => intern.membership_id),
+  );
 
   const pagination: RosterPagination = { page, pageSize, total, totalPages };
   return {
     classroomId,
     permission: access,
-    interns: rosterResult.results.map((intern) => ({
-      ...calculateClassroomAttendanceProgress(Number(intern.rendered_minutes ?? 0), classroom.targetMinutes),
-      membershipId: intern.membership_id,
-      status: intern.status,
-      joinedAt: intern.joined_at,
-      endedAt: intern.ended_at,
-      weekendAttendanceEnabled: intern.weekend_attendance_enabled === 1,
-      hasOpenWeekendAttendance: intern.has_open_weekend_attendance === 1,
-      firstName: intern.first_name,
-      lastName: intern.last_name,
-      email: intern.email,
-      contactNumber: intern.contact_number,
-      profileImageId: intern.profile_file_id,
-      internCode: intern.intern_code,
-      course: intern.course,
-      companyName: intern.company_name,
-      companyLocation: intern.company_location,
-      attendanceStatus: rosterAttendanceStatus(intern.attendance_status),
-    })),
+    interns: rosterResult.results.map((intern) => {
+      const progress = progressByMembership.get(intern.membership_id)!;
+      return {
+        ...progress,
+        renderedHours: (progress.renderedMinutes / 60).toFixed(2),
+        remainingHours: (progress.remainingMinutes / 60).toFixed(2),
+        membershipId: intern.membership_id,
+        status: intern.status,
+        joinedAt: intern.joined_at,
+        endedAt: intern.ended_at,
+        weekendAttendanceEnabled: intern.weekend_attendance_enabled === 1,
+        hasOpenWeekendAttendance: intern.has_open_weekend_attendance === 1,
+        firstName: intern.first_name,
+        lastName: intern.last_name,
+        email: intern.email,
+        contactNumber: intern.contact_number,
+        profileImageId: intern.profile_file_id,
+        internCode: intern.intern_code,
+        course: intern.course,
+        companyName: intern.company_name,
+        companyLocation: intern.company_location,
+        attendanceStatus: rosterAttendanceStatus(intern.attendance_status),
+      };
+    }),
     summary: {
       totalInterns: Number(summaryResult?.total_interns ?? 0),
       weekendAttendanceEnabled: Number(summaryResult?.weekend_enabled ?? 0),
