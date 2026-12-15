@@ -10,7 +10,7 @@ import {
 const pathSchema = z.object({ classroomId: z.string().uuid() }).strict();
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  pageSize: z.coerce.number().int().min(1).max(50).default(25),
   search: z.string().trim().max(100).optional(),
   attendanceStatus: z.enum(["OPEN", "COMPLETE", "FLAGGED", "NONE"]).optional(),
 }).strict();

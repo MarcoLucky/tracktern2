@@ -10,7 +10,7 @@ import { calculateClassroomAttendanceProgress } from "@/server/attendance/progre
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const INVITE_CODE_LENGTH = 8;
 const INVITE_CODE_ATTEMPTS = 5;
-const DEFAULT_ROSTER_PAGE_SIZE = 20;
+const DEFAULT_ROSTER_PAGE_SIZE = 25;
 const MAX_ROSTER_PAGE_SIZE = 50;
 
 export type CreateClassroomInput = {

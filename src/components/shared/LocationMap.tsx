@@ -40,7 +40,7 @@ export function LocationMap({ selected, points = [], radiusM = 1000, focusedPoin
         container: container.current,
         style: "https://tiles.openfreemap.org/styles/liberty",
         center: selected ? [selected.longitude, selected.latitude] : points[0] ? [points[0].longitude, points[0].latitude] : [103.8198, 1.3521],
-        zoom: selected || points.length ? 14 : 11,
+        zoom: selected || points.length ? 16 : 11,
         attributionControl: { compact: true },
         interactive: true,
       });
@@ -124,12 +124,13 @@ export function LocationMap({ selected, points = [], radiusM = 1000, focusedPoin
           map.addSource("draft-pin", { type: "geojson", data: feature });
           map.addLayer({ id: "draft-pin-dot", type: "circle", source: "draft-pin", paint: { "circle-radius": 9, "circle-color": "#dc2626", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
         }
-        map.easeTo({ center: [draft.longitude, draft.latitude], zoom: Math.max(map.getZoom(), 14), duration: 250 });
+        const draftBounds = circle(draft, radiusM);
+        map.fitBounds([[Math.min(...draftBounds.map(([longitude]) => longitude)), Math.min(...draftBounds.map(([, latitude]) => latitude))], [Math.max(...draftBounds.map(([longitude]) => longitude)), Math.max(...draftBounds.map(([, latitude]) => latitude))]], { padding: 40, maxZoom: 19, duration: 250 });
       } else if (focusedPoint) {
         const boundsPoints = focusedPoint.radiusM ? circle(focusedPoint, focusedPoint.radiusM) : [[focusedPoint.longitude, focusedPoint.latitude] as [number, number]];
         const longitudes = boundsPoints.map(([longitude]) => longitude);
         const latitudes = boundsPoints.map(([, latitude]) => latitude);
-        map.fitBounds([[Math.min(...longitudes), Math.min(...latitudes)], [Math.max(...longitudes), Math.max(...latitudes)]], { padding: 40, maxZoom: 15, duration: 400 });
+        map.fitBounds([[Math.min(...longitudes), Math.min(...latitudes)], [Math.max(...longitudes), Math.max(...latitudes)]], { padding: 40, maxZoom: 19, duration: 400 });
       } else {
         pointSource?.setData({ type: "FeatureCollection", features: [] });
         const draftSource = map.getSource("draft-radius") as import("maplibre-gl").GeoJSONSource | undefined;

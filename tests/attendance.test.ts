@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { AuthenticatedActor } from "../src/server/auth/session";
 import type { AttendanceEnvironment } from "../src/server/attendance/service";
 import {
+  flagOverdueAttendance,
   listInstructorAttendance,
   listInternAttendance,
   recordInternAttendanceAction,
@@ -10,7 +11,7 @@ import {
   undoInternAttendanceTimeIn,
 } from "../src/server/attendance/service";
 import { updateInstructorMembershipWeekendAttendance } from "../src/server/classrooms/service";
-import { createInternLocationPin, createLocationSlot, resetInternLocationPin, setLocationPolicy } from "../src/server/locations/service";
+import { createInternLocationPin, createLocationSlot, getInstructorMembershipLocations, getInternLocations, resetInternLocationPin, setLocationPolicy, updateLocationSlot } from "../src/server/locations/service";
 import { createLocalBindings } from "./helpers/local-d1";
 
 const createdAt = "2026-01-05T00:00:00.000Z";
@@ -379,6 +380,22 @@ describe("shared attendance service", () => {
     expect(closed).toMatchObject({ id: nextDay.id, renderedMinutes: 60, status: "COMPLETE" });
   });
 
+  it("persists an open record as flagged after eight hours without a time-out", async () => {
+    vi.useFakeTimers();
+    const overdueIntern = actor("attendance-intern-b", "INTERN");
+    vi.setSystemTime(new Date("2026-11-24T01:00:00.000Z"));
+    const opened = await recordInternAttendanceAction(environment(), overdueIntern, "TIME_IN", "eight-hour-open");
+    await expect(requestInternAttendanceCorrection(environment(), overdueIntern, opened.id, "2026-11-24T16:00", "Correct my open record.", "open-correction"))
+      .rejects.toMatchObject({ status: 404 });
+    vi.setSystemTime(new Date("2026-11-24T09:00:01.000Z"));
+    await flagOverdueAttendance(database, new Date());
+    const stored = await database.prepare("SELECT status FROM attendance_records WHERE id=?").bind(opened.id).first<{ status: string }>();
+    expect(stored?.status).toBe("FLAGGED");
+    const state = await listInternAttendance(environment(), overdueIntern, { page: 1, pageSize: 25 });
+    expect(state.attendance.permittedAction).toBe("REQUEST_TIMEOUT_REVIEW");
+    expect(state.attendance.records.find((record) => record.id === opened.id)?.status).toBe("FLAGGED");
+  });
+
   it("rechecks disabled weekend policy on time-out after a weekday time-in", async () => {
     vi.useFakeTimers();
     const anotherIntern = actor("attendance-intern-b", "INTERN");
@@ -489,7 +506,7 @@ describe("shared attendance service", () => {
     }, "Asia/Manila")).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
   });
 
-  it("defaults Instructor DTR history to the latest date and supports exact-date filtering", async () => {
+  it("defaults Instructor DTR history to today and supports exact-date filtering", async () => {
     const latestDateRow = await database.prepare(`
       SELECT MAX(a.attendance_date) AS latest_date
       FROM attendance_records a
@@ -502,9 +519,9 @@ describe("shared attendance service", () => {
       page: 1,
       pageSize: 20,
     }, "Asia/Manila");
-    expect(defaultHistory.selectedDate).toBe(latestDateRow?.latest_date);
-    expect(defaultHistory.records.length).toBeGreaterThan(0);
-    expect(defaultHistory.records.every((record) => record.attendanceDate === latestDateRow?.latest_date)).toBe(true);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    expect(defaultHistory.selectedDate).toBe(today);
+    expect(defaultHistory.records.every((record) => record.attendanceDate === today)).toBe(true);
 
     const exactDate = await listInstructorAttendance(database, instructorActor, "seed-classroom-0001", {
       page: 1,
@@ -536,37 +553,48 @@ describe("shared attendance service", () => {
     const policy = await setLocationPolicy(database, instructorActor, "seed-classroom-0001", true, "location-policy-on");
     expect(policy.locationRequired).toBe(true);
     await expect(recordInternAttendanceAction(environment(), actor("attendance-intern-b", "INTERN"), "TIME_IN", "location-setup-required"))
-      .rejects.toMatchObject({ status: 409, code: "LOCATION_SETUP_REQUIRED" });
+      .rejects.toMatchObject({ status: 400, code: "LOCATION_SETUP_REQUIRED" });
     await createInternLocationPin(database, internActor, "seed-classroom-0001", slot.slots[0].id,
-      { companyName: "Office A", latitude: 0, longitude: 0 }, "location-pin-a");
+      { companyName: "Office A", mapAddress: "Office A, Main Street, Quezon City, Philippines", latitude: 0, longitude: 0 }, "location-pin-a");
+    const internLocations = await getInternLocations(database, internActor, "seed-classroom-0001");
+    expect(internLocations.slots[0].pin?.mapAddress).toBe("Office A, Main Street, Quezon City, Philippines");
+    const membership = await database.prepare("SELECT id FROM classroom_memberships WHERE classroom_id=? AND intern_user_id=?")
+      .bind("seed-classroom-0001", internActor.userId).first<{ id: string }>();
+    const instructorLocations = await getInstructorMembershipLocations(database, instructorActor, "seed-classroom-0001", membership!.id);
+    expect(instructorLocations.slots[0].pin?.mapAddress).toBe("Office A, Main Street, Quezon City, Philippines");
 
-    const capture = (latitude: number, longitude: number, accuracyM = 250) => ({
+    const capture = (latitude: number, longitude: number, accuracyM = 50) => ({
       latitude, longitude, accuracyM, capturedAt: new Date().toISOString(),
     });
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-required"))
-      .rejects.toMatchObject({ status: 422, code: "LOCATION_REQUIRED" });
-    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-low-accuracy", capture(0, 0, 3001)))
-      .rejects.toMatchObject({ status: 422, code: "LOCATION_ACCURACY_LOW" });
+      .rejects.toMatchObject({ status: 400, code: "LOCATION_REQUIRED" });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-low-accuracy", capture(0, 0, 101)))
+      .rejects.toMatchObject({ status: 400, code: "LOCATION_ACCURACY_LOW" });
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-stale", {
       ...capture(0, 0), capturedAt: new Date(Date.now() - 61_000).toISOString(),
-    })).rejects.toMatchObject({ status: 422, code: "LOCATION_REQUIRED" });
+    })).rejects.toMatchObject({ status: 400, code: "LOCATION_REQUIRED" });
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-outside", capture(0.01, 0)))
-      .rejects.toMatchObject({ status: 422, code: "OUTSIDE_ALLOWED_LOCATION" });
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
+    const uncertainBoundaryLatitude = (951 / 6_371_000) * (180 / Math.PI);
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-uncertain-boundary", capture(uncertainBoundaryLatitude, 0)))
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
 
-    const nearBoundaryLatitude = (989.9 / 6_371_000) * (180 / Math.PI);
+    const nearBoundaryLatitude = (949.9 / 6_371_000) * (180 / Math.PI);
     const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-inside", capture(nearBoundaryLatitude, 0));
     expect(opened.status).toBe("OPEN");
-    const timeInEvidence = await database.prepare(`SELECT matched_pin_id, distance_m, accuracy_m, radius_m
+    const timeInEvidence = await database.prepare(`SELECT matched_pin_id, recorded_latitude, recorded_longitude, distance_m, accuracy_m, radius_m
       FROM attendance_location_checks WHERE attendance_id=? AND action='TIME_IN'`).bind(opened.id)
-      .first<{ matched_pin_id: string; distance_m: number; accuracy_m: number; radius_m: number }>();
-    expect(timeInEvidence).toMatchObject({ accuracy_m: 250, radius_m: 1000 });
+      .first<{ matched_pin_id: string; recorded_latitude: number; recorded_longitude: number; distance_m: number; accuracy_m: number; radius_m: number }>();
+    expect(timeInEvidence).toMatchObject({ accuracy_m: 50, radius_m: 1000 });
     expect(timeInEvidence?.distance_m).toBeGreaterThan(0);
     expect(Number(timeInEvidence?.distance_m)).toBeLessThanOrEqual(1000);
     expect(timeInEvidence?.matched_pin_id).toBeTruthy();
+    expect(timeInEvidence?.recorded_latitude).toBeCloseTo(nearBoundaryLatitude);
+    expect(timeInEvidence?.recorded_longitude).toBe(0);
 
     vi.advanceTimersByTime(30 * 60_000);
     await expect(recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "location-timeout-outside", capture(0.01, 0)))
-      .rejects.toMatchObject({ status: 422, code: "OUTSIDE_ALLOWED_LOCATION" });
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
     const closed = await recordInternAttendanceAction(environment(), internActor, "TIME_OUT", "location-timeout-inside", capture(0, 0));
     expect(closed.status).toBe("COMPLETE");
     const evidenceCount = await database.prepare(`SELECT COUNT(*) AS total FROM attendance_location_checks WHERE attendance_id=?`)
@@ -578,6 +606,34 @@ describe("shared attendance service", () => {
     const reopened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "location-policy-disabled");
     expect(reopened.status).toBe("OPEN");
   }, 30_000);
+
+  it("accepts a 10 meter radius and rejects positions whose accuracy crosses its edge", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T01:00:00.000Z"));
+    const slot = await database.prepare("SELECT id FROM classroom_location_slots WHERE classroom_id=? AND label=?")
+      .bind("seed-classroom-0001", "Office A").first<{ id: string }>();
+    expect(slot).not.toBeNull();
+    await expect(updateLocationSlot(database, instructorActor, "seed-classroom-0001", slot!.id, { radiusM: 9 }, "too-small-radius"))
+      .rejects.toMatchObject({ status: 422, code: "INVALID_LOCATION_SLOT" });
+    await updateLocationSlot(database, instructorActor, "seed-classroom-0001", slot!.id, { radiusM: 10 }, "ten-meter-radius");
+    const saved = await database.prepare("SELECT radius_m FROM classroom_location_slots WHERE id=?")
+      .bind(slot!.id).first<{ radius_m: number }>();
+    expect(saved?.radius_m).toBe(10);
+    await setLocationPolicy(database, instructorActor, "seed-classroom-0001", true, "ten-meter-policy");
+    const capture = (distanceM: number) => ({
+      latitude: (distanceM / 6_371_000) * (180 / Math.PI),
+      longitude: 0,
+      accuracyM: 3,
+      capturedAt: new Date().toISOString(),
+    });
+    await expect(recordInternAttendanceAction(environment(), internActor, "TIME_IN", "ten-meter-outside", capture(8)))
+      .rejects.toMatchObject({ status: 403, code: "OUTSIDE_ALLOWED_LOCATION" });
+    const opened = await recordInternAttendanceAction(environment(), internActor, "TIME_IN", "ten-meter-inside", capture(6));
+    expect(opened.status).toBe("OPEN");
+    const evidence = await database.prepare("SELECT radius_m FROM attendance_location_checks WHERE attendance_id=?")
+      .bind(opened.id).first<{ radius_m: number }>();
+    expect(evidence?.radius_m).toBe(10);
+  });
 
   it("serializes concurrent pin creation and reset, preserves revoked pins, and rejects cross-class access", async () => {
     const secondIntern = actor("attendance-intern-b", "INTERN");

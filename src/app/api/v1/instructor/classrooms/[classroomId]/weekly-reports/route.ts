@@ -11,7 +11,7 @@ const querySchema = z.object({
   search: z.string().trim().max(100).default(""),
   status: z.enum(["ALL", "SUBMITTED", "REVIEWED", "NEEDS_REVISION"]).default("ALL"),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  pageSize: z.coerce.number().int().min(1).max(50).default(25),
 }).strict();
 
 export async function GET(request: Request, context: { params: Promise<{ classroomId: string }> }) {

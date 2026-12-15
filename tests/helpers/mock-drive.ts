@@ -46,6 +46,7 @@ export async function connectMockDrive(database: D1Database, actor: Authenticate
       expect(challenge).toBe(authorization.searchParams.get("code_challenge"));
       return Response.json({ id_token: jwt, access_token: "test-access-token", scope: authorization.searchParams.get("scope"), refresh_token: "test-refresh-token" });
     }
+    expect(init?.redirect).toBe("manual");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer test-access-token");
     if (url.pathname.endsWith("/about")) return Response.json({ storageQuota });
     if (url.pathname.endsWith("/generateIds")) return Response.json({ ids: Array.from({ length: Number(url.searchParams.get("count")) }, () => crypto.randomUUID()) });

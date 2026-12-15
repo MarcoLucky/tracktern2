@@ -32,7 +32,7 @@ export const internProfilePatchSchema = z.object({
   lastName: nameField,
   contactNumber: optionalText(40),
   companyName: optionalText(120),
-  companyLocation: optionalText(160),
+  companyLocation: optionalText(240),
   course: z.enum(COURSE_OPTIONS).nullable().optional(),
   profileFileId: profileImageField,
 }).strict().refine(requireAtLeastOneField, {
@@ -204,6 +204,17 @@ export async function getAccountProfile(
       FROM intern_profiles WHERE user_id = ? LIMIT 1
     `).bind(actor.userId).first<InternProfileRow>();
     if (!profile) throw notFound();
+    const [activeClassroom, pins] = await Promise.all([
+      environment.DB.prepare(`SELECT 1 FROM classroom_memberships m JOIN classrooms c ON c.id=m.classroom_id
+        WHERE m.intern_user_id=? AND m.status='ACTIVE' AND c.status='ACTIVE' LIMIT 1`)
+        .bind(actor.userId).first(),
+      environment.DB.prepare(`SELECT p.id, p.company_name, p.map_address, p.latitude, p.longitude
+        FROM membership_location_pins p JOIN classroom_memberships m ON m.id=p.membership_id
+        JOIN classrooms c ON c.id=m.classroom_id
+        WHERE m.intern_user_id=? AND m.status='ACTIVE' AND c.status='ACTIVE' AND p.revoked_at IS NULL
+        ORDER BY p.created_at, p.id`).bind(actor.userId)
+        .all<{ id: string; company_name: string; map_address: string | null; latitude: number; longitude: number }>(),
+    ]);
     return {
       id: user.id,
       firstName: user.first_name,
@@ -217,6 +228,9 @@ export async function getAccountProfile(
       companyName: profile.company_name,
       companyLocation: profile.company_location,
       course: profile.course,
+      courseLocked: Boolean(activeClassroom),
+      savedLocations: (pins.results ?? []).map((pin) => ({ id: pin.id, companyName: pin.company_name,
+        mapAddress: pin.map_address, latitude: Number(pin.latitude), longitude: Number(pin.longitude) })),
       profileImage: await readProfileImage(environment, profile.profile_file_id, actor.userId),
     };
   }
@@ -280,6 +294,19 @@ export async function updateAccountProfile(
   }
   await requireOwnedProfileImage(environment, actor, command.patch.profileFileId);
 
+  let changingCourse = false;
+  if (actor.role === "INTERN" && command.role === "INTERN" && command.patch.course !== undefined) {
+    const current = await environment.DB.prepare(`SELECT course FROM intern_profiles WHERE user_id=? LIMIT 1`)
+      .bind(actor.userId).first<{ course: string | null }>();
+    changingCourse = current?.course !== command.patch.course;
+    if (changingCourse) {
+      const active = await environment.DB.prepare(`SELECT 1 FROM classroom_memberships m JOIN classrooms c ON c.id=m.classroom_id
+        WHERE m.intern_user_id=? AND m.status='ACTIVE' AND c.status='ACTIVE' LIMIT 1`)
+        .bind(actor.userId).first();
+      if (active) throw new RequestError(409, "COURSE_LOCKED_ACTIVE_CLASSROOM", "You cannot change your course while you are in an active classroom. Leave the classroom or contact your Instructor first.");
+    }
+  }
+
   const statements: D1PreparedStatement[] = [];
   const now = new Date().toISOString();
   const userAssignments: string[] = [];
@@ -312,7 +339,7 @@ export async function updateAccountProfile(
     const table = command.role === "INTERN" ? "intern_profiles" : "instructor_profiles";
     statements.push(environment.DB.prepare(`
       UPDATE ${table} SET ${profileAssignments.join(", ")}
-      WHERE user_id = ? AND EXISTS (
+      WHERE user_id = ? ${changingCourse ? `AND NOT EXISTS (SELECT 1 FROM classroom_memberships m JOIN classrooms c ON c.id=m.classroom_id WHERE m.intern_user_id=intern_profiles.user_id AND m.status='ACTIVE' AND c.status='ACTIVE')` : ""} AND EXISTS (
         SELECT 1 FROM users WHERE id = ? AND role = ? AND status = 'ACTIVE'
       )
     `).bind(...profileValues, actor.userId, actor.userId, actor.role));
@@ -339,6 +366,10 @@ export async function updateAccountProfile(
   const updateResults = result.slice(0, -1);
   if (updateResults.some((statement) => statement.meta.changes !== 1)
     || result[result.length - 1].meta.changes !== 1) {
+    if (changingCourse) {
+      const active = await environment.DB.prepare(`SELECT 1 FROM classroom_memberships m JOIN classrooms c ON c.id=m.classroom_id WHERE m.intern_user_id=? AND m.status='ACTIVE' AND c.status='ACTIVE' LIMIT 1`).bind(actor.userId).first();
+      if (active) throw new RequestError(409, "COURSE_LOCKED_ACTIVE_CLASSROOM", "You cannot change your course while you are in an active classroom. Leave the classroom or contact your Instructor first.");
+    }
     throw new RequestError(409, "PROFILE_UPDATE_CONFLICT", "The profile changed before this update completed. Reload and try again.");
   }
   return getAccountProfile(environment, actor);

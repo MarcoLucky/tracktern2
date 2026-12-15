@@ -225,7 +225,7 @@ export const classroomLocationSlots = sqliteTable("classroom_location_slots", {
 }, (table) => [
   index("classroom_location_slots_class_active_idx").on(table.classroomId, table.active),
   uniqueIndex("classroom_location_slots_id_class_unique").on(table.id, table.classroomId),
-  check("classroom_location_slots_radius_check", sql`typeof(${table.radiusM}) = 'integer' AND ${table.radiusM} BETWEEN 1000 AND 3000`),
+  check("classroom_location_slots_radius_check", sql`typeof(${table.radiusM}) = 'integer' AND ${table.radiusM} BETWEEN 10 AND 3000`),
   check("classroom_location_slots_active_check", sql`${table.active} IN (0, 1)`),
   check("classroom_location_slots_label_check", sql`length(trim(${table.label})) BETWEEN 1 AND 80`),
 ]);
@@ -235,6 +235,7 @@ export const membershipLocationPins = sqliteTable("membership_location_pins", {
   membershipId: text("membership_id").notNull().references(() => classroomMemberships.id),
   slotId: text("slot_id").notNull(),
   companyName: text("company_name").notNull(),
+  mapAddress: text("map_address"),
   latitude: real("latitude").notNull(),
   longitude: real("longitude").notNull(),
   createdAt: text("created_at").notNull(),
@@ -255,6 +256,8 @@ export const attendanceLocationChecks = sqliteTable("attendance_location_checks"
   attendanceId: text("attendance_id").notNull(),
   action: text("action").notNull(),
   matchedPinId: text("matched_pin_id").notNull().references(() => membershipLocationPins.id),
+  recordedLatitude: real("recorded_latitude"),
+  recordedLongitude: real("recorded_longitude"),
   distanceM: integer("distance_m").notNull(),
   accuracyM: integer("accuracy_m").notNull(),
   radiusM: integer("radius_m").notNull(),
@@ -270,7 +273,7 @@ export const attendanceLocationChecks = sqliteTable("attendance_location_checks"
     AND typeof(${table.accuracyM}) = 'integer'
     AND ${table.accuracyM} BETWEEN 0 AND 3000
     AND typeof(${table.radiusM}) = 'integer'
-    AND ${table.radiusM} BETWEEN 1000 AND 3000
+    AND ${table.radiusM} BETWEEN 10 AND 3000
   `),
 ]);
 

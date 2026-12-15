@@ -273,7 +273,10 @@ export async function createUploadIntent(
   const expiresAt = new Date(now.getTime() + 15 * 60_000).toISOString();
   const id = crypto.randomUUID();
   const mimeType = input.mimeType.toLowerCase();
-  const drive = environment.GOOGLE_DRIVE_ENABLED === "true" && input.purpose === "DAILY_REPORT_ATTACHMENT" && mimeType.startsWith("image/");
+  const drive = input.purpose === "DAILY_REPORT_ATTACHMENT" && mimeType.startsWith("image/");
+  if (drive && environment.GOOGLE_DRIVE_ENABLED !== "true") {
+    throw new RequestError(409, "DRIVE_DISABLED", "New Google Drive image uploads are paused.");
+  }
   if (drive && input.sizeBytes > 5 * 1024 * 1024) throw new RequestError(413, "FILE_TOO_LARGE", "Choose an image of 5 MB or less.");
   if (drive && !["image/png", "image/jpeg"].includes(mimeType)) throw new RequestError(415, "UNSUPPORTED_FILE", "Choose a JPEG or PNG image for your weekly PDF.");
   const objectKey = drive ? "drive/" + id : `${storagePrefix(input.purpose)}/${crypto.randomUUID()}`;

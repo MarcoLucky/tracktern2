@@ -4,6 +4,7 @@ import { SessionKeepAlive } from "@/components/auth/SessionKeepAlive";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { PortalIdentity } from "@/components/shared/PortalIdentity";
 import { PortalSidebar } from "@/components/shared/PortalSidebar";
+import { ClassroomNavigationProvider } from "@/components/shared/ClassroomNavigationContext";
 
 export function ProtectedLayout({
   role,
@@ -15,7 +16,7 @@ export function ProtectedLayout({
   authenticated?: boolean;
 }) {
   return (
-    <div className={authenticated ? "flex min-h-screen flex-col bg-slate-50 xl:flex-row" : "flex min-h-screen flex-col bg-slate-50"}>
+    <ClassroomNavigationProvider><div className={authenticated ? "flex min-h-screen flex-col bg-slate-50 xl:flex-row" : "flex min-h-screen flex-col bg-slate-50"}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       {authenticated && <PortalSidebar role={role} />}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -36,6 +37,6 @@ export function ProtectedLayout({
           {children}
         </main>
       </div>
-    </div>
+    </div></ClassroomNavigationProvider>
   );
 }

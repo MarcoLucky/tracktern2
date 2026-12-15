@@ -15,9 +15,9 @@ import type {
 } from "@/shared/api";
 import { MAX_ATTENDANCE_LOCATION_ACCURACY_METERS } from "@/shared/api";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { formatDate, formatDateTime, formatDateTimeInput, formatTime } from "@/shared/date-format";
+import { formatDateTime, formatDateTimeInput, formatTime } from "@/shared/date-format";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 25;
 const EMPTY_PAGINATION: PaginationMeta = { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 };
 
 class LocationAccuracyError extends Error {
@@ -59,7 +59,7 @@ function captureFreshLocation(): Promise<AttendanceLocationCapture> {
               ? "Getting your current location timed out. Retry the attendance action."
               : "Your current location is unavailable. Check your device’s location services and retry.",
         )),
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 10_000 },
     );
   });
 }
@@ -70,15 +70,15 @@ function attendanceStatus(status: AttendanceStatus): { label: string; variant: "
   return { label: "Flagged", variant: "danger" };
 }
 
-function formatAttendanceDate(value: string, today: string): string {
+function formatAttendanceDate(value: string): string {
   const date = new Date(`${value}T00:00:00.000Z`);
   const label = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
-    weekday: "short",
-    month: "short",
+    month: "long",
     day: "numeric",
+    year: "numeric",
   }).format(date);
-  return value === today ? `${label} · Today` : label;
+  return label;
 }
 
 function formatLongDate(value: string, timezone: string): string {
@@ -199,6 +199,12 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
   }, [page, selectedMonth, statusFilter]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (attendance?.currentAttendance?.status !== "OPEN") return;
+    const interval = window.setInterval(() => { void load(); }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [attendance?.currentAttendance?.status, load]);
 
   useEffect(() => {
     if (attendance && !selectedMonth) setSelectedMonth(attendance.selectedMonth);
@@ -623,11 +629,6 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
               </div>
             </div>
             {monthlyDtrError && <Alert error>{monthlyDtrError}</Alert>}
-            {!historyOnly && statusFilter && (
-              <div className="flex justify-end">
-                <Button type="button" variant="secondary" onClick={() => { setPage(1); setStatusFilter(""); }}>Clear filters</Button>
-              </div>
-            )}
             {pagination.total === 0 ? (
               <EmptyState
                 title={statusFilter ? "No attendance records match these filters" : "No attendance records for this month"}
@@ -652,7 +653,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
                     const status = attendanceStatus(record.status);
                     return (
                       <tr key={record.id}>
-                        <td className="whitespace-nowrap">{formatAttendanceDate(record.attendanceDate, attendance.localDate)}</td>
+                        <td className="whitespace-nowrap">{formatAttendanceDate(record.attendanceDate)}</td>
                         <td className="whitespace-nowrap font-mono tabular-nums">{formatTime(record.timeInAt, record.timezone)}</td>
                         <td className="whitespace-nowrap font-mono tabular-nums">
                           {record.timeOutAt ? formatTime(record.timeOutAt, record.timezone) : "—"}
@@ -660,11 +661,11 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
                         <td className="whitespace-nowrap font-mono tabular-nums">{record.renderedDuration ?? (record.status === "OPEN" ? "In progress" : "—")}</td>
                         <td><StatusBadge variant={status.variant}>{status.label}</StatusBadge></td>
                         <td className="whitespace-nowrap">
-                          {record.correctionStatus === "PENDING" ? (
+                          {record.status === "OPEN" ? "—" : record.correctionStatus === "PENDING" ? (
                             <StatusBadge variant="warning">Pending</StatusBadge>
                           ) : (
                             <Button
-                              aria-label={`Request correction for ${formatAttendanceDate(record.attendanceDate, attendance.localDate)}`}
+                              aria-label={`Request correction for ${formatAttendanceDate(record.attendanceDate)}`}
                               type="button"
                               variant="ghost"
                               disabled={submitting}
@@ -734,7 +735,7 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
                     <span className="text-slate-600">Last record</span>
                     <span className="text-right font-semibold text-slate-900">
                       {attendance.lastRecord
-                        ? `${formatAttendanceDate(attendance.lastRecord.attendanceDate, attendance.localDate)} · out ${formatTime(attendance.lastRecord.timeOutAt, attendance.lastRecord.timezone)}`
+                        ? `${formatAttendanceDate(attendance.lastRecord.attendanceDate)} · out ${formatTime(attendance.lastRecord.timeOutAt, attendance.lastRecord.timezone)}`
                         : "No previous record"}
                     </span>
                   </div>
@@ -792,9 +793,6 @@ export function InternDtr({ historyOnly = false }: { historyOnly?: boolean }) {
       >
         {correctionTarget && (
           <div className="space-y-4">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-              <p><span className="text-slate-600">Attendance date:</span> {formatDate(correctionTarget.attendanceDate)}</p>
-            </div>
             <div className="space-y-1.5">
               <span className="text-sm font-medium text-slate-900">Recorded time in (unchanged)</span>
               <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">

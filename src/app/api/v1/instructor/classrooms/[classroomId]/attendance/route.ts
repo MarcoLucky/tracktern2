@@ -11,7 +11,7 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 const pathSchema = z.object({ classroomId: z.string().uuid() }).strict();
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  pageSize: z.coerce.number().int().min(1).max(50).default(25),
   date: dateSchema.optional(),
   dateFrom: dateSchema.optional(),
   dateTo: dateSchema.optional(),

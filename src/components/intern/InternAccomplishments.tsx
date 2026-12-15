@@ -1,35 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { formatDate, formatDateTime } from "@/shared/date-format";
+import { formatDate } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, Input, Textarea } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { FileUpload, PrivateFileLink } from "@/components/shared/FileUpload";
 import { PageTitle } from "@/components/shared/page-title";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
-import { DriveSettings, type DriveStatus } from "@/components/intern/DriveSettings";
+import type { DriveStatus } from "@/components/intern/DriveSettings";
 import { InternWeeklyComposer, type ReadinessDay } from "@/components/intern/InternWeeklyComposer";
-
-function driveCallbackMessage(result: string): string {
-  switch (result) {
-    case "connected":
-      return "Google Drive connected.";
-    case "connected-quota-unknown":
-      return "Google Drive connected, but its storage quota could not be verified. Google will report insufficient storage if an upload cannot be saved.";
-    case "switched":
-      return "Google Drive account switched. Existing images remain linked to the previous account.";
-    case "switched-quota-unknown":
-      return "Google Drive account switched, but its storage quota could not be verified. Existing images remain linked to the previous account.";
-    case "DRIVE_STORAGE_FULL":
-      return "This Google account is out of storage and was not connected. Choose an account with available space.";
-    case "DRIVE_ACCOUNT_CHANGED":
-      return "Use Switch Google account to connect a different account.";
-    default:
-      return "Google Drive connection was unsuccessful. Check your consent and try again.";
-  }
-}
 
 type CalendarStatus = "NO_DTR" | "OPEN_INELIGIBLE" | "DTR_ONLY" | "SAVED" | "INCLUDED";
 type CalendarDay = {
@@ -98,8 +80,7 @@ function saveErrorMessage(error: unknown): string {
 
 function formatHours(minutes: number | null | undefined): string {
   if (minutes === null || minutes === undefined) return "Unavailable";
-  const hours = minutes / 60;
-  return Number.isInteger(hours) ? String(hours) : hours.toFixed(2);
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
 }
 
 function snapshot(title: string, activities: string, attachments: FileMetadataDto[]): EditorSnapshot {
@@ -144,9 +125,9 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [drive, setDrive] = useState<DriveStatus | null>(null);
   const [driveLoading, setDriveLoading] = useState(true);
-  const [driveBusy, setDriveBusy] = useState(false);
   const [driveMessage, setDriveMessage] = useState("");
   const [driveStorageFull, setDriveStorageFull] = useState(false);
+  const [showDrivePrompt, setShowDrivePrompt] = useState(false);
   const loadDriveStatus = useCallback(async () => {
     setDriveLoading(true);
     try {
@@ -160,50 +141,20 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
     }
   }, []);
   useEffect(() => {
-    const result = new URLSearchParams(window.location.search).get("drive");
-    if (result) {
-      const switched = result === "switched" || result === "switched-quota-unknown";
-      if (switched) setDriveStorageFull(false);
-      if (result === "DRIVE_STORAGE_FULL") setDriveStorageFull(true);
-      setDriveMessage(driveCallbackMessage(result));
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete("drive");
-      window.history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
-    }
     void loadDriveStatus();
     window.addEventListener("focus", loadDriveStatus);
     return () => window.removeEventListener("focus", loadDriveStatus);
   }, [loadDriveStatus]);
-  async function connectDrive(switchAccount = false) {
-    setDriveBusy(true);
+  async function connectDrive() {
     setDriveMessage("");
     try {
       const result = await apiRequest<{ url: string }>("/api/v1/intern/drive", {
         method: "POST",
-        body: { switchAccount },
+        body: { switchAccount: false },
       });
       window.location.assign(result.data.url);
     } catch (error) {
       setDriveMessage(error instanceof ApiError ? error.serverMessage ?? error.message : "Unable to update Google Drive.");
-    } finally {
-      setDriveBusy(false);
-    }
-  }
-  async function disconnectDrive() {
-    if (!window.confirm("Disconnect Google Drive? This stops access to all linked accounts. Existing daily images may need reconnection before future reports can be generated; submitted PDFs remain available.")) return;
-    setDriveBusy(true);
-    setDriveMessage("");
-    try {
-      const result = await apiRequest<{ revoked: boolean }>("/api/v1/intern/drive", { method: "DELETE" });
-      const notice = result.data.revoked
-        ? "Google Drive disconnected."
-        : "Disconnected locally. Remove the app under your Google Account’s third-party connections.";
-      await loadDriveStatus();
-      setDriveMessage(notice);
-    } catch (error) {
-      setDriveMessage(error instanceof ApiError ? error.serverMessage ?? error.message : "Unable to disconnect Google Drive.");
-    } finally {
-      setDriveBusy(false);
     }
   }
   const [uploading, setUploading] = useState(false);
@@ -441,18 +392,8 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
   return (
     <section>
       {showPageTitle && <PageTitle title="Accomplishment Reports" description="Save private daily work records and review weekly report status." />}
-      <DriveSettings
-        status={drive}
-        loading={driveLoading}
-        busy={driveBusy}
-        message={driveMessage}
-        storageFull={driveStorageFull}
-        onConnect={() => void connectDrive()}
-        onReconnect={() => void connectDrive()}
-        onSwitch={() => void connectDrive(true)}
-        onDisconnect={() => void disconnectDrive()}
-        onRefresh={() => { setDriveMessage(""); void loadDriveStatus(); }}
-      />
+      {driveMessage && <div className="mb-5"><Alert>{driveMessage}</Alert></div>}
+      {driveStorageFull && <div className="mb-5"><Alert error>Google Drive is out of storage. Free space or switch accounts in <Link className="font-semibold underline" href="/intern/settings">Settings</Link>.</Alert></div>}
       <section aria-label="Accomplishment reports" className="mb-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="tablist" aria-label="Accomplishment report sections" className="inline-flex rounded-lg border border-slate-300 bg-white p-1">
@@ -554,7 +495,6 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
               <p><span className="font-semibold">Date:</span> {formatDate(selectedDay.date)}</p>
               <p><span className="font-semibold">Hours:</span> {formatHours(selectedDay.minutes)}</p>
             </div>
-            {selectedDay.lockReason && <Alert><p>{selectedDay.lockReason}</p></Alert>}
             {detailsLoading ? <p role="status" className="py-4 text-slate-600">Loading saved entry…</p> : null}
             {formError && <p role="alert" className="text-sm text-red-700">{formError}</p>}
             {formNotice && <p role="status" className="text-sm font-medium text-emerald-800">{formNotice}</p>}
@@ -573,9 +513,19 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
                     </a>
                   </li>)}
                 </ul>}
-                {drive?.enabled && <p className="text-sm">{drive.connected ? "Images are saved in your Google Drive." : drive.reconnect ? "Reconnect Google Drive above to upload images." : "Connect Google Drive above to add images. You can save the report text at any time."}</p>}
+                {drive?.enabled && drive.connected && <p className="text-sm">Images are saved in your Google Drive.</p>}
+                {drive && !drive.enabled && <Alert>New Google Drive image uploads are paused. You can still save report text.</Alert>}
+                {showDrivePrompt && drive?.enabled && !drive.connected && (
+                  <Card className="space-y-2 p-4" role="alert">
+                    <h3 className="ui-heading-3 text-slate-950">Connect Google Drive to add images</h3>
+                    <p className="text-sm text-slate-700">{drive.reconnect ? "Reconnect your Google Drive account" : "Connect your Google Drive account"} in Settings, then reselect your image. You can save the report text now.</p>
+                    <Link className="inline-block text-sm font-semibold text-blue-700 underline underline-offset-2" href="/intern/settings">Go to Settings</Link>
+                  </Card>
+                )}
                 <FileUpload driveImages={drive?.enabled} purpose="DAILY_REPORT_ATTACHMENT" parentId={selectedDay.attendanceId ?? ""} value={attachments}
                   onChange={(files) => { setAttachments(files); setFormNotice(""); }} deleteOnRemove={false} onBusyChange={setUploading}
+                  disabled={driveLoading || drive === null || !drive.enabled}
+                  onBeforeSelect={() => { if (drive?.enabled && !drive.connected) { setShowDrivePrompt(true); return false; } return true; }}
                   onDriveStorageFull={() => setDriveStorageFull(true)} />
               </>
             )}
@@ -586,24 +536,8 @@ export function InternAccomplishments({ showPageTitle = true }: { showPageTitle?
               <div className="space-y-3">
                 {title && <h3 className="font-semibold text-slate-950">{title}</h3>}
                 {activities && <p className="whitespace-pre-wrap text-sm text-slate-700">{activities}</p>}
-                {attachments.length > 0 && <ul className="space-y-1 text-sm">{attachments.map((file) => <li key={file.id}><PrivateFileLink file={file} /></li>)}</ul>}
+                {attachments.length > 0 && <ul className="flex flex-wrap gap-3 text-sm">{attachments.map((file) => <li key={file.id}>{file.mimeType.startsWith("image/") ? <img className="max-h-72 max-w-full rounded-lg object-contain" src={`/api/v1/files/${encodeURIComponent(file.id)}/download?inline=1`} alt={file.originalName} /> : <PrivateFileLink file={file} />}</li>)}</ul>}
               </div>
-            )}
-            {versions.length > 1 && (
-              <details className="border-t border-slate-200 pt-3">
-                <summary className="cursor-pointer font-medium text-blue-800">Saved history ({versions.length} versions)</summary>
-                <div className="mt-3 space-y-3">
-                  {versions.slice(1).map((version) => (
-                    <article key={version.versionNo} className="rounded-lg border border-slate-200 p-3">
-                      <p className="font-semibold">Version {version.versionNo}</p>
-                      <p className="mt-1 text-xs text-slate-600">Saved {formatDateTime(version.savedAt)}</p>
-                      <p className="mt-2 font-medium">{version.title}</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{version.activities}</p>
-                      {version.attachments.map((file) => <p className="mt-2 text-sm" key={file.id}><PrivateFileLink file={file} /></p>)}
-                    </article>
-                  ))}
-                </div>
-              </details>
             )}
           </div>
         )}

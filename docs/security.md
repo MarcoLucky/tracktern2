@@ -85,10 +85,12 @@ Data access and protection
 - Treat browser-reported geolocation as untrusted input, not proof of physical presence. Classroom location enforcement is an explicit best-effort policy: validate each fresh coordinate, reported accuracy and server-computed distance against an instructor-approved locked pin; never describe the result as verified proof because browser GPS can be spoofed. Keep enforcement OFF by default and require an active slot before enabling.
 - The web platform does not expose a dependable way to identify or disable GPS-spoofing browser extensions or developer overrides. Do not add extension scanning, browser fingerprinting or DevTools detection as a security control; require independent device attestation or an on-site signal for stronger verification.
 - Treat `attendance_location_checks` created from browser-reported coordinates as unverified proximity evidence; do not rely on them independently as proof of attendance.
+- Attendance location evidence includes the browser-reported coordinates, accuracy, computed distance, matched saved pin, and radius only when the classroom requires locations.
 Sessions and credentials
 9. Secure JWT cookies
 - Deliver the session in a cookie with Secure, HttpOnly, and SameSite=Lax (or Strict where flows allow). Prefer the __Host- prefix (requires Secure, Path=/, and no Domain attribute).
 - Never store session tokens in localStorage or sessionStorage, and never expose them to client JavaScript.
+- JWTs and D1 sessions expire five hours after login. Rotation cannot extend the original session lifetime.
 - Pin the signing algorithm; verify signature, issuer, audience, and expiry on every request. Keep signing keys in Worker secrets and support key rotation.
 - Use short-lived tokens, and check the session record in D1 so logout, role change, and account disable revoke access immediately. A password change revokes other sessions and rotates the current session without signing it out.
 - Keep CSRF protection (same-origin Origin/Referer validation plus the required request header) on all cookie-authenticated mutations.

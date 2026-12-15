@@ -12,7 +12,7 @@ export function ClassroomLocationSettings({ classroomId, disabled = false }: { c
   const [settings, setSettings] = useState<Settings | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { label: string; radiusM: string }>>({});
   const [newLabel, setNewLabel] = useState("");
-  const [newRadius, setNewRadius] = useState("1000");
+  const [newRadius, setNewRadius] = useState("10");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +53,7 @@ export function ClassroomLocationSettings({ classroomId, disabled = false }: { c
       );
       setSettings(response.data);
       setNewLabel("");
-      setNewRadius("1000");
+      setNewRadius("10");
       setMessage("Location added.");
     }
     catch (reason) { setError(reason instanceof ApiError ? reason.message : "Unable to add this location."); }
@@ -143,7 +143,7 @@ export function ClassroomLocationSettings({ classroomId, disabled = false }: { c
       <Input
         label="Radius (meters)"
         type="number"
-        min="1000"
+        min="10"
         max="3000"
         step="1"
         disabled={disabled || !slot.active}
@@ -200,7 +200,7 @@ export function ClassroomLocationSettings({ classroomId, disabled = false }: { c
     </li>)}</ul>
     {(settings?.activeSlotCount ?? 0) < 2 && <form className="mt-5 grid gap-3 border-t border-slate-200 pt-5 md:grid-cols-[1fr_10rem_auto] md:items-end" onSubmit={(event) => void addSlot(event)}>
       <Input label="New location name" maxLength={80} required disabled={disabled || saving} value={newLabel} onChange={(event) => setNewLabel(event.target.value)} />
-      <Input label="Radius (meters)" type="number" min="1000" max="3000" step="1" required disabled={disabled || saving} value={newRadius} onChange={(event) => setNewRadius(event.target.value)} />
+      <Input label="Radius (meters)" type="number" min="10" max="3000" step="1" required disabled={disabled || saving} value={newRadius} onChange={(event) => setNewRadius(event.target.value)} />
       <Button type="submit" disabled={disabled || saving || !newLabel.trim()} loading={saving}>Add Location</Button>
     </form>}
     <p className="mt-3 text-xs text-slate-500">OpenFreeMap displays saved pins and radii. Intern location permission is requested only when they confirm a required DTR action.</p>

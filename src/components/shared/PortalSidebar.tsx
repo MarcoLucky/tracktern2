@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { useClassroomNavigation } from "@/components/shared/ClassroomNavigationContext";
 
 type PortalIconName = "dashboard" | "classroom" | "clock" | "report" | "requirements" | "progress" | "settings";
 
@@ -45,12 +46,13 @@ function PortalIcon({ name }: { name: PortalIconName }) {
 
 export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
   const pathname = usePathname();
+  const { navigation: classroomNavigation } = useClassroomNavigation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
 
   useEffect(() => {
     setMenuOpen(false);
-  }, [pathname]);
+  }, [pathname, classroomNavigation?.activeId]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -96,9 +98,24 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
           </Link>
         </div>
         <div className="flex flex-1 flex-col px-3 py-4">
-          <nav aria-label={`${role} portal`}>
+          {classroomNavigation && (
+            <div className="mb-4 border-b border-slate-200 pb-4">
+              <button className="mb-3 flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => { classroomNavigation.onBack(); setMenuOpen(false); }} type="button">
+                Back to classrooms
+              </button>
+            </div>
+          )}
+          <nav aria-label={classroomNavigation ? "Classroom sections" : `${role} portal`}>
             <ul className="space-y-1">
-              {navigation[role].map((item) => {
+              {classroomNavigation ? classroomNavigation.items.map((item) => {
+                const current = classroomNavigation.activeId === item.id;
+                return <li key={item.id}><button
+                  aria-current={current ? "page" : undefined}
+                  className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${current ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-blue-50 hover:text-blue-800"}`}
+                  onClick={() => { classroomNavigation.onSelect(item.id); setMenuOpen(false); }}
+                  type="button"
+                ><span>{item.label}</span>{Boolean(item.badge) && <span aria-label={`${item.badge} items need attention`} className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${current ? "bg-white text-red-700" : "bg-red-100 text-red-700"}`}>{item.badge}</span>}</button></li>;
+              }) : navigation[role].map((item) => {
                 const current = item.href === `/${role.toLowerCase()}`
                   ? pathname === item.href
                   : pathname === item.href || pathname.startsWith(`${item.href}/`);

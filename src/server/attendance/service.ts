@@ -22,6 +22,8 @@ const EARTH_RADIUS_METERS = 6_371_000;
 
 interface AttendanceLocationCheck {
   pinId: string;
+  recordedLatitude: number;
+  recordedLongitude: number;
   distanceM: number;
   accuracyM: number;
   radiusM: number;
@@ -286,6 +288,7 @@ async function readAttendanceState(
   internUserId: string,
   now: Date,
 ): Promise<AttendanceState> {
+  await flagOverdueAttendance(environment.DB, now, internUserId);
   const timezone = timezoneFor(environment);
   const clock = localClock(now, timezone);
   const [membership, incompleteAttendance, todayAttendance] = await Promise.all([
@@ -309,7 +312,9 @@ async function readAttendanceState(
   const canTimeOut = membership ? attendanceDayAllowed(actionClock, membership) : false;
 
   if (membership) {
-    if (
+    if (todayAttendance?.status === "FLAGGED" && todayAttendance.time_out_at === null) {
+      permittedAction = "REQUEST_TIMEOUT_REVIEW";
+    } else if (
       incompleteAttendance
       && incompleteAttendance.membership_id === membership.id
       && incompleteAttendance.status === "OPEN"
@@ -360,13 +365,21 @@ async function readAttendanceState(
   };
 }
 
+export async function flagOverdueAttendance(database: D1Database, now = new Date(), internUserId?: string): Promise<void> {
+  await database.prepare(`UPDATE attendance_records SET status='FLAGGED', updated_at=?
+    WHERE status='OPEN' AND time_out_at IS NULL AND time_in_at < ?
+      ${internUserId ? "AND intern_user_id=?" : ""}`)
+    .bind(now.toISOString(), new Date(now.getTime() - MAX_ATTENDANCE_MILLISECONDS).toISOString(), ...(internUserId ? [internUserId] : []))
+    .run();
+}
+
 function requirePermittedAction(state: AttendanceState, action: AttendanceAction): MembershipRow {
   if (!state.membership) {
     throw new RequestError(409, "ACTIVE_MEMBERSHIP_REQUIRED", "An active classroom membership is required.");
   }
   if (state.actionBlockedReason) {
     if (state.actionBlockedReason === "LOCATION_SETUP_REQUIRED") {
-      throw new RequestError(409, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
+      throw new RequestError(400, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
     }
     throw new RequestError(
       409,
@@ -420,38 +433,40 @@ async function validateLocationForAttendance(
     WHERE p.membership_id=? AND s.classroom_id=? AND p.revoked_at IS NULL AND s.active=1
     ORDER BY p.created_at, p.id`).bind(membership.id, membership.classroom_id).all<EligibleLocationPin>();
   if (!(pins.results?.length)) {
-    throw new RequestError(409, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
+    throw new RequestError(400, "LOCATION_SETUP_REQUIRED", "Set up at least one active classroom location before recording attendance.");
   }
   if (!location) {
-    throw new RequestError(422, "LOCATION_REQUIRED", "Allow location access and retry this attendance action.");
+    throw new RequestError(400, "LOCATION_REQUIRED", "Allow location access and retry this attendance action.");
   }
   if (!Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90
     || !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180
     || !Number.isFinite(location.accuracyM) || location.accuracyM < 0) {
-    throw new RequestError(422, "LOCATION_REQUIRED", "A valid current location is required for attendance.");
+    throw new RequestError(400, "LOCATION_REQUIRED", "A valid current location is required for attendance.");
   }
   const capturedAt = Date.parse(location.capturedAt);
   const age = now.getTime() - capturedAt;
   if (!Number.isFinite(capturedAt) || age > MAX_LOCATION_AGE_MILLISECONDS || age < -MAX_LOCATION_FUTURE_SKEW_MILLISECONDS) {
-    throw new RequestError(422, "LOCATION_REQUIRED", "Your location is no longer current. Retry the attendance action.");
+    throw new RequestError(400, "LOCATION_REQUIRED", "Your location is no longer current. Retry the attendance action.");
   }
   if (location.accuracyM > MAX_ATTENDANCE_LOCATION_ACCURACY_METERS) {
-    throw new RequestError(422, "LOCATION_ACCURACY_LOW", `Your device reports location accuracy of ${Math.ceil(location.accuracyM).toLocaleString()} m. Attendance requires a fresh reading with reported accuracy at or below ${MAX_ATTENDANCE_LOCATION_ACCURACY_METERS.toLocaleString()} m.`);
+    throw new RequestError(400, "LOCATION_ACCURACY_LOW", `Your device reports location accuracy of ${Math.ceil(location.accuracyM).toLocaleString()} m. Attendance requires a fresh reading with reported accuracy at or below ${MAX_ATTENDANCE_LOCATION_ACCURACY_METERS.toLocaleString()} m.`);
   }
 
   const distances = pins.results.map((pin) => ({
     pin,
     distanceM: distanceMeters(location.latitude, location.longitude, Number(pin.latitude), Number(pin.longitude)),
   }));
-  const candidates = distances.filter(({ pin, distanceM }) => distanceM <= Number(pin.radius_m))
+  const candidates = distances.filter(({ pin, distanceM }) => distanceM + location.accuracyM <= Number(pin.radius_m))
     .sort((left, right) => left.distanceM - right.distanceM);
   const match = candidates[0];
   if (!match) {
     const nearest = distances.sort((left, right) => left.distanceM - right.distanceM)[0];
-    throw new RequestError(422, "OUTSIDE_ALLOWED_LOCATION", `Your reported position is ${Math.ceil(nearest.distanceM).toLocaleString()} m from the nearest saved location, outside its ${Number(nearest.pin.radius_m).toLocaleString()} m attendance radius.`);
+    throw new RequestError(403, "OUTSIDE_ALLOWED_LOCATION", `Outside work radius: you are ${Math.ceil(nearest.distanceM).toLocaleString()}m away (allowed: ${Number(nearest.pin.radius_m).toLocaleString()}m). GPS accuracy: ${Math.ceil(location.accuracyM).toLocaleString()}m; the full accuracy range must fit inside the radius.`);
   }
   return {
     pinId: match.pin.id,
+    recordedLatitude: location.latitude,
+    recordedLongitude: location.longitude,
     distanceM: Math.ceil(match.distanceM),
     accuracyM: Math.ceil(location.accuracyM),
     radiusM: Number(match.pin.radius_m),
@@ -649,9 +664,9 @@ async function recordAttendanceAction(
       ),
       ...(locationCheck ? [environment.DB.prepare(`
         INSERT INTO attendance_location_checks (
-          id, attendance_id, action, matched_pin_id, distance_m, accuracy_m, radius_m, policy_version, checked_at
+          id, attendance_id, action, matched_pin_id, recorded_latitude, recorded_longitude, distance_m, accuracy_m, radius_m, policy_version, checked_at
         )
-        SELECT ?, ?, 'TIME_IN', ?, ?, ?, ?, ?, ?
+        SELECT ?, ?, 'TIME_IN', ?, ?, ?, ?, ?, ?, ?, ?
         WHERE EXISTS (SELECT 1 FROM attendance_records WHERE id=? AND created_at=?)
           AND EXISTS (
             SELECT 1 FROM membership_location_pins p
@@ -662,7 +677,7 @@ async function recordAttendanceAction(
               AND s.radius_m=? AND c.location_required=1 AND c.location_policy_version=?
           )
       `).bind(
-        crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.distanceM,
+        crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.recordedLatitude, locationCheck.recordedLongitude, locationCheck.distanceM,
         locationCheck.accuracyM, locationCheck.radiusM, locationCheck.policyVersion, locationCheck.checkedAt,
         attendanceId, nowIso, locationCheck.pinId, membership.id, locationCheck.radiusM, locationCheck.policyVersion,
       )] : []),
@@ -748,9 +763,9 @@ async function recordAttendanceAction(
     ),
     ...(locationCheck ? [environment.DB.prepare(`
       INSERT INTO attendance_location_checks (
-        id, attendance_id, action, matched_pin_id, distance_m, accuracy_m, radius_m, policy_version, checked_at
+        id, attendance_id, action, matched_pin_id, recorded_latitude, recorded_longitude, distance_m, accuracy_m, radius_m, policy_version, checked_at
       )
-      SELECT ?, ?, 'TIME_OUT', ?, ?, ?, ?, ?, ?
+      SELECT ?, ?, 'TIME_OUT', ?, ?, ?, ?, ?, ?, ?, ?
       WHERE EXISTS (
         SELECT 1 FROM attendance_records
         WHERE id=? AND status='COMPLETE' AND time_out_at=? AND updated_at=?
@@ -764,7 +779,7 @@ async function recordAttendanceAction(
             AND s.radius_m=? AND c.location_required=1 AND c.location_policy_version=?
         )
     `).bind(
-      crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.distanceM,
+      crypto.randomUUID(), attendanceId, locationCheck.pinId, locationCheck.recordedLatitude, locationCheck.recordedLongitude, locationCheck.distanceM,
       locationCheck.accuracyM, locationCheck.radiusM, locationCheck.policyVersion, locationCheck.checkedAt,
       attendanceId, nowIso, nowIso, locationCheck.pinId, membership.id, locationCheck.radiusM, locationCheck.policyVersion,
     )] : []),
@@ -893,7 +908,7 @@ export async function requestInternAttendanceCorrection(
   const now = new Date();
   const nowIso = now.toISOString();
   const row = await findAttendance(environment.DB, "a.id = ? AND a.intern_user_id = ?", [attendanceId, actor.userId]);
-  if (!row || !["OPEN", "FLAGGED", "COMPLETE"].includes(row.status)) {
+  if (!row || !["FLAGGED", "COMPLETE"].includes(row.status)) {
     throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   }
   if (row.correction_status === "PENDING") {
@@ -913,8 +928,8 @@ export async function requestInternAttendanceCorrection(
   const result = await environment.DB.batch([
     environment.DB.prepare(`
       UPDATE attendance_records
-      SET status = CASE WHEN time_out_at IS NULL THEN 'FLAGGED' ELSE status END, updated_at = ?
-      WHERE id = ? AND intern_user_id = ? AND status IN ('OPEN', 'FLAGGED', 'COMPLETE')
+      SET updated_at = ?
+      WHERE id = ? AND intern_user_id = ? AND status IN ('FLAGGED', 'COMPLETE')
         AND NOT EXISTS (
           SELECT 1 FROM dtr_correction_requests
           WHERE attendance_id = attendance_records.id AND status = 'PENDING'
@@ -928,7 +943,7 @@ export async function requestInternAttendanceCorrection(
       ) SELECT ?, a.id, ?, ?, ?, 'PENDING', NULL, NULL, NULL,
         a.time_in_at, a.time_out_at, ?
       FROM attendance_records a
-      WHERE a.id = ? AND a.intern_user_id = ? AND a.status IN ('OPEN', 'FLAGGED', 'COMPLETE')
+      WHERE a.id = ? AND a.intern_user_id = ? AND a.status IN ('FLAGGED', 'COMPLETE')
         AND NOT EXISTS (
           SELECT 1 FROM dtr_correction_requests r
           WHERE r.attendance_id = a.id AND r.status = 'PENDING'
@@ -1311,19 +1326,12 @@ export async function listInstructorAttendance(
 }> {
   await requireInstructorClassroomAccess(database, actor, classroomId);
 
+  await flagOverdueAttendance(database);
+
   const where: string[] = ["a.membership_id IN (SELECT m.id FROM classroom_memberships m WHERE m.classroom_id = ?)"];
   const values: (string | number)[] = [classroomId];
   const today = localClock(new Date(), timezone).date;
-  let defaultDate: string | null = null;
-  if (!filters.correctionsOnly && !filters.date && !filters.dateFrom && !filters.dateTo) {
-    const latestDateRow = await database.prepare(`
-      SELECT MAX(a.attendance_date) AS latest_date
-      FROM attendance_records a
-      INNER JOIN classroom_memberships m ON m.id = a.membership_id
-      WHERE m.classroom_id = ?
-    `).bind(classroomId).first<{ latest_date: string | null }>();
-    defaultDate = latestDateRow?.latest_date ?? today;
-  }
+  const defaultDate = !filters.correctionsOnly && !filters.date && !filters.dateFrom && !filters.dateTo ? today : null;
   const selectedDate = filters.date ?? defaultDate;
   if (filters.date) {
     where.push("a.attendance_date = ?");

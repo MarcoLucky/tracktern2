@@ -12,7 +12,7 @@ import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type AnnouncementList = { classroomId: string; announcements: AnnouncementDto[] };
 type FormValues = { title: string; body: string };
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 function emptyForm(): FormValues {
   return { title: "", body: "" };

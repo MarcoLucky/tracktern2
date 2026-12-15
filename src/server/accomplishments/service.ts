@@ -39,7 +39,7 @@ function makeId(): string {
 }
 
 function pagination(options: PaginationOptions, total: number, requestedPage = options.page ?? 1) {
-  const pageSize = Math.min(Math.max(1, options.pageSize ?? 20), 50);
+  const pageSize = Math.min(Math.max(1, options.pageSize ?? 25), 50);
   const totalPages = Math.ceil(total / pageSize);
   const page = totalPages ? Math.min(Math.max(1, requestedPage), totalPages) : 1;
   return { page, pageSize, total, totalPages, offset: (page - 1) * pageSize };
