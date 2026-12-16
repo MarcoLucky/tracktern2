@@ -6,13 +6,15 @@ This repository uses GitHub Actions in `.github/workflows/ci.yml` to check chang
 
 | GitHub event | Pipeline behavior |
 | --- | --- |
-| Pull request | Installs locked dependencies, generates local Cloudflare types, runs typecheck, lint, tests, production build, and a production-config dry run. No Cloudflare credentials are exposed. |
+| Pull request | Installs locked dependencies, prepares local D1, generates Cloudflare types, runs typecheck, lint, environment/binding and dead-code checks, coverage tests, Playwright browser tests, production build, deploy dry run, and Worker bundle-size check. No Cloudflare credentials are exposed. |
 | Push to any branch | Runs the same verification checks. |
-| Successful push to the repository's default branch | After verification passes, deploys to the protected `staging` GitHub environment, then calls `/api/v1/health/ready`. |
+| Successful push to `qa-branch` | After verification passes, deploys to the protected `staging` GitHub environment, then calls `/api/v1/health/ready`. Other branch pushes run verification only. |
 | Published stable GitHub Release | Runs verification against the release tag. If it passes and the protected `production` environment is approved, checks that the tag matches `package.json`, deploys production, then checks readiness. Pre-releases run verification only. |
-| Manual workflow dispatch | Runs verification. If **Deploy the selected commit to staging** is checked, deploys that commit to staging and checks readiness. |
+| Manual workflow dispatch | Runs verification. If **Deploy the selected commit to staging** is checked and the selected branch is `qa-branch`, deploys that commit to staging and checks readiness. |
 
-Any failed verification step blocks deployment. This includes the full unit test suite. The workflow does not currently run the Playwright browser suite or `npm audit`; run both manually before production and resolve failures or high/critical advisories before approving a release. For the account setup, exact dashboard paths, migration/recovery procedure, and user-flow smoke checklist, follow [the Cloudflare deployment runbook](./cloudflare-deployment.md).
+Any failed verification step blocks deployment. This includes the coverage test suite and Playwright browser tests. The workflow does not currently run `npm audit`; review dependency advisories separately before production. For the account setup, exact dashboard paths, migration/recovery procedure, and user-flow smoke checklist, follow [the Cloudflare deployment runbook](./cloudflare-deployment.md).
+
+Only `qa-branch` can deploy to the staging Worker, either automatically after a successful push or through a manual dispatch selecting that branch. The default branch and other branches run verification only.
 
 ## Configure GitHub environments
 
