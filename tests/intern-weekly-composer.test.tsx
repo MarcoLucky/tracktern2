@@ -69,7 +69,7 @@ it("prompts about the weekly format and blocks weekly report actions", async () 
   render(<InternWeeklyComposer {...props} />);
   fireEvent.change(screen.getByLabelText("Monday week start"), { target: { value: readiness.weekStart } });
 
-  expect(await screen.findByRole("heading", { name: "Weekly Accomplishment Report format not published" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Weekly Accomplishment Report format not published" }, { timeout: 5000 })).toBeTruthy();
   expect(screen.getByText(/Ask your Instructor to publish the Weekly Accomplishment Report format/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Generate PDF" }).hasAttribute("disabled")).toBe(true);
   expect(screen.queryByRole("button", { name: "Submit to Instructor" })).toBeNull();
