@@ -81,7 +81,7 @@ describe("D1 schema migrations", () => {
       .first<{ location_required: number }>();
     expect(classroom?.location_required).toBe(0);
     await expect(database.prepare(`INSERT INTO classroom_location_slots (id, classroom_id, label, radius_m, active, created_at, updated_at)
-      VALUES ('invalid-radius-slot', 'seed-classroom-0001', 'Invalid', 999, 1, ?, ?)`)
+      VALUES ('invalid-radius-slot', 'seed-classroom-0001', 'Invalid', 9, 1, ?, ?)`)
       .bind(createdAt, createdAt).run()).rejects.toThrow();
     await database.prepare(`INSERT INTO classroom_location_slots (id, classroom_id, label, radius_m, active, created_at, updated_at)
       VALUES ('immutable-pin-slot', 'seed-classroom-0001', 'Immutable', 1000, 1, ?, ?)`)

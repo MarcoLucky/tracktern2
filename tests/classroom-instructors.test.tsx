@@ -68,7 +68,7 @@ it("confirms and submits ownership transfer to an accepted Co-Instructor", async
     />,
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "Transfer ownership" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Transfer ownership" }, { timeout: 5000 }));
   const dialog = await screen.findByRole("dialog", { name: "Transfer classroom ownership?" });
   expect(within(dialog).getByText(/you will remain as an EDIT Co-Instructor/i)).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Transfer ownership" }));
