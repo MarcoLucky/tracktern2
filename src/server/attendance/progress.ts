@@ -22,7 +22,7 @@ export function calculateClassroomAttendanceProgress(
   };
 }
 
-export const ACCEPTED_ATTENDANCE_SQL = "a.status = 'COMPLETE' AND a.time_out_at IS NOT NULL AND a.duration_minutes IS NOT NULL";
+const ACCEPTED_ATTENDANCE_SQL = "a.status = 'COMPLETE' AND a.time_out_at IS NOT NULL AND a.duration_minutes IS NOT NULL";
 
 export async function getMembershipProgresses(database: D1Database, membershipIds: string[]): Promise<Map<string, ClassroomAttendanceProgress>> {
   if (membershipIds.length === 0) return new Map();
