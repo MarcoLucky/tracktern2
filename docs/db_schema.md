@@ -136,19 +136,19 @@ Integrity / access: Commit with domain transition; claim/retry idempotently, red
 
 id PK; classroom_id FK; label; radius_m INTEGER; active; created_at; archived_at.
 
-Integrity / access: CHECK radius_m 1000..3000; index classroom_id,active; cannot enable empty policy.
+Integrity / access: CHECK radius_m 10..3000; index classroom_id,active; cannot enable empty policy.
 
 ### membership_location_pins
 
-id PK; membership_id FK; slot_id FK; company_name; latitude; longitude; locked_at; revoked_at; revoked_by FK.
+id PK; membership_id FK; slot_id FK; company_name; map_address nullable; latitude; longitude; locked_at; revoked_at; revoked_by FK.
 
 Integrity / access: CHECK lat -90..90, lon -180..180; partial UNIQUE(membership_id,slot_id) WHERE revoked_at IS NULL; same classroom, immutable; owner reset only.
 
 ### attendance_location_checks
 
-id PK; attendance_id FK; action TIME_IN/TIME_OUT; matched_pin_id FK; distance_m; accuracy_m; radius_m; policy_version; checked_at.
+id PK; attendance_id FK; action TIME_IN/TIME_OUT; matched_pin_id FK; recorded_latitude; recorded_longitude; distance_m; accuracy_m; radius_m; policy_version; checked_at.
 
-Integrity / access: UNIQUE(attendance_id,action); snapshot survives reset; no raw live position retained by default.
+Integrity / access: UNIQUE(attendance_id,action); snapshot survives reset. Live browser coordinates are retained only when classroom location checks are enabled and remain unverified proximity evidence.
 
 ### document_formats
 

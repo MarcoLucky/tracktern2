@@ -10,6 +10,7 @@ import type { AccountProfileDto, FieldErrors } from "@/shared/api";
 import type { FileMetadataDto } from "@/shared/files";
 import { COURSE_OPTIONS } from "@/shared/courses";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
+import { useMapAddresses } from "@/shared/map-address";
 import { Button } from "./button";
 
 type AccountRole = "INTERN" | "INSTRUCTOR";
@@ -84,6 +85,9 @@ export function AccountSettings({ role }: { role: AccountRole }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [courseLockOpen, setCourseLockOpen] = useState(false);
+  const savedLocations = profile?.role === "INTERN" ? profile.savedLocations : [];
+  const resolvedAddresses = useMapAddresses(savedLocations);
 
   useEffect(() => {
     let active = true;
@@ -160,6 +164,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
       }
     } catch (error) {
       setProfileProblem(problemFrom(error));
+      if (error instanceof ApiError && error.code === "COURSE_LOCKED_ACTIVE_CLASSROOM") setCourseLockOpen(true);
     } finally {
       setSaving(false);
     }
@@ -320,15 +325,24 @@ export function AccountSettings({ role }: { role: AccountRole }) {
                       error={profileProblem?.fields.companyName}
                       onChange={(event) => setValues((current) => ({ ...current, companyName: event.target.value }))}
                     />
-                    <Input
+                    <Select
                       label="Company location"
-                      maxLength={160}
-                      placeholder="Add your company location"
                       value={values.companyLocation}
                       error={profileProblem?.fields.companyLocation}
                       onChange={(event) => setValues((current) => ({ ...current, companyLocation: event.target.value }))}
-                    />
-                    <Select
+                    >
+                      <option value="">Select a saved map location</option>
+                      {values.companyLocation && !savedLocations.some((pin) => (pin.mapAddress || resolvedAddresses[pin.id]) === values.companyLocation) && <option value={values.companyLocation}>{values.companyLocation}</option>}
+                      {savedLocations.map((pin) => {
+                        const address = pin.mapAddress || resolvedAddresses[pin.id];
+                        return address ? <option key={pin.id} value={address}>{pin.companyName} · {address}</option> : null;
+                      })}
+                    </Select>
+                    {profile.courseLocked ? <div>
+                      <span className="mb-1.5 block text-sm font-medium text-slate-900">Course</span>
+                      <button type="button" className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-left text-sm text-slate-700" onClick={() => setCourseLockOpen(true)}>{values.course || "No course selected"}</button>
+                      <p className="mt-1 text-xs text-slate-600">Your course is locked while you are in an active classroom.</p>
+                    </div> : <Select
                       label="Course"
                       value={values.course}
                       error={profileProblem?.fields.course}
@@ -340,7 +354,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
                         <option value={values.course}>{values.course}</option>
                       )}
                       {COURSE_OPTIONS.map((course) => <option key={course} value={course}>{course}</option>)}
-                    </Select>
+                    </Select>}
                   </div>
                 </>
               )}
@@ -387,6 +401,16 @@ export function AccountSettings({ role }: { role: AccountRole }) {
       ) : !profileProblem ? (
         <Alert error>Your profile could not be loaded. Reload the page and try again.</Alert>
       ) : null}
+
+      <Dialog
+        open={courseLockOpen}
+        title="Course cannot be changed"
+        description="Your course is locked while you are in an active classroom. Leave the classroom or contact your Instructor before changing it."
+        onClose={() => setCourseLockOpen(false)}
+      >
+        <Card className="mt-4 p-4 text-sm text-slate-700">Your current course remains {values.course || "unset"} while your classroom membership is active.</Card>
+        <Button className="mt-4" type="button" onClick={() => setCourseLockOpen(false)}>Got it</Button>
+      </Dialog>
 
       <Dialog
         open={emailDialogOpen}

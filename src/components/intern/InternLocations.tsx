@@ -6,16 +6,11 @@ import { Alert, Card, Input } from "@/components/shared/controls";
 import { BackIcon, Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { LocationMap, type MapPoint } from "@/components/shared/LocationMap";
+import { formatMapAddress, reverseMapAddress, useMapAddresses } from "@/shared/map-address";
 
-type Slot = { id: string; label: string; radiusM: number; active: boolean; pin: null | { id: string; companyName: string; latitude: number; longitude: number; createdAt: string } };
+type Slot = { id: string; label: string; radiusM: number; active: boolean; pin: null | { id: string; companyName: string; mapAddress: string | null; latitude: number; longitude: number; createdAt: string } };
 type Locations = { locationRequired: boolean; canConfigure: boolean; remainingSlots: number; slots: Slot[] };
 type SearchResult = { latitude: number; longitude: number; label: string };
-
-function resultLabel(properties: Record<string, unknown>): string {
-  const value = (key: string) => typeof properties[key] === "string" ? properties[key] as string : "";
-  const street = [value("housenumber"), value("street")].filter(Boolean).join(" ");
-  return [...new Set([value("name"), street, value("district"), value("city"), value("state"), value("country")].filter(Boolean))].join(", ");
-}
 
 export function InternLocations({ classroomId }: { classroomId: string }) {
   const [data, setData] = useState<Locations | null>(null);
@@ -24,6 +19,7 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
   const [selectedSlot, setSelectedSlot] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locationLabel, setLocationLabel] = useState("");
   const [focusedPoint, setFocusedPoint] = useState<MapPoint | null>(null);
   const [searchText, setSearchText] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -42,13 +38,16 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
   useEffect(() => { void load(); }, [load]);
 
   const available = data?.slots.filter((slot) => slot.active && !slot.pin) ?? [];
+  const addressPins = data?.slots.flatMap((slot) => slot.pin ? [slot.pin] : []) ?? [];
+  const resolvedAddresses = useMapAddresses(addressPins);
   const savedPoints: MapPoint[] = data?.slots.filter((slot) => slot.pin).map((slot) => ({
     latitude: slot.pin!.latitude, longitude: slot.pin!.longitude, label: slot.pin!.companyName, radiusM: slot.radiusM,
   })) ?? [];
   const chosenSlot = available.find((slot) => slot.id === selectedSlot) ?? available[0];
 
-  function selectPoint(value: { latitude: number; longitude: number }) {
+  function selectPoint(value: SearchResult) {
     setPoint(value);
+    setLocationLabel(value.label);
     setMessage("");
   }
 
@@ -78,6 +77,8 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
           return;
         }
         setPoint({ latitude, longitude });
+        setLocationLabel("Finding map address…");
+        void reverseMapAddress(latitude, longitude).then((address) => setLocationLabel(address ?? "Current location")).catch(() => setLocationLabel("Current location"));
         setSearchText("");
         setMessage("Current location captured. Review the pin and radius on the map before saving.");
         setLocating(false);
@@ -111,7 +112,7 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
         if (!Array.isArray(coordinates) || typeof coordinates[0] !== "number" || typeof coordinates[1] !== "number"
           || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])
           || coordinates[0] < -180 || coordinates[0] > 180 || coordinates[1] < -90 || coordinates[1] > 90) return [];
-        const label = resultLabel(feature.properties ?? {});
+        const label = formatMapAddress(feature.properties ?? {});
         return label ? [{ longitude: coordinates[0], latitude: coordinates[1], label }] : [];
       });
       setSearchResults(results);
@@ -125,6 +126,7 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
     if (!chosenSlot || !point || !companyName.trim()) return;
     const payload = {
       companyName: companyName.trim(),
+      mapAddress: locationLabel !== "Finding map address…" && locationLabel !== "Current location" ? locationLabel.slice(0, 240) : null,
       latitude: Number(point.latitude),
       longitude: Number(point.longitude),
     };
@@ -139,7 +141,7 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
         method: "POST", body: payload,
       });
       setConfirmSaveOpen(false);
-      setData(response.data); setPoint(null); setSearchText(""); setSearchResults([]); setCompanyName(""); setSelectedSlot(""); setMessage("Location saved and locked. Contact your Instructor if it needs to be reset.");
+      setData(response.data); setPoint(null); setLocationLabel(""); setSearchText(""); setSearchResults([]); setCompanyName(""); setSelectedSlot(""); setMessage("Location saved and locked. Contact your Instructor if it needs to be reset.");
     } catch (reason) {
       if (reason instanceof ApiError && reason.code === "PIN_ALREADY_LOCKED") {
         setError("This location was already saved or changed. Refresh to see the current setup.");
@@ -182,6 +184,7 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
         >
           {slot.label} · {slot.pin!.companyName}
         </button>
+        <p className="mt-1 text-sm text-slate-700">{slot.pin!.mapAddress || resolvedAddresses[slot.pin!.id] || "Map address unavailable"}</p>
         <p className="mt-1 text-slate-600">Radius: {slot.radiusM.toLocaleString()} m</p>
         <p className="mt-1 text-xs text-slate-500">Saved location cannot be moved. Contact your Instructor to reset it.</p>
       </li>)}</ul>
@@ -251,9 +254,7 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
           {point && (
             <div className="rounded-md bg-slate-50 p-3 text-sm">
               <p className="font-medium text-slate-800">Position to save</p>
-              <p className="mt-1 text-slate-600">
-                {point.latitude.toFixed(6)}, {point.longitude.toFixed(6)}
-              </p>
+              <p className="mt-1 text-slate-600">{locationLabel || "Selected on the map"}</p>
               <p className="mt-1 text-slate-600">
                 Radius: {chosenSlot?.radiusM.toLocaleString()} m
               </p>
@@ -297,7 +298,8 @@ export function InternLocations({ classroomId }: { classroomId: string }) {
           <div><p className="text-slate-600">Company</p><p className="font-semibold text-slate-950">{companyName.trim()}</p></div>
           <div><p className="text-slate-600">Location slot</p><p className="font-semibold text-slate-950">{chosenSlot.label}</p></div>
           <div><p className="text-slate-600">Allowed attendance radius</p><p className="font-semibold text-slate-950">{chosenSlot.radiusM.toLocaleString()} m</p></div>
-          <div><p className="text-slate-600">Map position</p><p className="font-mono text-xs text-slate-800">{point.latitude.toFixed(6)}, {point.longitude.toFixed(6)}</p></div>
+          <div><p className="text-slate-600">Map location</p><p className="font-semibold text-slate-950">{locationLabel || "Selected on the map"}</p></div>
+          <LocationMap selected={point} radiusM={chosenSlot.radiusM} />
           {error && <Alert error><p>{error}</p></Alert>}
         </div>
       )}

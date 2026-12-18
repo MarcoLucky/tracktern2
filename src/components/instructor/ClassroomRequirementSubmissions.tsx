@@ -44,7 +44,7 @@ type SubmissionListResponse = {
   submissions: Submission[];
 };
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 25;
 
 function statusVariant(status: SubmissionStatus): "success" | "warning" | "danger" {
   if (status === "ACCEPTED") return "success";

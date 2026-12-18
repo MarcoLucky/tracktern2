@@ -53,7 +53,7 @@ This is a hybrid storage design. It does not change the rule that daily accompli
 
 ## 3. Business rules and end-to-end workflow
 
-1. Intern connects a Google account using a separate Drive authorization flow from the Google Drive storage card on Accomplishment Reports. Google sign-in alone does not imply Drive consent.
+1. Intern connects a Google account using a separate Drive authorization flow from the Google Drive storage card in Intern Settings. Google sign-in alone does not imply Drive consent.
 2. System records the verified connection and prepares a private application folder in that account.
 3. Intern opens the accomplishment calendar, selects an eligible completed DTR date (including permitted weekends), and enters the title and activities. Date, membership and rendered minutes are server-derived.
 4. Intern selects images. Ternskool validates the files, uploads to the authorized Drive folder, and saves verified references in D1. Text-only reports remain possible without Drive unless an existing classroom policy requires images.
@@ -579,12 +579,12 @@ Physical deletion is separate from unlinking. Respect retention, reference count
 
 ## 9. Frontend tasks and screen behavior
 
-### 9.1 Accomplishment Reports > Google Drive storage
+### 9.1 Intern Settings > Google Drive storage
 
-Show the connection card on Accomplishment Reports. Do not duplicate Drive controls on Intern Settings.
+Show the connection card in Intern Settings. When an intern selects an image in Accomplishment Reports while Drive is disconnected, show a card explaining how to connect or reconnect in Settings, and require the image to be selected again after authorization.
 
 ```text
-Accomplishment Reports > Google Drive storage
+Intern Settings > Google Drive storage
 --------------------------------------------------
 Google Drive                      Not connected
 Connect Drive to upload images and submit weekly reports.
@@ -936,7 +936,7 @@ Do not reopen or duplicate original pairs; apply necessary extensions to their e
 
 ### Frontend issue (FE-16-R1)
 
-- [ ] Accomplishment Reports shows connect only while no account is connected, plus verified status, reconnect, switch and disconnect controls.
+- [ ] Intern Settings shows connect only while no account is connected, plus verified status, reconnect, switch and disconnect controls. The Accomplishment Report editor prompts disconnected interns when they select an image.
 - [ ] Weekly manual submission requires Drive; disconnected attempts show a connect prompt and require a manual retry after OAuth. Scheduled auto-submit skips and notifies without disabling the preference.
 - [ ] A confirmed storage-full upload failure offers account switching; old-account images remain readable and future uploads use the new account.
 - [ ] Intern can select eligible dates, enter text, upload images from mobile/desktop, view them after reload, retry/remove eligible attachments and save privately.

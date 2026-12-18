@@ -27,7 +27,10 @@ export function formatFileSize(bytes: number): string {
 }
 
 function errorMessage(value: unknown): string {
-  if (value instanceof ApiError) return value.serverMessage ?? value.message;
+  if (value instanceof ApiError) {
+    const message = value.serverMessage ?? value.message;
+    return value.requestId ? `${message} Reference: ${value.requestId}` : message;
+  }
   return "The file could not be uploaded. Please retry.";
 }
 
@@ -104,6 +107,7 @@ export function FileUpload({
   deleteOnRemove = true,
   onBusyChange,
   onDriveStorageFull,
+  onBeforeSelect,
 }: {
   purpose: FilePurpose;
   parentId?: string;
@@ -117,6 +121,7 @@ export function FileUpload({
   deleteOnRemove?: boolean | ((file: FileMetadataDto) => boolean);
   onBusyChange?: (busy: boolean) => void;
   onDriveStorageFull?: () => void;
+  onBeforeSelect?: () => boolean;
 }) {
   const inputId = useId();
   const policy = FILE_POLICIES[purpose];
@@ -205,6 +210,7 @@ export function FileUpload({
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!selected.length) return;
+    if (onBeforeSelect && !onBeforeSelect()) return;
     const existingCount = replaceExisting ? 0 : value.length;
     const available = Math.max(0, policy.maxFiles - existingCount - pending.filter((item) => item.status !== "error" && item.status !== "cancelled").length);
     const additions: PendingFile[] = [];

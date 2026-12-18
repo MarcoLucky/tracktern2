@@ -803,6 +803,9 @@ describe("private daily accomplishment records", () => {
     const drive = await connectMockDrive(database, internA);
     onTestFinished(drive.restore);
     const runtime = { ...drive.env, FILES: environment.FILES };
+    await expect(createUploadIntent(internA, { ...runtime, GOOGLE_DRIVE_ENABLED: "false" }, {
+      purpose: "DAILY_REPORT_ATTACHMENT", parentId: attendanceId, originalName: "disabled.png", mimeType: "image/png", sizeBytes: imageBytes.length,
+    })).rejects.toMatchObject({ status: 409, code: "DRIVE_DISABLED" });
     const intent = await createUploadIntent(internA, runtime, {purpose:"DAILY_REPORT_ATTACHMENT",parentId:attendanceId,originalName:"evidence.png",mimeType:"IMAGE/PNG",sizeBytes:imageBytes.length});
     await uploadIntentContent(internA, runtime, intent.id, new Request("https://localhost/upload",{method:"PUT",body:imageBytes}));
     const driveAsset = await completeUpload(internA, runtime, intent.id);

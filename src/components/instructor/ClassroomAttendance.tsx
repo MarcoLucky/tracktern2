@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table, Textarea } from "@/components/shared/controls";
 import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import type { InstructorAttendanceRecordDto, InstructorAttendanceSummaryDto, PaginationMeta } from "@/shared/api";
 import { ApiError, apiRequest } from "@/shared/api-client";
-import { formatDate, formatDateTime, formatTime } from "@/shared/date-format";
+import { formatDate, formatTime } from "@/shared/date-format";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 25;
 const EMPTY_PAGINATION: PaginationMeta = { page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 };
 const EMPTY_SUMMARY: InstructorAttendanceSummaryDto = {
   totalInterns: 0,
@@ -88,11 +88,6 @@ export function ClassroomAttendance({
     setFiltersOpen(false);
   }
 
-  function applyFilters(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    commitFilters();
-  }
-
   function openFilters() {
     setSearch(appliedFilters.search ?? "");
     setDate(appliedFilters.date ?? selectedDate ?? "");
@@ -104,17 +99,6 @@ export function ClassroomAttendance({
     setSearch(appliedFilters.search ?? "");
     setDate(appliedFilters.date ?? selectedDate ?? "");
     setStatus(appliedFilters.status ?? "");
-    setFiltersOpen(false);
-  }
-
-  function clearFilters() {
-    setSearch("");
-    setDate("");
-    setSelectedDate(null);
-    selectedDateRef.current = null;
-    setStatus("");
-    setPage(1);
-    setAppliedFilters({});
     setFiltersOpen(false);
   }
 
@@ -144,6 +128,7 @@ export function ClassroomAttendance({
       setReviewTarget(null);
       setLoading(true);
       await load();
+      window.dispatchEvent(new Event("tracktern:attendance-changed"));
     } catch (error) {
       setReviewError(errorMessage(error));
     } finally {
@@ -191,18 +176,16 @@ export function ClassroomAttendance({
           ))}
         </div>
       )}
-      <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[1.2fr_1fr_1fr_auto_auto]" onSubmit={applyFilters}>
-        <Input label="Search Intern or ID" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-        <Input label="Date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-        <Select label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
+      <div className="hidden items-end gap-3 lg:grid lg:grid-cols-3">
+        <Input label="Search Intern or ID" maxLength={100} value={search} onChange={(event) => { const value = event.target.value; setSearch(value); setPage(1); setAppliedFilters((current) => ({ ...current, search: value.trim() || undefined })); }} />
+        <Input label="Date" type="date" value={date} onChange={(event) => { const value = event.target.value; setDate(value); if (!value) selectedDateRef.current = null; setPage(1); setAppliedFilters((current) => ({ ...current, date: value || undefined })); }} />
+        <Select label="Status" value={status} onChange={(event) => { const value = event.target.value; setStatus(value); setPage(1); setAppliedFilters((current) => ({ ...current, status: value || undefined })); }}>
           <option value="">All statuses</option>
           <option value="OPEN">Open</option>
           <option value="COMPLETE">Complete</option>
           <option value="FLAGGED">Flagged</option>
         </Select>
-        <Button type="submit" variant="primary">Apply filters</Button>
-        <Button type="button" variant="ghost" onClick={clearFilters}>Clear</Button>
-      </form>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
         <p className="text-sm text-slate-600" aria-live="polite">
           {appliedFilterCount ? `${appliedFilterCount} filter${appliedFilterCount === 1 ? "" : "s"} applied` : "No filters applied"}
@@ -310,10 +293,10 @@ export function ClassroomAttendance({
                 {mode === "corrections" ? (
                   <>
                     <td className="whitespace-nowrap font-mono tabular-nums">
-                      {record.correctionRequest ? formatTime(record.correctionRequest.requestedTimeInAt, record.timezone, true) : "—"}
+                      {record.correctionRequest ? formatTime(record.correctionRequest.requestedTimeInAt, record.timezone) : "—"}
                     </td>
                     <td className="whitespace-nowrap font-mono tabular-nums">
-                      {record.correctionRequest ? formatTime(record.correctionRequest.requestedTimeOutAt, record.timezone, true) : "—"}
+                      {record.correctionRequest ? formatTime(record.correctionRequest.requestedTimeOutAt, record.timezone) : "—"}
                     </td>
                     <td>
                       {record.correctionRequest ? (
@@ -338,14 +321,14 @@ export function ClassroomAttendance({
                   </>
                 ) : (
                   <>
-                    <td className="whitespace-nowrap font-mono tabular-nums">{formatTime(record.timeInAt, record.timezone, true)}</td>
+                    <td className="whitespace-nowrap font-mono tabular-nums">{formatTime(record.timeInAt, record.timezone)}</td>
                     <td className="whitespace-nowrap font-mono tabular-nums">
-                      {record.timeOutAt ? formatTime(record.timeOutAt, record.timezone, true) : "Open"}
+                      {record.timeOutAt ? formatTime(record.timeOutAt, record.timezone) : "Open"}
                     </td>
                     <td className="whitespace-nowrap font-mono tabular-nums">
-                      {record.renderedHours === null ? "—" : `${record.renderedHours} h`}
+                      {record.renderedDuration ?? "—"}
                     </td>
-                    <td>{record.status === "FLAGGED" ? "Pending review" : record.status === "OPEN" ? "Open" : "Complete"}</td>
+                    <td>{record.status === "FLAGGED" ? "Flagged" : record.status === "OPEN" ? "Open" : "Complete"}</td>
                   </>
                 )}
               </tr>
@@ -381,10 +364,10 @@ export function ClassroomAttendance({
         {reviewTarget?.correctionRequest && (
           <div className="space-y-4">
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-              <p><span className="text-slate-600">Time in:</span> {formatDateTime(reviewTarget.timeInAt, "—", reviewTarget.timezone)}</p>
-              <p className="mt-1"><span className="text-slate-600">Time out:</span> {formatDateTime(reviewTarget.timeOutAt, "—", reviewTarget.timezone)}</p>
-              <p className="mt-3"><span className="text-slate-600">Intern requested time in:</span> {formatDateTime(reviewTarget.correctionRequest.requestedTimeInAt, "—", reviewTarget.timezone)}</p>
-              <p className="mt-1"><span className="text-slate-600">Intern requested time out:</span> {formatDateTime(reviewTarget.correctionRequest.requestedTimeOutAt, "—", reviewTarget.timezone)}</p>
+              <p><span className="text-slate-600">Time in:</span> {formatTime(reviewTarget.timeInAt, reviewTarget.timezone)}</p>
+              <p className="mt-1"><span className="text-slate-600">Time out:</span> {reviewTarget.timeOutAt ? formatTime(reviewTarget.timeOutAt, reviewTarget.timezone) : "—"}</p>
+              <p className="mt-3"><span className="text-slate-600">Intern requested time in:</span> {formatTime(reviewTarget.correctionRequest.requestedTimeInAt, reviewTarget.timezone)}</p>
+              <p className="mt-1"><span className="text-slate-600">Intern requested time out:</span> {formatTime(reviewTarget.correctionRequest.requestedTimeOutAt, reviewTarget.timezone)}</p>
               <p className="mt-2 whitespace-pre-wrap"><span className="text-slate-600">Reason:</span> {reviewTarget.correctionRequest.reason}</p>
             </div>
             <Textarea label="Instructor feedback (optional)" maxLength={1_000} rows={3} value={feedback} onChange={(event) => setFeedback(event.target.value)} />

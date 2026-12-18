@@ -7,7 +7,7 @@ import { deleteFile, type FileServiceEnvironment } from "@/server/files/service"
 import { FILE_POLICIES, type FileMetadataDto } from "@/shared/files";
 import { requireInstructorClassroomAccess, requireInstructorClassroomManager } from "@/server/dal/access";
 
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 50;
 
 export type AnnouncementInput = { title: string; body: string; attachmentIds?: string[] };

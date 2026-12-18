@@ -127,7 +127,7 @@ export function AnnouncementCard({ announcement, actions, view = "intern" }: {
   );
 }
 
-export function AnnouncementFeed({ classroomId, pageSize = 10, heading = "Announcements", description, showSeeMore = false }: {
+export function AnnouncementFeed({ classroomId, pageSize = 25, heading = "Announcements", description, showSeeMore = false }: {
   classroomId?: string;
   pageSize?: number;
   heading?: string;

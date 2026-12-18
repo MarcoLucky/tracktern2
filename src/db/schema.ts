@@ -213,6 +213,19 @@ export const classroomMemberships = sqliteTable("classroom_memberships", {
   check("classroom_memberships_weekend_attendance_check", sql`${table.weekendAttendanceEnabled} IN (0, 1)`),
 ]);
 
+export const classroomArchiveSnapshots = sqliteTable("classroom_archive_snapshots", {
+  membershipId: text("membership_id").primaryKey().notNull().references(() => classroomMemberships.id),
+  classroomId: text("classroom_id").notNull().references(() => classrooms.id),
+  detailJson: text("detail_json").notNull(),
+  attendanceJson: text("attendance_json").notNull(),
+  announcementsJson: text("announcements_json").notNull(),
+  requirementsJson: text("requirements_json").notNull(),
+  accomplishmentsJson: text("accomplishments_json").notNull(),
+  targetMinutes: integer("target_minutes").notNull(),
+  renderedMinutes: integer("rendered_minutes").notNull(),
+  archivedAt: text("archived_at").notNull(),
+}, (table) => [index("classroom_archive_snapshots_classroom_idx").on(table.classroomId)]);
+
 export const classroomLocationSlots = sqliteTable("classroom_location_slots", {
   id: text("id").primaryKey().notNull(),
   classroomId: text("classroom_id").notNull().references(() => classrooms.id),
@@ -225,7 +238,7 @@ export const classroomLocationSlots = sqliteTable("classroom_location_slots", {
 }, (table) => [
   index("classroom_location_slots_class_active_idx").on(table.classroomId, table.active),
   uniqueIndex("classroom_location_slots_id_class_unique").on(table.id, table.classroomId),
-  check("classroom_location_slots_radius_check", sql`typeof(${table.radiusM}) = 'integer' AND ${table.radiusM} BETWEEN 1000 AND 3000`),
+  check("classroom_location_slots_radius_check", sql`typeof(${table.radiusM}) = 'integer' AND ${table.radiusM} BETWEEN 10 AND 3000`),
   check("classroom_location_slots_active_check", sql`${table.active} IN (0, 1)`),
   check("classroom_location_slots_label_check", sql`length(trim(${table.label})) BETWEEN 1 AND 80`),
 ]);
@@ -235,6 +248,7 @@ export const membershipLocationPins = sqliteTable("membership_location_pins", {
   membershipId: text("membership_id").notNull().references(() => classroomMemberships.id),
   slotId: text("slot_id").notNull(),
   companyName: text("company_name").notNull(),
+  mapAddress: text("map_address"),
   latitude: real("latitude").notNull(),
   longitude: real("longitude").notNull(),
   createdAt: text("created_at").notNull(),
@@ -255,6 +269,8 @@ export const attendanceLocationChecks = sqliteTable("attendance_location_checks"
   attendanceId: text("attendance_id").notNull(),
   action: text("action").notNull(),
   matchedPinId: text("matched_pin_id").notNull().references(() => membershipLocationPins.id),
+  recordedLatitude: real("recorded_latitude"),
+  recordedLongitude: real("recorded_longitude"),
   distanceM: integer("distance_m").notNull(),
   accuracyM: integer("accuracy_m").notNull(),
   radiusM: integer("radius_m").notNull(),
@@ -270,7 +286,7 @@ export const attendanceLocationChecks = sqliteTable("attendance_location_checks"
     AND typeof(${table.accuracyM}) = 'integer'
     AND ${table.accuracyM} BETWEEN 0 AND 3000
     AND typeof(${table.radiusM}) = 'integer'
-    AND ${table.radiusM} BETWEEN 1000 AND 3000
+    AND ${table.radiusM} BETWEEN 10 AND 3000
   `),
 ]);
 

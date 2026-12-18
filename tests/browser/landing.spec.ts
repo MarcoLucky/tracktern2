@@ -188,12 +188,15 @@ test("CTA cap sits inside its ring, the action is readable, and footer has no ov
   await expect(page.locator("[data-footer-wordmark]")).toHaveCount(0);
 });
 
-test("CTA graduation icon is hidden on mobile and tablet", async ({ page }) => {
-  for (const width of [375, 768]) {
+test("CTA decorative art is hidden on mobile and tablet", async ({ page }) => {
+  for (const width of [375, 768, 1023]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
+    await expect(page.locator(".cta-art")).toBeHidden();
+    await expect(page.locator(".cta-ring")).toBeHidden();
     await expect(page.locator(".cta-cap")).toBeHidden();
-    await expect(page.locator(".cta-ring")).toBeVisible();
+    await expect(page.locator(".landing-cta")).toBeVisible();
+    await expect(page.locator(".landing-cta").getByRole("link", { name: /Get Started/ })).toBeVisible();
   }
 });
 

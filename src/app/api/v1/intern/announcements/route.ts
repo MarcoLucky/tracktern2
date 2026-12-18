@@ -7,7 +7,7 @@ import { listInternAnnouncements } from "@/server/announcements/service";
 const querySchema = z.object({
   classroomId: z.string().uuid().optional(),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(10),
+  pageSize: z.coerce.number().int().min(1).max(50).default(25),
 }).strict();
 
 export function GET(request: Request) {

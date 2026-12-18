@@ -1,6 +1,6 @@
 # Google Drive storage setup
 
-TernSkool uses a web OAuth client to save daily accomplishment images in each consenting intern’s My Drive. Interns connect from the **Google Drive storage card on Accomplishment Reports**. The application creates its own folders. You only need one client per environment, and you do not need to collect interns’ folder IDs.
+TernSkool uses a web OAuth client to save daily accomplishment images in each consenting intern’s My Drive. Interns connect from the **Google Drive storage card in Intern Settings**. The application creates its own folders. You only need one client per environment, and you do not need to collect interns’ folder IDs.
 
 The callback rejects an account when Google reports that its storage usage has reached the account limit. If quota data is unavailable, the account can still connect; Google quota errors during upload are surfaced and offer account switching.
 
@@ -41,7 +41,7 @@ Keep a recoverable copy. Replacing this key makes saved refresh credentials unre
 
 ## Verify the integration in staging
 
-1. Set the staging flag to true, restart or redeploy the Worker, sign in as a test intern and connect a staging test Google account from Accomplishment Reports. Confirm that the storage card shows the correct email.
+1. Set the staging flag to true, restart or redeploy the Worker, sign in as a test intern and connect a staging test Google account from Intern Settings. Confirm that the storage card shows the correct email.
 2. Open a completed DTR date, add an image, save the daily report, reload and open the attachment. Check the private Ternskool folder in that account. The editor accepts JPEG, PNG and WebP images up to 5 MiB and saves a resized JPEG. Daily PDF attachments continue to use R2.
 3. Generate a weekly PDF containing both a legacy R2 image and a Drive image. Open the PDF and verify that both are visible.
 4. Trash the Drive image **after preview and before submission**. Submission should fail and leave the weekly report editable. Restore the original file and retry. If you replace the attachment or change the daily entry, regenerate and preview the new PDF before submitting.

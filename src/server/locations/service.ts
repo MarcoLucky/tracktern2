@@ -64,7 +64,7 @@ export async function setLocationPolicy(db: D1Database, actor: AuthenticatedActo
 export async function createLocationSlot(db: D1Database, actor: AuthenticatedActor, classroomId: string, label: string, radiusM: number, requestId: string) {
   requireRole(actor, "INSTRUCTOR"); await requireOwnedClass(db, actor, classroomId);
   const cleanLabel = requiredText(label, 80, "INVALID_LOCATION_SLOT", "Location name");
-  if (!Number.isInteger(radiusM) || radiusM < 1000 || radiusM > 3000) throw new RequestError(422, "INVALID_LOCATION_SLOT", "Radius must be between 1,000 and 3,000 meters.");
+  if (!Number.isInteger(radiusM) || radiusM < 10 || radiusM > 3000) throw new RequestError(422, "INVALID_LOCATION_SLOT", "Radius must be between 10 and 3,000 meters.");
   const now = new Date().toISOString(); const slotId = id();
   const result = await db.batch([
     db.prepare(`INSERT INTO classroom_location_slots (id, classroom_id, label, radius_m, active, created_at, updated_at, deactivated_at)
@@ -91,7 +91,7 @@ export async function updateLocationSlot(db: D1Database, actor: AuthenticatedAct
   if (!old) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   const label = input.label === undefined ? old.label : requiredText(input.label, 80, "INVALID_LOCATION_SLOT", "Location name");
   const radius = input.radiusM ?? Number(old.radius_m);
-  if (!Number.isInteger(radius) || radius < 1000 || radius > 3000) throw new RequestError(422, "INVALID_LOCATION_SLOT", "Radius must be between 1,000 and 3,000 meters.");
+  if (!Number.isInteger(radius) || radius < 10 || radius > 3000) throw new RequestError(422, "INVALID_LOCATION_SLOT", "Radius must be between 10 and 3,000 meters.");
   const active = input.active ?? (old.active === 1);
   const now = new Date().toISOString();
   const result = await db.batch([
@@ -124,7 +124,7 @@ export async function getInternLocations(db: D1Database, actor: AuthenticatedAct
     .first<{ id: string; status: string; classroom_status: string; classroom_name: string; location_required: number; location_policy_version: number }>();
   if (!membership) throw new RequestError(404, "NOT_FOUND", "The requested resource was not found.");
   const rows = await db.prepare(`SELECT s.id AS slot_id, s.label, s.radius_m, s.active,
-    p.id AS pin_id, p.company_name, p.latitude, p.longitude, p.created_at AS pin_created_at
+    p.id AS pin_id, p.company_name, p.map_address, p.latitude, p.longitude, p.created_at AS pin_created_at
     FROM classroom_location_slots s LEFT JOIN membership_location_pins p
       ON p.slot_id = s.id AND p.membership_id = ? AND p.revoked_at IS NULL
     WHERE s.classroom_id = ? ORDER BY s.created_at, s.id`).bind(membership.id, classroomId).all();
@@ -132,21 +132,22 @@ export async function getInternLocations(db: D1Database, actor: AuthenticatedAct
     policyVersion: membership.location_policy_version, canConfigure: membership.status === "ACTIVE" && membership.classroom_status === "ACTIVE",
     remainingSlots: Math.max(0, (rows.results ?? []).filter((r) => Number(r.active) === 1).length - (rows.results ?? []).filter((r) => Boolean(r.pin_id) && Number(r.active) === 1).length),
     slots: (rows.results ?? []).map((r) => ({ id: r.slot_id, label: r.label, radiusM: Number(r.radius_m), active: Number(r.active) === 1,
-      pin: r.pin_id ? { id: r.pin_id, companyName: r.company_name, latitude: Number(r.latitude), longitude: Number(r.longitude), createdAt: r.pin_created_at } : null })) };
+      pin: r.pin_id ? { id: r.pin_id, companyName: r.company_name, mapAddress: r.map_address, latitude: Number(r.latitude), longitude: Number(r.longitude), createdAt: r.pin_created_at } : null })) };
 }
 
-export async function createInternLocationPin(db: D1Database, actor: AuthenticatedActor, classroomId: string, slotId: string, input: { companyName: string; latitude: number; longitude: number }, requestId: string) {
+export async function createInternLocationPin(db: D1Database, actor: AuthenticatedActor, classroomId: string, slotId: string, input: { companyName: string; mapAddress?: string | null; latitude: number; longitude: number }, requestId: string) {
   requireRole(actor, "INTERN");
   const companyName = requiredText(input.companyName, 120, "INVALID_LOCATION", "Company name");
+  const mapAddress = input.mapAddress?.trim().slice(0, 240) || null;
   validCoordinates(input.latitude, input.longitude);
   const now = new Date().toISOString(); const pinId = id();
   const result = await db.batch([
-    db.prepare(`INSERT INTO membership_location_pins (id, membership_id, slot_id, company_name, latitude, longitude, created_at)
-      SELECT ?, m.id, s.id, ?, ?, ?, ? FROM classroom_memberships m
+    db.prepare(`INSERT INTO membership_location_pins (id, membership_id, slot_id, company_name, map_address, latitude, longitude, created_at)
+      SELECT ?, m.id, s.id, ?, ?, ?, ?, ? FROM classroom_memberships m
       JOIN classrooms c ON c.id = m.classroom_id JOIN classroom_location_slots s ON s.classroom_id = c.id
       WHERE c.id = ? AND m.intern_user_id = ? AND m.status = 'ACTIVE' AND c.status = 'ACTIVE'
         AND s.id = ? AND s.active = 1 AND NOT EXISTS (SELECT 1 FROM membership_location_pins p WHERE p.membership_id = m.id AND p.slot_id = s.id AND p.revoked_at IS NULL)`)
-      .bind(pinId, companyName, input.latitude, input.longitude, now, classroomId, actor.userId, slotId),
+      .bind(pinId, companyName, mapAddress, input.latitude, input.longitude, now, classroomId, actor.userId, slotId),
     db.prepare(`UPDATE classrooms SET location_policy_version=location_policy_version+1, updated_at=? WHERE id=? AND EXISTS
       (SELECT 1 FROM membership_location_pins p WHERE p.id=? AND p.created_at=?)`).bind(now, classroomId, pinId, now),
     db.prepare(`INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, metadata, ip_hash, created_at)
@@ -192,10 +193,10 @@ export async function resetInternLocationPin(db: D1Database, actor: Authenticate
 export async function getInstructorMembershipLocations(db: D1Database, actor: AuthenticatedActor, classroomId: string, membershipId: string) {
   requireRole(actor, "INSTRUCTOR"); await requireOwnedClass(db, actor, classroomId);
   const rows = await db.prepare(`SELECT s.id AS slot_id, s.label, s.radius_m, s.active, p.id AS pin_id,
-    p.company_name, p.latitude, p.longitude, p.created_at AS pin_created_at
+    p.company_name, p.map_address, p.latitude, p.longitude, p.created_at AS pin_created_at
     FROM classroom_location_slots s LEFT JOIN membership_location_pins p ON p.slot_id=s.id AND p.membership_id=? AND p.revoked_at IS NULL
     JOIN classroom_memberships m ON m.id=? AND m.classroom_id=s.classroom_id
     WHERE s.classroom_id=? ORDER BY s.created_at, s.id`).bind(membershipId, membershipId, classroomId).all();
   return { slots: (rows.results ?? []).map((r) => ({ id: r.slot_id, label: r.label, radiusM: Number(r.radius_m), active: Number(r.active) === 1,
-    pin: r.pin_id ? { id: r.pin_id, companyName: r.company_name, latitude: Number(r.latitude), longitude: Number(r.longitude), createdAt: r.pin_created_at } : null })) };
+    pin: r.pin_id ? { id: r.pin_id, companyName: r.company_name, mapAddress: r.map_address, latitude: Number(r.latitude), longitude: Number(r.longitude), createdAt: r.pin_created_at } : null })) };
 }

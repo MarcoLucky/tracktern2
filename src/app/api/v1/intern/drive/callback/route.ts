@@ -4,7 +4,7 @@ import { finishDrive } from "@/server/drive/connection";
 import { RequestError, requestId } from "@/server/http";
 
 export async function GET(request: Request) {
-  const destination = new URL("/intern/accomplishment-reports", request.url);
+  const destination = new URL("/intern/settings", request.url);
   const id = requestId(request);
   try {
     const actor = requireActor(await resolveSession(request.headers.get("cookie"), env));

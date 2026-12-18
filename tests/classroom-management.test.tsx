@@ -85,41 +85,44 @@ it("opens intern profile information with the authorized Locations and Unenroll 
           interns: [intern],
           summary: { totalInterns: 1, weekendAttendanceEnabled: 1, todayTimeIn: 0, onDutyNow: 0 },
         },
-        { pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 } },
+        { pagination: { page: 1, pageSize: 25, total: 1, totalPages: 1 } },
       );
     }
     throw new Error(`Unexpected API request: ${path}`);
   });
   vi.stubGlobal("fetch", fetch);
 
-  render(<ClassroomManagement classroomId="class-a" section="interns" />);
-  const settingsLink = await screen.findByRole("link", { name: /Classroom Settings/ });
-  expect(await within(settingsLink).findByText("2")).toBeTruthy();
+  const { rerender } = render(<ClassroomManagement classroomId="class-a" section="grades-evaluation" />);
+  expect(await screen.findByRole("heading", { name: "Grades & Evaluation" })).toBeTruthy();
+  expect(screen.getByText("Review evaluation records, grades, and feedback for interns in this classroom.")).toBeTruthy();
+  expect(screen.getByText("Grades & Evaluation is not available yet")).toBeTruthy();
+
+  rerender(<ClassroomManagement classroomId="class-a" section="interns" />);
   const informationButton = await screen.findByRole("button", { name: "View information for Aizza Marie Lunas" });
   expect(informationButton.className).toContain("size-12");
   expect(informationButton.querySelector("svg")?.classList.contains("size-7")).toBe(true);
+  expect(screen.getByText("Intern Name").className).toContain("min-w-[15rem]");
+  expect(screen.getByText("Aizza Marie Lunas").className).toContain("whitespace-nowrap");
+  expect(screen.getByText("Sample Company · Iloilo City").className).toContain("lg:block");
   fireEvent.click(informationButton);
 
   const dialog = await screen.findByRole("dialog", { name: "Intern profile" });
   expect(within(dialog).getByText("Aizza Marie Lunas", { selector: "header h2" })).toBeTruthy();
-  expect(within(dialog).getByText("OJT Progress")).toBeTruthy();
-  expect(within(dialog).getByText(/67% Complete/)).toBeTruthy();
-  expect(within(dialog).getByText("324 hours")).toBeTruthy();
-  expect(within(dialog).getByText("486 hours")).toBeTruthy();
-  expect(within(dialog).getByRole("progressbar", { name: "OJT Progress" }).getAttribute("aria-valuenow")).toBe("67");
-  for (const value of [
-    "07369",
-    "aizza@example.invalid",
-    "09171234567",
-    "BS Biology",
-    "Sample Company",
-    "Iloilo City",
-  ]) {
-    expect(within(dialog).getByText(value, { selector: "dd" })).toBeTruthy();
+  expect(within(dialog).getByText("In progress")).toBeTruthy();
+  expect(within(dialog).getByText("ID 07369 · BS Biology")).toBeTruthy();
+  expect(within(dialog).getByText("OJT hours")).toBeTruthy();
+  expect(within(dialog).getByText("324")).toBeTruthy();
+  expect(within(dialog).getByText(/486 hrs/)).toBeTruthy();
+  expect(within(dialog).getByText("67%")).toBeTruthy();
+  expect(dialog.querySelector('img[src="/no_profile/no_profile_icon.avif"]')).toBeTruthy();
+  expect(within(dialog).getByRole("progressbar", { name: "OJT progress" }).getAttribute("aria-valuenow")).toBe("67");
+  for (const value of ["aizza@example.invalid", "09171234567", "Sample Company", "Iloilo City"]) {
+    expect(within(dialog).getByText(value)).toBeTruthy();
   }
-  const closeButton = within(dialog).getByRole("button", { name: "Close" });
-  expect(closeButton.parentElement?.className).toContain("border-t");
-  expect(within(dialog).getByRole("button", { name: "Locations" }).className).toContain("bg-green-600");
+  expect(within(dialog).queryByRole("button", { name: "Add company" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Add" })).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Close intern profile" })).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "View locations" }).className).toContain("bg-blue-600");
   fireEvent.click(within(dialog).getByRole("button", { name: "Unenroll" }));
   expect(await screen.findByRole("dialog", { name: "Unenroll Intern?" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Unenroll" }).className).toContain("bg-red-600");

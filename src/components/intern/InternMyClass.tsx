@@ -1,20 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { classroomBackground } from "@/shared/classroom-background";
 import { formatDate } from "@/shared/date-format";
 import type { FileMetadataDto } from "@/shared/files";
 import { Alert, Card, EmptyState, Input, StatusBadge } from "@/components/shared/controls";
-import { BackIcon, Button } from "@/components/shared/button";
+import { Button } from "@/components/shared/button";
 import { Dialog } from "@/components/shared/dialog";
 import { PageTitle } from "@/components/shared/page-title";
+import { useClassroomNavigation } from "@/components/shared/ClassroomNavigationContext";
 import { AnnouncementFeed } from "@/components/shared/announcements";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 import { InternAccomplishments } from "./InternAccomplishments";
 import { InternRequirements } from "./InternRequirements";
 import { InternLocations } from "./InternLocations";
 import { InternDtr } from "./InternDtr";
+import { ArchivedClassroomSection } from "./ArchivedClassroomSection";
 
 type MembershipClassroom = {
   id: string;
@@ -39,8 +42,7 @@ const classroomSections = [
   { id: "accomplishment-reports", label: "Accomplishment Reports" },
   { id: "requirements", label: "Requirements" },
   { id: "announcements", label: "Announcements" },
-  { id: "progress", label: "Progress" },
-  { id: "settings", label: "Settings" },
+  { id: "settings", label: "Classroom Settings" },
 ] as const;
 
 type ClassroomSection = (typeof classroomSections)[number]["id"];
@@ -68,6 +70,16 @@ function fileUrl(file: FileMetadataDto): string {
   return `/api/v1/files/${encodeURIComponent(file.id)}/download?inline=1`;
 }
 
+function updateClassroomRoute(classroomId: string | null, section: ClassroomSection | null = null): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (classroomId) url.searchParams.set("classroomId", classroomId);
+  else url.searchParams.delete("classroomId");
+  if (section) url.searchParams.set("section", section);
+  else url.searchParams.delete("section");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
 function joinErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return "Unable to join this classroom. Please try again.";
   switch (error.code) {
@@ -80,6 +92,7 @@ function joinErrorMessage(error: unknown): string {
 }
 
 export function InternMyClass() {
+  const { setNavigation } = useClassroomNavigation();
   const [classrooms, setClassrooms] = useState<MembershipClassroom[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -88,6 +101,7 @@ export function InternMyClass() {
   const [activeClassroomNotice, setActiveClassroomNotice] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState("");
+  const [joinCourseRequired, setJoinCourseRequired] = useState(false);
   const [joinMessage, setJoinMessage] = useAutoDismissMessage();
   const [viewingClassroom, setViewingClassroom] = useState<MembershipClassroom | null>(null);
   const [classroomDetail, setClassroomDetail] = useState<ClassroomDetail | null>(null);
@@ -97,7 +111,7 @@ export function InternMyClass() {
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [leavingClassroom, setLeavingClassroom] = useState(false);
   const [leaveError, setLeaveError] = useState("");
-  const announcementRouteHandled = useRef(false);
+  const classroomRouteHandled = useRef(false);
 
   const refresh = useCallback(async () => {
     setLoadError("");
@@ -112,6 +126,7 @@ export function InternMyClass() {
   }, []);
 
   const openClassroom = useCallback(async (classroom: MembershipClassroom, section: ClassroomSection = "dtr") => {
+    updateClassroomRoute(classroom.id, section);
     setViewingClassroom(classroom);
     setActiveClassroomSection(section);
     setClassroomDetail(null);
@@ -131,6 +146,7 @@ export function InternMyClass() {
 
   function requestJoinClassroom() {
     setJoinError("");
+    setJoinCourseRequired(false);
     setJoinMessage("");
     const activeClassroom = classrooms.find((classroom) => classroom.membershipStatus === "ACTIVE");
     if (activeClassroom) {
@@ -141,21 +157,32 @@ export function InternMyClass() {
   }
 
   useEffect(() => {
-    if (loading || loadError || announcementRouteHandled.current || typeof window === "undefined") return;
-    if (new URLSearchParams(window.location.search).get("section") !== "announcements") return;
+    if (loading || loadError || classroomRouteHandled.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const requestedClassroomId = params.get("classroomId");
+    const requestedSection = classroomSections.find((item) => item.id === params.get("section"))?.id ?? "dtr";
+    if (!requestedClassroomId && !params.has("section")) {
+      classroomRouteHandled.current = true;
+      return;
+    }
 
-    const activeClassroom = classrooms.find((classroom) =>
-      classroom.membershipStatus === "ACTIVE" && classroom.classroomStatus === "ACTIVE",
-    );
-    if (!activeClassroom) return;
-
-    announcementRouteHandled.current = true;
-    void openClassroom(activeClassroom, "announcements");
+    const selectedClassroom = requestedClassroomId
+      ? classrooms.find((classroom) => classroom.id === requestedClassroomId)
+      : classrooms.find((classroom) =>
+        classroom.membershipStatus === "ACTIVE" && classroom.classroomStatus === "ACTIVE",
+      );
+    classroomRouteHandled.current = true;
+    if (!selectedClassroom) {
+      updateClassroomRoute(null);
+      return;
+    }
+    void openClassroom(selectedClassroom, requestedSection);
   }, [classrooms, loadError, loading, openClassroom]);
 
   async function joinClassroom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setJoinError("");
+    setJoinCourseRequired(false);
     setJoinMessage("");
     setJoining(true);
     try {
@@ -172,6 +199,8 @@ export function InternMyClass() {
       if (error instanceof ApiError && error.code === "ACTIVE_CLASSROOM_EXISTS") {
         setJoinDialogOpen(false);
         setActiveClassroomNotice(joinErrorMessage(error));
+      } else if (error instanceof ApiError && error.code === "INTERN_COURSE_REQUIRED") {
+        setJoinCourseRequired(true);
       } else {
         setJoinError(joinErrorMessage(error));
       }
@@ -184,11 +213,30 @@ export function InternMyClass() {
     if (viewingClassroom) await openClassroom(viewingClassroom, activeClassroomSection);
   }
 
-  function closeClassroomDetail() {
+  const closeClassroomDetail = useCallback(() => {
+    updateClassroomRoute(null);
     setViewingClassroom(null);
     setClassroomDetail(null);
     setDetailError("");
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!viewingClassroom) {
+      setNavigation(null);
+      return;
+    }
+    setNavigation({
+      items: [...classroomSections],
+      activeId: activeClassroomSection,
+      onSelect: (id) => {
+        const section = id as ClassroomSection;
+        setActiveClassroomSection(section);
+        updateClassroomRoute(viewingClassroom.id, section);
+      },
+      onBack: closeClassroomDetail,
+    });
+    return () => setNavigation(null);
+  }, [viewingClassroom, activeClassroomSection, closeClassroomDetail, setNavigation]);
 
   async function leaveClassroom() {
     if (!classroomDetail) return;
@@ -219,40 +267,9 @@ export function InternMyClass() {
     <section>
       {viewingClassroom ? (
         <>
-          <Button
-            aria-label="Back to classrooms"
-            className="mb-4 size-10 px-0 py-0"
-            title="Back to classrooms"
-            type="button"
-            variant="secondary"
-            onClick={closeClassroomDetail}
-          >
-            <BackIcon />
-          </Button>
-          <PageTitle
-            title={classroomDetail?.name ?? viewingClassroom.name}
-            description={classroomDetail ? `${classroomDetail.semester} \u00b7 ${classroomDetail.academicYear}` : `${viewingClassroom.semester} \u00b7 ${viewingClassroom.academicYear}`}
-          />
           {classroomDetail?.classroomStatus === "ARCHIVED" && (
             <div className="mb-5"><Alert>This classroom is archived. Its history remains available in read-only mode.</Alert></div>
           )}
-          <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto border-b border-slate-200">
-            <ul className="flex min-w-max gap-1">
-              {classroomSections.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-current={activeClassroomSection === item.id ? "page" : undefined}
-                    className={`block border-b-2 px-3 py-2 text-sm font-medium ${activeClassroomSection === item.id ? "border-blue-700 text-blue-900" : "border-transparent text-slate-600 hover:text-slate-950"}`}
-                    onClick={() => setActiveClassroomSection(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
           {detailLoading ? (
             <p role="status" className="py-8 text-slate-600">Loading classroom…</p>
           ) : detailError ? (
@@ -261,17 +278,7 @@ export function InternMyClass() {
               <Button className="mt-3" type="button" variant="secondary" onClick={() => void retryClassroomDetail()}>Try again</Button>
             </Alert>
           ) : classroomDetail && activeClassroomSection === "dtr" ? (
-            classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
-              <InternDtr historyOnly />
-            ) : (
-              <>
-                <ClassroomTabHeading title="Attendance Log" description="Review your recorded time in and time out, rendered hours, and attendance status." />
-                <EmptyState
-                  title="Daily Time Record actions are unavailable"
-                  description="Time in and time out are available only in your active classroom. Review your attendance history from the Daily Time Record page."
-                />
-              </>
-            )
+            <InternDtr historyOnly classroomId={classroomDetail.id} />
           ) : classroomDetail && activeClassroomSection === "settings" ? (
             <div className="space-y-5">
               <ClassroomTabHeading
@@ -320,10 +327,9 @@ export function InternMyClass() {
                 <InternAccomplishments showPageTitle={false} />
               </>
             ) : (
-              <>
-                <ClassroomTabHeading title="Accomplishment Reports" description="Review your daily and weekly reports, submission status, and Instructor feedback." />
-                <EmptyState title="Accomplishment Reports are unavailable" description="Reports are available while you are actively enrolled in an active classroom." />
-              </>
+              classroomDetail.classroomStatus === "ARCHIVED"
+                ? <ArchivedClassroomSection classroomId={classroomDetail.id} section="accomplishments" />
+                : <EmptyState title="Reports are unavailable" description="This membership is no longer active." />
             )
           ) : classroomDetail && activeClassroomSection === "announcements" ? (
             classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
@@ -332,10 +338,9 @@ export function InternMyClass() {
                 description="Read updates and instructions shared by your classroom Instructor."
               />
             ) : (
-              <>
-                <ClassroomTabHeading title="Announcements" description="Read updates and instructions shared by your classroom Instructor." />
-                <EmptyState title="Announcements are unavailable" description="Announcements are shown only while you are actively enrolled in an active classroom." />
-              </>
+              classroomDetail.classroomStatus === "ARCHIVED"
+                ? <ArchivedClassroomSection classroomId={classroomDetail.id} section="announcements" />
+                : <EmptyState title="Announcements are unavailable" description="This membership is no longer active." />
             )
           ) : classroomDetail && activeClassroomSection === "requirements" ? (
             classroomDetail.membershipStatus === "ACTIVE" && classroomDetail.classroomStatus === "ACTIVE" ? (
@@ -344,19 +349,10 @@ export function InternMyClass() {
                 <InternRequirements showPageTitle={false} />
               </>
             ) : (
-              <>
-                <ClassroomTabHeading title="Requirements" description="Review classroom requirements, download templates, and submit your files." />
-                <EmptyState
-                  title="Requirements are unavailable"
-                  description="Requirement submissions are available only while you are actively enrolled in an active classroom."
-                />
-              </>
+              classroomDetail.classroomStatus === "ARCHIVED"
+                ? <ArchivedClassroomSection classroomId={classroomDetail.id} section="requirements" />
+                : <EmptyState title="Requirements are unavailable" description="This membership is no longer active." />
             )
-          ) : classroomDetail && activeClassroomSection === "progress" ? (
-            <>
-              <ClassroomTabHeading title="Progress" description="Review your attendance and training progress for this classroom." />
-              <EmptyState title="Progress is not available yet" description="Progress details will appear here when this classroom workflow is available." />
-            </>
           ) : classroomDetail ? (
             <EmptyState
               title={`${classroomSections.find((item) => item.id === activeClassroomSection)?.label ?? "Classroom section"} is not available yet`}
@@ -463,6 +459,13 @@ export function InternMyClass() {
             onChange={(event) => setCode(event.target.value.toUpperCase())}
             required
           />
+          {joinCourseRequired && (
+            <Card className="mt-4 space-y-2 p-4" role="alert">
+              <h3 className="ui-heading-3 text-slate-950">Set up your course to join</h3>
+              <p className="text-sm text-slate-700">Select your course in account settings, then return and try joining this classroom again.</p>
+              <Link className="inline-block text-sm font-semibold text-blue-700 underline underline-offset-2" href="/intern/settings">Go to Settings</Link>
+            </Card>
+          )}
           {joinError && <p className="mt-3 text-sm text-red-700" role="alert">{joinError}</p>}
         </form>
       </Dialog>

@@ -1,4 +1,5 @@
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
 import { createLocalBindings } from "./helpers/local-d1";
 
 const createdAt = "2026-01-05T00:00:00.000Z";
@@ -31,6 +32,7 @@ describe("D1 schema migrations", () => {
     for (const table of [
       "users", "intern_profiles", "instructor_profiles", "oauth_accounts", "auth_sessions", "classroom_instructors",
       "email_challenges", "audit_logs", "classrooms", "classroom_memberships", "attendance_records",
+      "classroom_archive_snapshots",
       "classroom_location_slots", "membership_location_pins", "attendance_location_checks",
       "dtr_correction_requests", "requirements", "requirement_submissions", "announcements",
       "daily_accomplishment_reports", "daily_report_versions", "daily_report_version_files",
@@ -61,6 +63,17 @@ describe("D1 schema migrations", () => {
     `).run()).rejects.toThrow();
   });
 
+  it("backfills saved views for classrooms archived before the snapshot migration", async () => {
+    const backfill = await readFile(new URL("../migrations/0029_backfill_archived_classrooms.sql", import.meta.url), "utf8");
+    await database.prepare(backfill).run();
+    const snapshot = await database.prepare(`SELECT rendered_minutes, target_minutes, attendance_json
+      FROM classroom_archive_snapshots WHERE membership_id='seed-membership-0001'`)
+      .first<{ rendered_minutes: number; target_minutes: number; attendance_json: string }>();
+    expect(snapshot?.rendered_minutes).toBe(480);
+    expect(snapshot?.target_minutes).toBe(6000);
+    expect(JSON.parse(snapshot!.attendance_json)).toHaveLength(1);
+  });
+
   it("defaults Drive account switching off and keeps one historical credential per identity", async () => {
     await insertUser("drive-switching-schema", "drive-switching-schema@example.invalid");
     await database.prepare("INSERT INTO drive_connections (user_id) VALUES (?)").bind("drive-switching-schema").run();
@@ -81,7 +94,7 @@ describe("D1 schema migrations", () => {
       .first<{ location_required: number }>();
     expect(classroom?.location_required).toBe(0);
     await expect(database.prepare(`INSERT INTO classroom_location_slots (id, classroom_id, label, radius_m, active, created_at, updated_at)
-      VALUES ('invalid-radius-slot', 'seed-classroom-0001', 'Invalid', 999, 1, ?, ?)`)
+      VALUES ('invalid-radius-slot', 'seed-classroom-0001', 'Invalid', 9, 1, ?, ?)`)
       .bind(createdAt, createdAt).run()).rejects.toThrow();
     await database.prepare(`INSERT INTO classroom_location_slots (id, classroom_id, label, radius_m, active, created_at, updated_at)
       VALUES ('immutable-pin-slot', 'seed-classroom-0001', 'Immutable', 1000, 1, ?, ?)`)

@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiRequest } from "@/shared/api-client";
 import { Alert, Card, EmptyState, Input, Pagination, Select, StatusBadge, Table } from "@/components/shared/controls";
-import { BackIcon, Button } from "@/components/shared/button";
+import { Button } from "@/components/shared/button";
 import { ConfirmDialog, Dialog } from "@/components/shared/dialog";
 import { ClassroomAnnouncements } from "@/components/instructor/ClassroomAnnouncements";
 import { ClassroomAccomplishments } from "@/components/instructor/ClassroomAccomplishments";
@@ -17,12 +16,12 @@ import { ClassroomWeeklyReportSettings } from "@/components/instructor/Classroom
 import { ClassroomInstructors } from "@/components/instructor/ClassroomInstructors";
 import { ClassroomDocumentFormats } from "@/components/instructor/ClassroomDocumentFormats";
 import { COURSE_OPTIONS } from "@/shared/courses";
+import { useClassroomNavigation } from "@/components/shared/ClassroomNavigationContext";
 import { DOCUMENT_FORMAT_TYPES, type DocumentFormatType } from "@/shared/document-formats";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 type MembershipStatus = "ACTIVE" | "COMPLETED" | "LEFT";
 type AttendanceStatus = "OPEN" | "COMPLETE" | "FLAGGED";
-type RosterAttendanceFilter = AttendanceStatus | "NONE" | "ALL";
 type Classroom = {
   id: string;
   name: string;
@@ -55,8 +54,10 @@ type ClassroomIntern = {
   contactNumber: string | null;
   profileImageId: string | null;
   renderedMinutes: number;
+  renderedHours: string;
   targetMinutes: number;
   remainingMinutes: number;
+  remainingHours: string;
   progressPercent: number;
   internCode: string;
   course: string | null;
@@ -77,7 +78,6 @@ type RosterResponse = {
 
 type RosterFilters = {
   search?: string;
-  attendanceStatus?: Exclude<RosterAttendanceFilter, "ALL">;
 };
 
 type SettingsForm = {
@@ -96,11 +96,11 @@ type SettingsUpdate = Partial<{
   academicYear: string;
 }>;
 
-const ROSTER_PAGE_SIZE = 20;
+const ROSTER_PAGE_SIZE = 25;
 const sections = [
   { id: "interns", label: "Interns" },
-  { id: "dtr", label: "DTR" },
-  { id: "dtr-corrections", label: "DTR Corrections" },
+  { id: "dtr", label: "Daily Time Records" },
+  { id: "dtr-corrections", label: "Correction Requests" },
   { id: "requirements", label: "Requirements" },
   { id: "accomplishment-reports", label: "Accomplishment Reports" },
   { id: "grades-evaluation", label: "Grades & Evaluation" },
@@ -185,27 +185,15 @@ function InternProfileCard({
   onLocations: () => void;
   onUnenroll: () => void;
 }) {
-  const progressPercent = intern.progressPercent;
-  const details: { label: string; value: string | null; icon: InternProfileIconKind }[] = [
-    { label: "First name", value: intern.firstName, icon: "user" },
-    { label: "Last name", value: intern.lastName, icon: "user" },
-    { label: "Intern ID", value: intern.internCode, icon: "id" },
-    { label: "Login email", value: intern.email, icon: "mail" },
-    { label: "Contact number", value: intern.contactNumber, icon: "phone" },
-    { label: "Course", value: intern.course, icon: "course" },
-    { label: "Company name", value: intern.companyName, icon: "company" },
-    { label: "Company location", value: intern.companyLocation, icon: "location" },
-  ];
-  const progressStats = [
-    { label: "Rendered Hours", value: `${formatHours(intern.renderedMinutes)} hours`, icon: "clock" as const },
-    { label: "Target Hours", value: `${formatHours(intern.targetMinutes)} hours`, icon: "target" as const },
-    { label: "Percent Complete", value: `${progressPercent}%`, icon: "percent" as const },
-  ];
+  const progressPercent = Math.max(0, Math.min(100, intern.progressPercent));
+  const progressStatus = intern.targetMinutes > 0 && intern.renderedMinutes >= intern.targetMinutes
+    ? "Complete"
+    : intern.renderedMinutes > 0 ? "In progress" : "Not started";
 
   return (
-    <div className="-mt-4 space-y-4">
-      <header className="flex min-w-0 items-center gap-3">
-        <span className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100">
+    <div className="-mt-4 space-y-5">
+      <header className="flex min-w-0 items-start gap-3">
+        <span className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-50 text-sm font-bold text-blue-950">
           <img alt="" className="absolute inset-0 size-full object-cover" src="/no_profile/no_profile_icon.avif" />
           {intern.profileImageId && (
             <img
@@ -216,75 +204,68 @@ function InternProfileCard({
             />
           )}
         </span>
-        <div className="min-w-0 border-l border-slate-300 pl-4">
-          <h2 className="ui-heading-2 break-words text-slate-950">{intern.firstName} {intern.lastName}</h2>
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
-            <InternProfileIcon kind="id" className="size-4 shrink-0" />
-            <span>Intern ID: {intern.internCode}</span>
-          </p>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold leading-tight text-slate-950 sm:text-lg">{intern.firstName} {intern.lastName}</h2>
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{progressStatus}</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-600">ID {intern.internCode}{intern.course ? ` · ${intern.course}` : ""}</p>
         </div>
+        <button type="button" aria-label="Close intern profile" className="grid size-8 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700" onClick={onClose}>×</button>
       </header>
 
-      <section aria-label="OJT progress" className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 sm:p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-blue-100 text-blue-700">
-              <InternProfileIcon kind="course" className="size-5" />
-            </span>
-            <h3 className="font-bold text-slate-950">OJT Progress</h3>
-          </div>
-          <span className="shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">
-            {progressPercent}% Complete
-          </span>
+      <section aria-label="OJT progress" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <h3 className="font-semibold text-slate-950">OJT hours</h3>
+          <p className="text-slate-600"><span className="font-bold text-blue-900">{formatHours(intern.renderedMinutes)}</span> of {formatHours(intern.targetMinutes)} hrs</p>
         </div>
         <div
-          aria-label="OJT Progress"
+          aria-label="OJT progress"
           aria-valuemax={100}
           aria-valuemin={0}
           aria-valuenow={progressPercent}
-          className="mt-3 h-2.5 overflow-hidden rounded-full bg-blue-100"
+          className="mt-3 h-2 overflow-hidden rounded-full bg-blue-100"
           role="progressbar"
         >
           <div className="h-full rounded-full bg-blue-600" style={{ width: `${progressPercent}%` }} />
         </div>
-        <div className="mt-3 grid grid-cols-3 divide-x divide-blue-200">
-          {progressStats.map((stat) => (
-            <div className="flex min-w-0 items-center gap-2 px-2 first:pl-0 last:pr-0" key={stat.label}>
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-blue-100 text-blue-700">
-                <InternProfileIcon kind={stat.icon} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] leading-tight text-slate-600">{stat.label}</p>
-                <p className="break-words text-xs font-bold leading-tight text-slate-950 sm:text-sm">{stat.value}</p>
-              </div>
-            </div>
-          ))}
+        <p className="mt-1 text-right text-xs font-semibold text-blue-900">{progressPercent}%</p>
+      </section>
+
+      <section aria-label="Contact details" className="space-y-2">
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-slate-600">Contact</h3>
+        <dl className="grid overflow-hidden rounded-xl border border-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-slate-200">
+          <div className="flex min-w-0 items-center gap-3 p-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-100 text-blue-800"><InternProfileIcon kind="mail" /></span>
+            <div className="min-w-0"><dt className="text-xs text-slate-600">Email</dt><dd className="break-all text-sm font-medium text-slate-950">{intern.email}</dd></div>
+          </div>
+          <div className="flex min-w-0 items-center gap-3 border-t border-slate-200 p-3 sm:border-t-0">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-100 text-blue-800"><InternProfileIcon kind="phone" /></span>
+            <div className="min-w-0"><dt className="text-xs text-slate-600">Phone</dt><dd className="break-words text-sm font-medium text-slate-950">{intern.contactNumber || "Not provided"}</dd></div>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-label="Placement details" className="space-y-2">
+        <h3 className="text-[11px] font-bold uppercase tracking-widest text-slate-600">Placement</h3>
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-100 text-blue-800"><InternProfileIcon kind="company" /></span>
+          <div className="min-w-0">
+            <p className="break-words text-sm font-semibold text-slate-950">{intern.companyName || "No company assigned yet"}</p>
+            <p className="break-words text-xs text-slate-600">{intern.companyLocation || "Company name and location appear here once added."}</p>
+          </div>
         </div>
       </section>
 
-      <dl className="grid grid-cols-2 gap-2 max-[380px]:grid-cols-1">
-        {details.map((detail) => (
-          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm" key={detail.label}>
-            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-blue-50 text-blue-700">
-              <InternProfileIcon kind={detail.icon} />
-            </span>
-            <span aria-hidden="true" className="h-8 shrink-0 border-l border-slate-200" />
-            <div className="min-w-0">
-              <dt className="text-xs leading-tight text-slate-600">{detail.label}</dt>
-              <dd className="mt-0.5 break-words text-sm font-semibold leading-4 text-slate-950">{detail.value || "Not provided"}</dd>
-            </div>
-          </div>
-        ))}
-      </dl>
-
-      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
-        <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
-        {canManage && (
-          <>
-            <Button type="button" variant="success" onClick={onLocations}>Locations</Button>
-            <Button type="button" variant="danger" onClick={onUnenroll}>Unenroll</Button>
-          </>
-        )}
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        {canManage ? (
+          <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700" onClick={onUnenroll}>
+            <InternProfileIcon kind="user" />Unenroll
+          </button>
+        ) : <span />}
+        <Button type="button" onClick={onLocations}>
+          <span className="flex items-center gap-2"><InternProfileIcon kind="location" />View locations</span>
+        </Button>
       </footer>
     </div>
   );
@@ -292,6 +273,7 @@ function InternProfileCard({
 
 export function ClassroomManagement({ classroomId, section }: { classroomId: string; section: string }) {
   const router = useRouter();
+  const { setNavigation } = useClassroomNavigation();
   const activeSection = sections.find((item) => item.id === section)?.id ?? "interns";
   const [classroom, setClassroom] = useState<Classroom | null>(null);
   const [missingDocumentFormatCount, setMissingDocumentFormatCount] = useState<number | null>(null);
@@ -310,7 +292,6 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [pageCount, setPageCount] = useState(0);
   const [rosterTotal, setRosterTotal] = useState(0);
   const [rosterSearch, setRosterSearch] = useState("");
-  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<RosterAttendanceFilter>("ALL");
   const [appliedRosterFilters, setAppliedRosterFilters] = useState<RosterFilters>({});
   const [rosterFiltersOpen, setRosterFiltersOpen] = useState(false);
   const [addInternDialogOpen, setAddInternDialogOpen] = useState(false);
@@ -336,6 +317,21 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
 
+  useEffect(() => {
+    if (!classroom) return;
+    setNavigation({
+      items: sections.filter((item) => item.id !== "settings" || classroom.permission !== "VIEW_ONLY").map((item) => ({
+        id: item.id,
+        label: item.label,
+        badge: item.id === "settings" ? missingDocumentFormatCount ?? 0 : 0,
+      })),
+      activeId: activeSection,
+      onSelect: (id) => router.push(`/instructor/classrooms/${classroomId}?section=${id}`),
+      onBack: () => router.push("/instructor/classrooms"),
+    });
+    return () => setNavigation(null);
+  }, [classroom, classroomId, activeSection, missingDocumentFormatCount, router, setNavigation]);
+
   const load = useCallback(async (requestedPage = page, filters = appliedRosterFilters) => {
     setError("");
     setActionError("");
@@ -350,7 +346,6 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
           pageSize: String(ROSTER_PAGE_SIZE),
         });
         if (filters.search) params.set("search", filters.search);
-        if (filters.attendanceStatus) params.set("attendanceStatus", filters.attendanceStatus);
         const rosterResponse = await apiRequest<RosterResponse>(
           `/api/v1/instructor/classrooms/${encodeURIComponent(classroomId)}/interns?${params}`,
         );
@@ -372,6 +367,17 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     setLoading(true);
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (activeSection !== "interns") return;
+    const refresh = () => { void load(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("tracktern:attendance-changed", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("tracktern:attendance-changed", refresh);
+    };
+  }, [activeSection, load]);
 
   useEffect(() => {
     if (!classroom || classroom.permission === "VIEW_ONLY") {
@@ -405,33 +411,17 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     setPage(1);
     setAppliedRosterFilters({
       search: rosterSearch.trim() || undefined,
-      attendanceStatus: attendanceStatusFilter === "ALL" ? undefined : attendanceStatusFilter,
     });
     setRosterFiltersOpen(false);
   }
 
-  function applyRosterFilters(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    commitRosterFilters();
-  }
-
   function openRosterFilters() {
     setRosterSearch(appliedRosterFilters.search ?? "");
-    setAttendanceStatusFilter(appliedRosterFilters.attendanceStatus ?? "ALL");
     setRosterFiltersOpen(true);
   }
 
   function discardRosterFilters() {
     setRosterSearch(appliedRosterFilters.search ?? "");
-    setAttendanceStatusFilter(appliedRosterFilters.attendanceStatus ?? "ALL");
-    setRosterFiltersOpen(false);
-  }
-
-  function clearRosterFilters() {
-    setRosterSearch("");
-    setAttendanceStatusFilter("ALL");
-    setPage(1);
-    setAppliedRosterFilters({});
     setRosterFiltersOpen(false);
   }
 
@@ -451,7 +441,6 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
       setAddInternDialogOpen(false);
       setInternCodeToAdd("");
       setRosterSearch("");
-      setAttendanceStatusFilter("ALL");
       setAppliedRosterFilters({});
       setPage(1);
       await load(1, {});
@@ -632,21 +621,10 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     { label: "Currently Time In", value: rosterSummary.todayTimeIn },
     { label: "Currently On Duty", value: rosterSummary.onDutyNow },
   ];
-  const appliedRosterFilterCount = Number(Boolean(appliedRosterFilters.search))
-    + Number(Boolean(appliedRosterFilters.attendanceStatus));
+  const appliedRosterFilterCount = Number(Boolean(appliedRosterFilters.search));
 
   return (
     <section>
-      <Button
-        aria-label="Back to classrooms"
-        className="mb-4 size-10 px-0 py-0"
-        title="Back to classrooms"
-        type="button"
-        variant="secondary"
-        onClick={() => router.push("/instructor/classrooms")}
-      >
-        <BackIcon />
-      </Button>
       {loading ? (
         <p role="status" className="py-8 text-slate-600">Loading classroom…</p>
       ) : error ? (
@@ -655,40 +633,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         <EmptyState title="Classroom not found" description="Return to your classroom list and open one of your classrooms." action={<Button onClick={() => window.location.assign("/instructor/classrooms")}>View classrooms</Button>} />
       ) : (
         <>
-          <header className="mb-6 space-y-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="ui-heading-1 min-w-0 break-words text-slate-950">{classroom.name}</h1>
-              <StatusBadge variant={classroom.status === "ACTIVE" ? "success" : "neutral"}>{classroom.status === "ACTIVE" ? "Active classroom" : "Archived classroom"}</StatusBadge>
-            </div>
-            <p className="ui-description text-slate-700">{classroom.semester} · {classroom.academicYear}</p>
-          </header>
           {classroom.status === "ARCHIVED" && (
             <Alert><p>This classroom is archived. Its history remains available in read-only mode.</p></Alert>
           )}
-          <nav aria-label="Classroom sections" className="mb-6 overflow-x-auto overscroll-x-contain border-b border-slate-200">
-            <ul className="flex min-w-max gap-1">
-              {sections.filter((item) => item.id !== "settings" || classroom.permission !== "VIEW_ONLY").map((item) => (
-                <li key={item.id}>
-                  <Link
-                    aria-current={activeSection === item.id ? "page" : undefined}
-                    className={`block min-h-11 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium lg:min-h-0 lg:py-2 ${activeSection === item.id ? "border-blue-700 text-blue-900" : "border-transparent text-slate-600 hover:text-slate-950"}`}
-                    href={`/instructor/classrooms/${classroomId}?section=${item.id}`}
-                  >
-                    {item.label}
-                    {item.id === "settings" && (missingDocumentFormatCount ?? 0) > 0 && (
-                      <span
-                        aria-label={`${missingDocumentFormatCount} document format${missingDocumentFormatCount === 1 ? "" : "s"} need to be published`}
-                        className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-red-100 text-xs font-bold leading-none text-red-700"
-                      >
-                        {missingDocumentFormatCount}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
           {activeSection === "interns" ? (
             <div className="space-y-5">
               <header className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:items-start">
@@ -731,27 +678,14 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
               {actionError && <p className="mb-4 text-sm text-red-700" role="alert">{actionError}</p>}
               {actionMessage && <Alert>{actionMessage}</Alert>}
-              <form className="hidden items-end gap-3 lg:grid lg:grid-cols-[minmax(16rem,1fr)_12rem_auto_auto]" onSubmit={applyRosterFilters}>
+              <div className="hidden lg:block">
                 <Input
                   label="Search intern name or ID"
                   maxLength={100}
                   value={rosterSearch}
-                  onChange={(event) => setRosterSearch(event.target.value)}
+                  onChange={(event) => { const value = event.target.value; setRosterSearch(value); setPage(1); setAppliedRosterFilters({ search: value.trim() || undefined }); }}
                 />
-                <Select
-                  label="Attendance"
-                  value={attendanceStatusFilter}
-                  onChange={(event) => setAttendanceStatusFilter(event.target.value as RosterAttendanceFilter)}
-                >
-                  <option value="ALL">All statuses</option>
-                  <option value="OPEN">On Duty</option>
-                  <option value="COMPLETE">Complete</option>
-                  <option value="FLAGGED">Pending Review</option>
-                  <option value="NONE">Not Timed In</option>
-                </Select>
-                <Button type="submit" variant="primary">Apply Filters</Button>
-                <Button type="button" variant="secondary" onClick={clearRosterFilters}>Clear</Button>
-              </form>
+              </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
                 <p className="text-sm text-slate-600" aria-live="polite">
@@ -787,18 +721,7 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                     value={rosterSearch}
                     onChange={(event) => setRosterSearch(event.target.value)}
                   />
-                  <Select
-                    label="Attendance"
-                    value={attendanceStatusFilter}
-                    onChange={(event) => setAttendanceStatusFilter(event.target.value as RosterAttendanceFilter)}
-                  >
-                    <option value="ALL">All statuses</option>
-                    <option value="OPEN">On Duty</option>
-                    <option value="COMPLETE">Complete</option>
-                    <option value="FLAGGED">Pending Review</option>
-                    <option value="NONE">Not Timed In</option>
-                  </Select>
-                  <Button type="button" variant="ghost" onClick={() => { setRosterSearch(""); setAttendanceStatusFilter("ALL"); }}>
+                  <Button type="button" variant="ghost" onClick={() => setRosterSearch("")}>
                     Clear filters
                   </Button>
                 </div>
@@ -806,11 +729,11 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
 
               {rosterTotal === 0 ? (
                 <EmptyState
-                  title={appliedRosterFilters.search || appliedRosterFilters.attendanceStatus
+                  title={appliedRosterFilters.search
                     ? "No Interns match these filters"
                     : "No Interns have joined"}
-                  description={appliedRosterFilters.search || appliedRosterFilters.attendanceStatus
-                    ? "Adjust the search or attendance filter and try again."
+                  description={appliedRosterFilters.search
+                    ? "Adjust the search and try again."
                     : classroom.status === "ACTIVE"
                       ? "Use Add Interns or share the classroom invitation code."
                       : "This classroom has no membership history."}
@@ -820,17 +743,20 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                   <Table aria-label="Classroom Intern roster">
                     <thead>
                       <tr>
-                        <th scope="col">Intern Name</th>
+                        <th className="min-w-[15rem] lg:min-w-0" scope="col">Intern Name</th>
                         <th scope="col">Intern ID</th>
                         <th scope="col">Weekend Attendance</th>
                         <th scope="col">Attendance Status</th>
+                        <th scope="col">Rendered Hours</th>
+                        <th scope="col">Remaining</th>
+                        <th scope="col">Progress %</th>
                         <th scope="col">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {interns.map((intern) => (
                         <tr key={intern.membershipId}>
-                          <td>
+                          <td className="min-w-[15rem] lg:min-w-0">
                             <div className="flex items-center gap-3">
                               <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100 text-slate-500">
                                 <img alt="" className="absolute inset-0 size-full object-cover" src="/no_profile/no_profile_icon.avif" />
@@ -844,9 +770,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                                 )}
                               </span>
                               <div>
-                                <p className="font-semibold text-slate-950">{intern.firstName} {intern.lastName}</p>
+                                <p className="whitespace-nowrap font-semibold text-slate-950 lg:whitespace-normal">{intern.firstName} {intern.lastName}</p>
                                 {(intern.companyName || intern.companyLocation) && (
-                                  <p className="mt-1 max-w-md text-xs text-slate-600">
+                                  <p className="mt-1 hidden max-w-md text-xs text-slate-600 lg:block">
                                     {[intern.companyName, intern.companyLocation].filter(Boolean).join(" · ")}
                                   </p>
                                 )}
@@ -898,6 +824,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
                               return <StatusBadge variant={badge.variant}>{badge.label}</StatusBadge>;
                             })()}
                           </td>
+                          <td className="font-mono tabular-nums">{intern.renderedHours}</td>
+                          <td className="font-mono tabular-nums">{intern.remainingHours}</td>
+                          <td className="font-mono tabular-nums">{intern.progressPercent}%</td>
                           <td>
                             <Button
                               aria-label={`View information for ${intern.firstName} ${intern.lastName}`}
@@ -1014,10 +943,18 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
           ) : activeSection === "dtr-corrections" ? (
             <ClassroomAttendance classroomId={classroomId} mode="corrections" canReview={classroom.permission !== "VIEW_ONLY"} />
           ) : (
-            <EmptyState
-              title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}
-              description="This section will show classroom records after its supporting workflow is implemented."
-            />
+            <>
+              {activeSection === "grades-evaluation" && (
+                <header className="mb-4">
+                  <h2 className="ui-heading-2 text-slate-950">Grades &amp; Evaluation</h2>
+                  <p className="mt-1 text-sm text-slate-600">Review evaluation records, grades, and feedback for interns in this classroom.</p>
+                </header>
+              )}
+              <EmptyState
+                title={`${sections.find((item) => item.id === activeSection)?.label ?? "Classroom section"} is not available yet`}
+                description="This section will show classroom records after its supporting workflow is implemented."
+              />
+            </>
           )}
         </>
       )}
@@ -1151,7 +1088,9 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
         onClose={() => { if (!archiving) setArchiveConfirmOpen(false); }}
       />
       {locationTarget && <InstructorInternLocations classroomId={classroomId} membershipId={locationTarget.membershipId}
-        internName={`${locationTarget.firstName} ${locationTarget.lastName}`} onClose={() => setLocationTarget(null)} />}
+        internName={`${locationTarget.firstName} ${locationTarget.lastName}`}
+        canManage={classroom?.permission !== "VIEW_ONLY" && locationTarget.status === "ACTIVE" && classroom?.status === "ACTIVE"}
+        onClose={() => setLocationTarget(null)} />}
     </section>
   );
 }

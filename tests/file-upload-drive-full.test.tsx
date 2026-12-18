@@ -14,6 +14,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("stops image upload before creating an intent when Drive is disconnected", async () => {
+  const fetch = vi.fn();
+  const onBeforeSelect = vi.fn(() => false);
+  vi.stubGlobal("fetch", fetch);
+  render(<FileUpload purpose="DAILY_REPORT_ATTACHMENT" parentId="attendance-a" value={[]} onChange={vi.fn()} driveImages onBeforeSelect={onBeforeSelect} />);
+
+  fireEvent.change(screen.getByLabelText("Daily report attachment"), {
+    target: { files: [new File(["image"], "evidence.jpg", { type: "image/jpeg" })] },
+  });
+
+  expect(onBeforeSelect).toHaveBeenCalledOnce();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("surfaces confirmed Drive quota errors to the account-switch UI", async () => {
   class XhrMock {
     status = 409;

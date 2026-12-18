@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { requireActor, resolveSession } from "@/server/auth/session";
 import { generateInternMonthlyDtrPdf } from "@/server/attendance/monthly-dtr";
 import { handleApi, parseQuery } from "@/server/http";
+import { formatMonthlyDtrFileName } from "@/shared/date-format";
 
 const querySchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
@@ -18,7 +19,7 @@ export function GET(request: Request) {
     return new Response(body, {
       headers: {
         "Cache-Control": "private, no-store",
-        "Content-Disposition": `attachment; filename="Monthly-DTR-${month}.pdf"`,
+        "Content-Disposition": `attachment; filename="${formatMonthlyDtrFileName(month)}"`,
         "Content-Type": "application/pdf",
         "X-Content-Type-Options": "nosniff",
       },

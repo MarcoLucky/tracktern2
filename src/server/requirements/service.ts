@@ -10,7 +10,7 @@ import { requireInstructorClassroomAccess, requireInstructorClassroomManager } f
 import { requireRole, type AuthenticatedActor } from "@/server/auth/session";
 import { FILE_POLICIES, type FileMetadataDto } from "@/shared/files";
 
-const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 50;
 const MAX_TITLE_LENGTH = 120;
 const MAX_INSTRUCTIONS_LENGTH = 10_000;

@@ -476,7 +476,11 @@ export async function listInternWeeklyReports(
   actor: AuthenticatedActor,
 ) {
   requireRole(actor, "INTERN");
-  const membership = await getInternReportMembership(database, actor.userId, false);
+  const membership = await getInternReportMembership(database, actor.userId, true).catch((error: unknown) => {
+    if (error instanceof RequestError && error.status === 404) return null;
+    throw error;
+  });
+  if (!membership) return { membershipId: null, classroom: null, reports: [] };
   const reports = await database.prepare(`
     SELECT w.id, w.week_start AS weekStart, w.week_end AS weekEnd,
       w.status, w.version, w.current_version_id AS currentVersionId,

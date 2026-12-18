@@ -3,7 +3,6 @@ import { PageState } from "@/components/shared/page-state";
 const labels: Record<string, string> = {
   "accomplishment-reports": "Accomplishment Reports",
   dtr: "Daily Time Record",
-  progress: "Progress",
   requirements: "Requirements",
   settings: "Settings",
 };

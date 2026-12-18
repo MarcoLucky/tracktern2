@@ -183,6 +183,34 @@
       "when": 1796822023597,
       "tag": "0025_drive_account_switching",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797254086190,
+      "tag": "0026_minimum_location_radius",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1797335890047,
+      "tag": "0027_thin_ender_wiggin",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1797335891047,
+      "tag": "0028_classroom_archive_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1797335892047,
+      "tag": "0029_backfill_archived_classrooms",
+      "breakpoints": true
     }
   ]
 }

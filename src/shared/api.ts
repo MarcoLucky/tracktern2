@@ -4,7 +4,7 @@ export type AccountRole = "INTERN" | "INSTRUCTOR";
 export type AccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DISABLED";
 export type AttendanceStatus = "OPEN" | "COMPLETE" | "FLAGGED";
 export type AttendanceAction = "TIME_IN" | "TIME_OUT";
-export const MAX_ATTENDANCE_LOCATION_ACCURACY_METERS = 3_000;
+export const MAX_ATTENDANCE_LOCATION_ACCURACY_METERS = 100;
 export interface AttendanceLocationCapture {
   latitude: number;
   longitude: number;
@@ -39,6 +39,8 @@ export type AccountProfileDto =
     companyName: string | null;
     companyLocation: string | null;
     course: string | null;
+      courseLocked: boolean;
+      savedLocations: Array<{ id: string; companyName: string; mapAddress: string | null; latitude: number; longitude: number }>;
   })
   | (AccountProfileBaseDto & {
     role: "INSTRUCTOR";

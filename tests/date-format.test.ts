@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatAccomplishmentPdfFileName, formatDate, formatDateTime, formatTime } from "../src/shared/date-format";
+import { formatAccomplishmentPdfFileName, formatDate, formatDateTime, formatMonthlyDtrFileName, formatTime } from "../src/shared/date-format";
 
 describe("shared date formatting", () => {
   it("formats accomplishment PDF names from the first and last saved entry dates", () => {
     expect(formatAccomplishmentPdfFileName("2026-11-23", "2026-11-26")).toBe("Weekly Accomplishment Report - Nov,23-26, 2026.pdf");
     expect(formatAccomplishmentPdfFileName("2026-11-30", "2026-12-02")).toBe("Weekly Accomplishment Report - Nov 30-Dec 2, 2026.pdf");
+  });
+
+  it("formats Monthly DTR downloads with the month name and year", () => {
+    expect(formatMonthlyDtrFileName("2026-11")).toBe("November 2026 - Monthly DTR.pdf");
   });
 
   it("formats date-only and timestamp values consistently in the campus timezone", () => {
