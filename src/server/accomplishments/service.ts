@@ -493,19 +493,23 @@ export async function listInstructorAccomplishments(
 export async function listInternAccomplishments(
   database: D1Database,
   actor: AuthenticatedActor,
-  options: PaginationOptions = {},
+  options: PaginationOptions & { classroomId?: string } = {},
 ) {
   requireRole(actor, "INTERN");
+  const scope = options.classroomId
+    ? "AND cm.classroom_id = ?"
+    : "AND cm.status = 'ACTIVE' AND EXISTS (SELECT 1 FROM classrooms active_class WHERE active_class.id = cm.classroom_id AND active_class.status = 'ACTIVE' AND active_class.archived_at IS NULL)";
+  const scopeValues = options.classroomId ? [actor.userId, options.classroomId] : [actor.userId];
   const dailyCount = await database.prepare(`
     SELECT COUNT(*) AS total FROM daily_accomplishment_reports d
     INNER JOIN classroom_memberships cm ON cm.id = d.membership_id
-    WHERE cm.intern_user_id = ?
-  `).bind(actor.userId).first<{ total: number }>();
+    WHERE cm.intern_user_id = ? ${scope}
+  `).bind(...scopeValues).first<{ total: number }>();
   const weeklyCount = await database.prepare(`
     SELECT COUNT(*) AS total FROM weekly_accomplishment_reports w
     INNER JOIN classroom_memberships cm ON cm.id = w.membership_id
-    WHERE cm.intern_user_id = ?
-  `).bind(actor.userId).first<{ total: number }>();
+    WHERE cm.intern_user_id = ? ${scope}
+  `).bind(...scopeValues).first<{ total: number }>();
   const dailyPage = pagination(options, dailyCount?.total ?? 0, options.dailyPage);
   const weeklyPage = pagination(options, weeklyCount?.total ?? 0, options.weeklyPage);
   const dailyRows = await database.prepare(`
@@ -517,10 +521,10 @@ export async function listInternAccomplishments(
     INNER JOIN attendance_records a ON a.id = d.attendance_id AND a.membership_id = d.membership_id
     INNER JOIN classroom_memberships cm ON cm.id = d.membership_id
     INNER JOIN classrooms c ON c.id = cm.classroom_id
-    WHERE cm.intern_user_id = ?
+    WHERE cm.intern_user_id = ? ${scope}
     ORDER BY a.attendance_date DESC, d.updated_at DESC, d.id DESC
     LIMIT ? OFFSET ?
-  `).bind(actor.userId, dailyPage.pageSize, dailyPage.offset).all<{
+  `).bind(...scopeValues, dailyPage.pageSize, dailyPage.offset).all<{
     id: string;
     membershipId: string;
     title: string;
@@ -585,10 +589,10 @@ export async function listInternAccomplishments(
     INNER JOIN classroom_memberships cm ON cm.id = w.membership_id
     INNER JOIN classrooms c ON c.id = cm.classroom_id
     INNER JOIN file_assets f ON f.id = w.generated_file_id
-    WHERE cm.intern_user_id = ?
+    WHERE cm.intern_user_id = ? ${scope}
     ORDER BY w.week_start DESC, w.generated_at DESC, w.id DESC
     LIMIT ? OFFSET ?
-  `).bind(actor.userId, weeklyPage.pageSize, weeklyPage.offset).all<{
+  `).bind(...scopeValues, weeklyPage.pageSize, weeklyPage.offset).all<{
     id: string;
     membershipId: string;
     weekStart: string;

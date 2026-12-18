@@ -128,6 +128,7 @@ export function ClassroomAttendance({
       setReviewTarget(null);
       setLoading(true);
       await load();
+      window.dispatchEvent(new Event("tracktern:attendance-changed"));
     } catch (error) {
       setReviewError(errorMessage(error));
     } finally {

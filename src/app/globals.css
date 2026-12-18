@@ -1717,7 +1717,11 @@ canvas {
     gap: 36px;
   }
 
-  .cta-cap {
+  .landing-cta {
+    min-height: auto;
+  }
+
+  .cta-art {
     display: none;
   }
 }
@@ -1947,7 +1951,7 @@ canvas {
 
   .landing-cta {
     width: calc(100% - 40px);
-    min-height: 440px;
+    min-height: auto;
     align-items: flex-start;
     margin-bottom: var(--landing-section-space);
     padding: 34px 26px;

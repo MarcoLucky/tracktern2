@@ -43,6 +43,15 @@ export function formatAccomplishmentPdfFileName(firstEntryDate: string, lastEntr
   return `Weekly Accomplishment Report - ${firstMonth},${dateRange}, ${firstYear}.pdf`;
 }
 
+export function formatMonthlyDtrFileName(month: string): string {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!match) throw new RangeError("Month must be in YYYY-MM format.");
+  const [, year, monthNumber] = match;
+  const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })
+    .format(new Date(Date.UTC(Number(year), Number(monthNumber) - 1, 1)));
+  return `${monthName} ${year} - Monthly DTR.pdf`;
+}
+
 export function formatTime(value: string, timezone = DEFAULT_TIMEZONE, includeSeconds = false): string {
   return timeFormatter(timezone, includeSeconds).format(new Date(value));
 }

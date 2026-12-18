@@ -156,9 +156,11 @@ export async function getInternAccomplishmentCalendar(
       ) AS lockedWeeklyStatus
     FROM attendance_records a
     INNER JOIN classroom_memberships cm ON cm.id = a.membership_id AND cm.intern_user_id = a.intern_user_id
+    INNER JOIN classrooms active_class ON active_class.id = cm.classroom_id
     LEFT JOIN daily_accomplishment_reports d ON d.attendance_id = a.id AND d.membership_id = a.membership_id
     LEFT JOIN daily_report_versions v ON v.daily_report_id = d.id AND v.version_no = d.version_no
-    WHERE a.intern_user_id = ? AND a.attendance_date >= ? AND a.attendance_date < ?
+    WHERE a.intern_user_id = ? AND cm.status='ACTIVE' AND active_class.status='ACTIVE'
+      AND active_class.archived_at IS NULL AND a.attendance_date >= ? AND a.attendance_date < ?
     ORDER BY a.attendance_date
   `).bind(actor.userId, firstDate, endDate).all<{
     attendanceId: string;
@@ -195,7 +197,9 @@ export async function getInternAccomplishmentCalendar(
   }
 
   const hasClass = Boolean(await database.prepare(`
-    SELECT id FROM classroom_memberships WHERE intern_user_id = ? LIMIT 1
+    SELECT cm.id FROM classroom_memberships cm
+    INNER JOIN classrooms c ON c.id=cm.classroom_id
+    WHERE cm.intern_user_id=? AND cm.status='ACTIVE' AND c.status='ACTIVE' AND c.archived_at IS NULL LIMIT 1
   `).bind(actor.userId).first<{ id: string }>());
   const records = new Map(rows.results.map((row) => [row.date, row]));
   const daysInMonth = new Date(Date.UTC(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth(), 0)).getUTCDate();

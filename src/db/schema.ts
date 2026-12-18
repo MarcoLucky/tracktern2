@@ -213,6 +213,19 @@ export const classroomMemberships = sqliteTable("classroom_memberships", {
   check("classroom_memberships_weekend_attendance_check", sql`${table.weekendAttendanceEnabled} IN (0, 1)`),
 ]);
 
+export const classroomArchiveSnapshots = sqliteTable("classroom_archive_snapshots", {
+  membershipId: text("membership_id").primaryKey().notNull().references(() => classroomMemberships.id),
+  classroomId: text("classroom_id").notNull().references(() => classrooms.id),
+  detailJson: text("detail_json").notNull(),
+  attendanceJson: text("attendance_json").notNull(),
+  announcementsJson: text("announcements_json").notNull(),
+  requirementsJson: text("requirements_json").notNull(),
+  accomplishmentsJson: text("accomplishments_json").notNull(),
+  targetMinutes: integer("target_minutes").notNull(),
+  renderedMinutes: integer("rendered_minutes").notNull(),
+  archivedAt: text("archived_at").notNull(),
+}, (table) => [index("classroom_archive_snapshots_classroom_idx").on(table.classroomId)]);
+
 export const classroomLocationSlots = sqliteTable("classroom_location_slots", {
   id: text("id").primaryKey().notNull(),
   classroomId: text("classroom_id").notNull().references(() => classrooms.id),

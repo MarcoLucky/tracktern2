@@ -509,8 +509,13 @@ export async function completeUpload(
 async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEnvironment, asset: typeof fileAssets.$inferSelect): Promise<boolean> {
   if (isDriveKey(asset.storageKey)) {
     if (actor.role !== "INTERN" || asset.category !== "DAILY_REPORT_ATTACHMENT" || asset.ownerUserId !== actor.userId) return false;
-    return Boolean(await environment.DB.prepare(`SELECT a.id FROM attendance_records a JOIN classroom_memberships cm ON cm.id=a.membership_id
-      WHERE a.id=? AND cm.intern_user_id=? AND cm.status='ACTIVE'`).bind(asset.parentId, actor.userId).first());
+    return Boolean(await environment.DB.prepare(`SELECT a.id FROM attendance_records a
+      JOIN classroom_memberships cm ON cm.id=a.membership_id
+      WHERE a.id=? AND cm.intern_user_id=? AND (cm.status='ACTIVE' OR EXISTS (
+        SELECT 1 FROM classroom_archive_snapshots s
+        INNER JOIN json_tree(s.accomplishments_json) jt ON jt.value=?
+        WHERE s.membership_id=cm.id AND s.classroom_id=cm.classroom_id
+      ))`).bind(asset.parentId, actor.userId, asset.id).first());
   }
   if (asset.ownerUserId === actor.userId) return true;
   const db = environment.DB;
@@ -587,7 +592,15 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
       `).bind(asset.id, actor.userId, actor.userId).first<{ id: string }>();
       return Boolean(row);
     }
-    const row = await db.prepare(`SELECT r.id FROM requirements r INNER JOIN classroom_memberships cm ON cm.classroom_id = r.classroom_id WHERE r.template_file_id = ? AND cm.intern_user_id = ? AND cm.status = 'ACTIVE' LIMIT 1`).bind(asset.id, actor.userId).first<{ id: string }>();
+    const row = await db.prepare(`SELECT r.id FROM requirements r
+      INNER JOIN classroom_memberships cm ON cm.classroom_id = r.classroom_id
+      INNER JOIN classrooms c ON c.id=r.classroom_id
+      WHERE r.template_file_id = ? AND cm.intern_user_id = ?
+        AND ((cm.status='ACTIVE' AND c.status='ACTIVE') OR EXISTS (
+          SELECT 1 FROM classroom_archive_snapshots s
+          INNER JOIN json_tree(s.requirements_json) jt ON jt.value=?
+          WHERE s.membership_id=cm.id AND s.classroom_id=c.id
+        )) LIMIT 1`).bind(asset.id, actor.userId, asset.id).first<{ id: string }>();
     return Boolean(row);
   }
   if (asset.category === "REQUIREMENT_SUBMISSION") {
@@ -650,11 +663,14 @@ async function canReadFile(actor: AuthenticatedActor, environment: FileServiceEn
       INNER JOIN announcements a ON a.id = af.announcement_id
       INNER JOIN classrooms c ON c.id = a.classroom_id
       INNER JOIN classroom_memberships cm ON cm.classroom_id = c.id
-      WHERE af.file_id = ? AND cm.intern_user_id = ? AND cm.status = 'ACTIVE'
-        AND a.status = 'ACTIVE' AND a.archived_at IS NULL AND a.published_at IS NOT NULL
-        AND c.status = 'ACTIVE' AND c.archived_at IS NULL
+      WHERE af.file_id = ? AND cm.intern_user_id = ? AND a.published_at IS NOT NULL
+        AND ((cm.status = 'ACTIVE' AND a.status = 'ACTIVE' AND a.archived_at IS NULL
+          AND c.status = 'ACTIVE' AND c.archived_at IS NULL)
+          OR EXISTS (SELECT 1 FROM classroom_archive_snapshots s
+            INNER JOIN json_tree(s.announcements_json) jt ON jt.value=?
+            WHERE s.membership_id=cm.id AND s.classroom_id=c.id))
       LIMIT 1
-    `).bind(asset.id, actor.userId).first<{ id: string }>();
+    `).bind(asset.id, actor.userId, asset.id).first<{ id: string }>();
     return Boolean(row);
   }
   if (asset.category === "GENERATED_PDF") {

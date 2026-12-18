@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 
 export type ClassroomNavigation = {
-  title: string;
+  title?: string;
   items: { id: string; label: string; badge?: number }[];
   activeId: string;
   onSelect: (id: string) => void;

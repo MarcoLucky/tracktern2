@@ -9,6 +9,7 @@ const querySchema = z.object({
   dailyPage: z.coerce.number().int().min(1).max(100_000).default(1),
   weeklyPage: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(25),
+  classroomId: z.string().uuid().optional(),
 }).strict();
 
 export async function GET(request: Request) {

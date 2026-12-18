@@ -17,6 +17,7 @@ const querySchema = z.object({
   dateFrom: dateSchema.optional(),
   dateTo: dateSchema.optional(),
   status: statusSchema.optional(),
+  classroomId: z.string().uuid().optional(),
 }).strict().superRefine((query, context) => {
   if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {
     context.addIssue({ code: "custom", path: ["dateTo"], message: "End date must be on or after start date." });

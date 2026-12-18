@@ -7,7 +7,7 @@ import { LogoutButton } from "@/components/auth/LogoutButton";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { useClassroomNavigation } from "@/components/shared/ClassroomNavigationContext";
 
-type PortalIconName = "dashboard" | "classroom" | "clock" | "report" | "requirements" | "progress" | "settings";
+type PortalIconName = "dashboard" | "classroom" | "clock" | "report" | "requirements" | "settings";
 
 const icons: Record<PortalIconName, ReactNode> = {
   dashboard: <><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" /></>,
@@ -15,7 +15,6 @@ const icons: Record<PortalIconName, ReactNode> = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   report: <><path d="M5 3h14v18H5zM8 7h8M8 11h5" /><path d="m8 16 2 2 5-5" /></>,
   requirements: <><path d="M9 5h11M9 12h11M9 19h11" /><path d="m3 5 1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2" /></>,
-  progress: <><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7" /><path d="M2 21h20" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33h-.08a1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.77 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.23 9c.45.45 1.06.7 1.7.7H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></>,
 };
 
@@ -26,7 +25,6 @@ const navigation = {
     { label: "Daily Time Record", href: "/intern/dtr", icon: "clock" },
     { label: "Accomplishment Reports", href: "/intern/accomplishment-reports", icon: "report" },
     { label: "Requirements", href: "/intern/requirements", icon: "requirements" },
-    { label: "Progress", href: "/intern/progress", icon: "progress" },
     { label: "Settings", href: "/intern/settings", icon: "settings" },
   ],
   Instructor: [
@@ -106,6 +104,9 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
               <button className="mb-3 flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => { classroomNavigation.onBack(); setMenuOpen(false); }} type="button">
                 Back to classrooms
               </button>
+              {classroomNavigation.title && (
+                <p className="truncate px-3 text-sm font-semibold text-slate-900" title={classroomNavigation.title}>{classroomNavigation.title}</p>
+              )}
             </div>
           )}
           <nav aria-label={classroomNavigation ? "Classroom sections" : `${role} portal`}>

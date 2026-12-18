@@ -10,10 +10,10 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/intern/my-class" }));
 
 afterEach(cleanup);
 
-function OpenClassroom() {
+function OpenClassroom({ title }: { title?: string }) {
   const { setNavigation } = useClassroomNavigation();
   return <button type="button" onClick={() => setNavigation({
-    title: "Class A",
+    title,
     items: [{ id: "interns", label: "Interns" }, { id: "requirements", label: "Requirements" }],
     activeId: "interns",
     onSelect: (id) => setNavigation({
@@ -30,7 +30,7 @@ function OpenClassroom() {
 describe("classroom sidebar", () => {
   for (const role of ["Intern", "Instructor"] as const) {
     it(`replaces ${role} portal links while a classroom is open`, () => {
-      render(<ClassroomNavigationProvider><PortalSidebar role={role} /><OpenClassroom /></ClassroomNavigationProvider>);
+      render(<ClassroomNavigationProvider><PortalSidebar role={role} /><OpenClassroom title="Class A" /></ClassroomNavigationProvider>);
       const sidebar = screen.getByLabelText(`${role} sidebar`);
       expect(within(sidebar).getByText(role === "Intern" ? "Dashboard" : "Classrooms")).toBeTruthy();
 
@@ -44,4 +44,15 @@ describe("classroom sidebar", () => {
       expect(within(sidebar).queryByRole("button", { name: "Requirements" })).toBeNull();
     });
   }
+
+  it("omits the classroom title when it is not provided", () => {
+    render(<ClassroomNavigationProvider><PortalSidebar role="Intern" /><OpenClassroom title={undefined} /></ClassroomNavigationProvider>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open classroom" }));
+
+    const sidebar = screen.getByLabelText("Intern sidebar");
+    expect(within(sidebar).getByRole("button", { name: "Back to classrooms" })).toBeTruthy();
+    expect(within(sidebar).queryByText("Class A")).toBeNull();
+    expect(within(sidebar).getByRole("button", { name: "Requirements" })).toBeTruthy();
+  });
 });
