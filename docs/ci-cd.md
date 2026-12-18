@@ -8,9 +8,9 @@ This repository uses GitHub Actions in `.github/workflows/ci.yml` to check chang
 | --- | --- |
 | Pull request | Installs locked dependencies, generates local Cloudflare types, runs typecheck, lint, tests, production build, and a production-config dry run. No Cloudflare credentials are exposed. |
 | Push to any branch | Runs the same verification checks. |
-| Successful push to the repository's default branch | After verification passes, deploys to the protected `staging` GitHub environment, then calls `/api/v1/health/ready`. |
+| Successful push to `qa-branch` | After verification passes, deploys to the protected `staging` GitHub environment, then calls `/api/v1/health/ready`. |
 | Published stable GitHub Release | Runs verification against the release tag. If it passes and the protected `production` environment is approved, checks that the tag matches `package.json`, deploys production, then checks readiness. Pre-releases run verification only. |
-| Manual workflow dispatch | Runs verification. If **Deploy the selected commit to staging** is checked, deploys that commit to staging and checks readiness. |
+| Manual workflow dispatch | Runs verification. If **Deploy the selected commit to staging** is checked on `qa-branch`, deploys that commit to staging and checks readiness. Other branches cannot deploy staging. |
 
 Any failed verification step blocks deployment. This includes the full unit test suite. The workflow does not currently run the Playwright browser suite or `npm audit`; run both manually before production and resolve failures or high/critical advisories before approving a release. For the account setup, exact dashboard paths, migration/recovery procedure, and user-flow smoke checklist, follow [the Cloudflare deployment runbook](./cloudflare-deployment.md).
 

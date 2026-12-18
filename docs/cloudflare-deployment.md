@@ -179,7 +179,7 @@ Google's current [OAuth client setup guide](https://developers.google.com/identi
 
 ## 6. Create GitHub deployment environments and protect releases
 
-The workflow is [.github/workflows/ci.yml](../.github/workflows/ci.yml). It deploys staging after a successful push to the repository's default branch (and optionally by manual dispatch). A published, non-prerelease GitHub Release triggers production after verification and any configured environment approval. Remote migrations are **not** applied by the workflow.
+The workflow is [.github/workflows/ci.yml](../.github/workflows/ci.yml). It deploys staging only after a successful push to `qa-branch`, or a manual dispatch from `qa-branch`. A published, non-prerelease GitHub Release triggers production after verification and any configured environment approval; production remains release-driven, not branch-driven. Remote migrations are **not** applied by the workflow.
 
 ### Create `staging` and `production`
 
@@ -191,7 +191,7 @@ Repeat these steps for each environment:
 4. Click **New environment**, enter exactly `staging`, then click **Configure environment**. Repeat later with exactly `production`; names are referenced by the workflow and must match.
 5. For `production`, open **Deployment protection rules**, select **Required reviewers**, add the release approver(s), enable **Prevent self-review**, and click **Save protection rules**. Disable administrator bypass where the repository plan offers that control.
 6. Under **Deployment branches and tags**, choose **Selected branches and tags**:
-   - `staging`: allow only the default branch used by the workflow.
+   - `staging`: allow only the `qa-branch`.
    - `production`: add a **Tag** rule matching stable release tags such as `v*`. The workflow separately rejects prereleases; reviewers must still verify that the tag points to the approved commit.
 7. Add the environment variables and secrets from the tables below.
 
@@ -346,9 +346,9 @@ The `--env` flag does not make an incorrect database safe. Verify the selected a
 
 The preferred path is the existing GitHub Actions workflow:
 
-1. Merge only after the pull request's `verify` job is green.
+1. Push or merge to `qa-branch` only after the pull request's `verify` job is green.
 2. Open the repository's **Actions** tab.
-3. Select the **CI/CD** workflow and open the run for the default-branch commit.
+3. Select the **CI/CD** workflow and open the run for the `qa-branch` commit.
 4. Open the `deploy-staging` job. Confirm it runs only after `verify`.
 5. Wait for **Deploy Worker** and **Check staging readiness** to finish successfully.
 6. Open the Cloudflare dashboard, select **Workers & Pages > tracktern-staging > Settings > Bindings**. Confirm the `DB`, `FILES`, and four rate-limit bindings refer to staging resources only.
@@ -383,7 +383,7 @@ For a manual staging deployment from GitHub instead:
 
 1. Open **Actions > CI/CD**.
 2. Click **Run workflow**.
-3. Select the intended branch/commit.
+3. Select `qa-branch` and the intended commit. Other branches cannot deploy staging.
 4. Check **Deploy the selected commit to staging after checks pass**.
 5. Click **Run workflow** and review the `verify`, `deploy-staging`, and readiness steps.
 
