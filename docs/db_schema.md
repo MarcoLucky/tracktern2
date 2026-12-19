@@ -1,10 +1,10 @@
-# TrackTern — Database Schema v2.0
+# TernSkool — Database Schema v2.0
 
 D1 / SQLite and Drizzle • complete logical data dictionary
 
 **03 December 2026 | Implementation specification | Full system**
 
-**Source and precedence:** TrackTern_Architecture_v2.0.pdf, infrastructure supplement S01–S10 (03 Dec 2026), followed by retained v1.9 AC-01–AC-10, core v1.8 R1–R11 and Admin A1.0. Companion: TrackTern_Cloudflare_Deployment_v1.md. Complete v1.9 companion specifications are carried forward; v2.0 changes infrastructure and release behavior, not academic scope. Repository, actual Cloudflare plan and live data were not supplied.
+**Source and precedence:** TernSkool_Architecture_v2.0.pdf, infrastructure supplement S01–S10 (03 Dec 2026), followed by retained v1.9 AC-01–AC-10, core v1.8 R1–R11 and Admin A1.0. Companion: TernSkool_Cloudflare_Deployment_v1.md. Complete v1.9 companion specifications are carried forward; v2.0 changes infrastructure and release behavior, not academic scope. Repository, actual Cloudflare plan and live data were not supplied.
 
 Owner reports Pairs 16 and 17 completed. Pairs 01–15 are treated as prior sequence, not independently verified. Reuse existing code; confirm completion of 13-R1, 13-R2, 17-T and optional 08-R1. Apply targeted report revisions before Pair 18; verify infrastructure deltas in existing pairs without rebuilding completed features. Pairs 18–24 and ADM-01–13 are remaining/planned unless repository evidence proves otherwise.
 
@@ -367,7 +367,7 @@ Use explicit columns and scoped predicates, parameter binding, bounded indexed j
 | --- | --- |
 | D1 primary | All writes, auth/session revocation, permissions, attendance/QDTR/pins, daily saves, readiness, submit/review, file access, accepted minutes and grade eligibility. Canonical audit/outbox atomic with guarded state changes. |
 | D1 managed read replica (conditional) | No new writable table or independent DB; asynchronous replication. Explicit projection DAL after primary auth. Sessions API first-unconstrained only for stale-tolerant aggregates, first-primary starts current primary read but subsequent reads are sequential, not globally latest. Use primary for immediate confirmations or trusted server-managed bookmarks for sequential reads. No global Drizzle binding swap; bounded fallback. |
-| Redis (conditional) | No relational entity. Per-environment Redis store, server-generated key tracktern:<env>:v2:<projection>:<scope>:<revision>, JSON redacted aggregate + asOf, TTL 15–30s+jitter; no PII, JWT, OTP, raw GPS, PDF/daily text or cached permission. Invalidate/bump revision after commit; outbox retries. Bypass circuit and budget on outage. |
+| Redis (conditional) | No relational entity. Per-environment Redis store, server-generated key ternskool:<env>:v2:<projection>:<scope>:<revision>, JSON redacted aggregate + asOf, TTL 15–30s+jitter; no PII, JWT, OTP, raw GPS, PDF/daily text or cached permission. Invalidate/bump revision after commit; outbox retries. Bypass circuit and budget on outage. |
 | CDN | Hashed public assets immutable; retain earlier versions during rollout; optional public landing TTL 60–300s. Protected HTML/API/files and QDTR no-store. No shared cache of authorization results. |
 | R2 | Private per-environment bytes; immutable unique PDF keys; verify checksum before D1 pointer finalize, reauthorize every download. Cleanup only confirmed unreferenced objects after safe retention. |
 

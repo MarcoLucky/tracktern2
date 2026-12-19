@@ -382,7 +382,7 @@ describe("classroom requirements and submissions", () => {
     const previewResponse = await downloadFile(instructorA, { DB: database, FILES: fileBucket }, latestFileId, true);
     const securedPreview = secureResponse(
       previewResponse,
-      new Request(`https://tracktern.test/api/v1/files/${latestFileId}/download?inline=1`),
+      new Request(`https://ternskool.test/api/v1/files/${latestFileId}/download?inline=1`),
       "preview-request",
       "nonce",
     );

@@ -12,7 +12,7 @@ async function intern(request: Request) {
   const actor = requireActor(await resolveSession(request.headers.get("cookie"), env));
   requireRole(actor, "INTERN");
   if (request.method !== "GET") {
-    if (request.headers.get("origin") !== new URL(request.url).origin || request.headers.get("X-Tracktern-Request") !== "1") {
+    if (request.headers.get("origin") !== new URL(request.url).origin || request.headers.get("X-TernSkool-Request") !== "1") {
       throw new RequestError(403, "INVALID_ORIGIN", "Open Intern Settings to manage your connection.");
     }
     await enforceRateLimit(request, env.AUTH_RATE_LIMITER, "drive-connection", actor.userId);

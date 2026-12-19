@@ -152,7 +152,7 @@ export function AccountSettings({ role }: { role: AccountRole }) {
       setProfile(data);
       setValues(profileValues(data));
       setProfileFiles(data.profileImage ? [data.profileImage] : []);
-      window.dispatchEvent(new CustomEvent("tracktern:profile-updated", { detail: data }));
+      window.dispatchEvent(new CustomEvent("ternskool:profile-updated", { detail: data }));
       setNotice("Your profile changes have been saved.");
       if (oldImageId && oldImageId !== data.profileImage?.id) {
         try {

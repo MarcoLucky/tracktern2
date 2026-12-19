@@ -1,13 +1,13 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "tracktern-local",
+	"name": "ternskool-local",
 	"compatibility_date": "2026-11-13",
 	"compatibility_flags": ["nodejs_compat"],
 	"triggers": { "crons": ["* * * * *"] },
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "tracktern-local",
+			"database_name": "ternskool-local",
 			"database_id": "00000000-0000-4000-8000-000000000001",
 			"migrations_dir": "migrations"
 		}
@@ -20,24 +20,24 @@
 	],
 	"r2_buckets": [
 		{
-			"bucket_name": "tracktern-local-files",
+			"bucket_name": "ternskool-local-files",
 			"binding": "FILES"
 		}
 	],
 	"vars": {
 		"APP_ENV": "local",
 		"APP_TIMEZONE": "Asia/Manila",
-		"JWT_ISSUER": "tracktern",
-		"JWT_AUDIENCE": "tracktern-web"
+		"JWT_ISSUER": "ternskool",
+		"JWT_AUDIENCE": "ternskool-web"
 	},
 	"env": {
 		"staging": {
-			"name": "tracktern-staging",
+			"name": "ternskool-staging",
 			"triggers": { "crons": ["* * * * *"] },
 			"d1_databases": [
 				{
 					"binding": "DB",
-					"database_name": "tracktern-staging-replace-me",
+					"database_name": "ternskool-staging-replace-me",
 					"database_id": "00000000-0000-4000-8000-000000000002",
 					"migrations_dir": "migrations"
 				}
@@ -50,24 +50,24 @@
 			],
 			"r2_buckets": [
 				{
-					"bucket_name": "tracktern-staging-replace-me",
+					"bucket_name": "ternskool-staging-replace-me",
 					"binding": "FILES"
 				}
 			],
 			"vars": {
 				"APP_ENV": "staging",
 				"APP_TIMEZONE": "Asia/Manila",
-				"JWT_ISSUER": "tracktern",
-				"JWT_AUDIENCE": "tracktern-web"
+				"JWT_ISSUER": "ternskool",
+				"JWT_AUDIENCE": "ternskool-web"
 			}
 		},
 		"production": {
-			"name": "tracktern-production",
+			"name": "ternskool-production",
 			"triggers": { "crons": ["* * * * *"] },
 			"d1_databases": [
 				{
 					"binding": "DB",
-					"database_name": "tracktern-production-replace-me",
+					"database_name": "ternskool-production-replace-me",
 					"database_id": "00000000-0000-4000-8000-000000000003",
 					"migrations_dir": "migrations"
 				}
@@ -80,15 +80,15 @@
 			],
 			"r2_buckets": [
 				{
-					"bucket_name": "tracktern-production-replace-me",
+					"bucket_name": "ternskool-production-replace-me",
 					"binding": "FILES"
 				}
 			],
 			"vars": {
 				"APP_ENV": "production",
 				"APP_TIMEZONE": "Asia/Manila",
-				"JWT_ISSUER": "tracktern",
-				"JWT_AUDIENCE": "tracktern-web"
+				"JWT_ISSUER": "ternskool",
+				"JWT_AUDIENCE": "ternskool-web"
 			}
 		}
 	}

@@ -312,7 +312,7 @@ export function ClassroomDocumentFormats({
         credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          "X-Tracktern-Request": "1",
+          "X-TernSkool-Request": "1",
         },
         body: JSON.stringify({ layout }),
       });

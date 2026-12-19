@@ -46,7 +46,7 @@ function xhrUpload(
     xhr.responseType = "json";
     xhr.setRequestHeader("Accept", "application/json");
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
-    xhr.setRequestHeader("X-Tracktern-Request", "1");
+    xhr.setRequestHeader("X-TernSkool-Request", "1");
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
     };

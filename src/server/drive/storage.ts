@@ -96,7 +96,7 @@ async function destination(env: DriveEnvironment, row: Mapping, token: string, a
     JOIN classroom_memberships cm ON cm.id=a.membership_id JOIN classrooms c ON c.id=cm.classroom_id
     WHERE a.id=? AND cm.intern_user_id=? AND cm.status='ACTIVE' AND a.status='COMPLETE'`).bind(attendance, row.owner).first<{ membership: string; classroom: string; date: string }>();
   if (!info) throw unavailable();
-  const segments = [["root", "Ternskool"], [info.membership, info.classroom], ["daily", "Daily Accomplishments"], [info.date.slice(0, 7), info.date.slice(0, 7)], [info.date, info.date]];
+  const segments = [["root", "TernSkool"], [info.membership, info.classroom], ["daily", "Daily Accomplishments"], [info.date.slice(0, 7), info.date.slice(0, 7)], [info.date, info.date]];
   let parent: string | undefined;
   let path = "";
   const spare = await allocate(token, segments.length);

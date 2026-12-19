@@ -2,7 +2,7 @@ import { failure } from "./http";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const allowedMethods = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
-const allowedHeaders = new Set(["content-type", "x-tracktern-request"]);
+const allowedHeaders = new Set(["content-type", "x-ternskool-request"]);
 
 function rejectRequest(requestId: string): Response {
   console.warn(JSON.stringify({ event: "request_rejected", requestId, status: 403, code: "FORBIDDEN" }));
@@ -56,7 +56,7 @@ export function checkMutation(request: Request, requestId: string): Response | n
   }
 
   if (safeMethods.has(request.method)) return null;
-  if (source !== url.origin || request.headers.get("x-tracktern-request") !== "1") {
+  if (source !== url.origin || request.headers.get("x-ternskool-request") !== "1") {
     return rejectRequest(requestId);
   }
   return null;

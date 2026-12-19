@@ -1,4 +1,4 @@
-# TrackTern production deployment and launch runbook
+# TernSkool production deployment and launch runbook
 
 This runbook is for the repository as configured: Vite + vinext, Cloudflare Workers, D1/Drizzle, private R2, Resend, Google OAuth, and a one-minute scheduled Worker trigger. Deploy with this repository's `cf` CLI and GitHub Actions workflow. This project does **not** deploy through OpenNext or Cloudflare Pages. The older [deployment.md](./deployment.md) contains OpenNext examples; do not copy its adapter or commands into this project.
 
@@ -23,12 +23,12 @@ Fill in a private deployment worksheet before using the dashboard. Do not paste 
 
 | Value | Staging example | Production example |
 | --- | --- | --- |
-| Worker name | `tracktern-staging` | `tracktern-production` |
-| D1 name and UUID | `tracktern-staging` + real D1 UUID | `tracktern-production` + real D1 UUID |
-| Private R2 bucket | `tracktern-staging-files` | `tracktern-production-files` |
+| Worker name | `ternskool-staging` | `ternskool-production` |
+| D1 name and UUID | `ternskool-staging` + real D1 UUID | `ternskool-production` + real D1 UUID |
+| Private R2 bucket | `ternskool-staging-files` | `ternskool-production-files` |
 | Public application origin | `https://staging.example.com` | `https://app.example.com` |
 | Google callback URI | `https://staging.example.com/api/v1/auth/google/callback` | `https://app.example.com/api/v1/auth/google/callback` |
-| Verified email sender | e.g. `TrackTern <no-reply@notify.example.com>` | e.g. `TrackTern <no-reply@notify.example.com>` |
+| Verified email sender | e.g. `TernSkool <no-reply@notify.example.com>` | e.g. `TernSkool <no-reply@notify.example.com>` |
 | GitHub environment | `staging` | `production` |
 
 Replace every example domain with a domain you own. Never reuse staging data or credentials in production. Resource IDs are configuration identifiers, not credentials, but keep account-specific values in the private deployment worksheet and GitHub environment variables where practical.
@@ -96,7 +96,7 @@ For each environment:
 1. In the Cloudflare dashboard, select the correct account.
 2. In the left navigation, open **Storage & databases > D1 SQL database**. If the menu has moved, use the dashboard search for **D1**.
 3. Click **Create database**.
-4. Enter the exact name from the worksheet (`tracktern-staging` or `tracktern-production`).
+4. Enter the exact name from the worksheet (`ternskool-staging` or `ternskool-production`).
 5. If a location hint or jurisdiction is offered, select it only after checking the application's data-residency requirements and the intended user population.
 6. Click **Create**. Open the database details and copy its UUID. Verify the name and UUID together before saving them in the matching GitHub environment.
 7. Repeat for the other environment. Never point both Workers at the same D1 database.
@@ -117,7 +117,7 @@ For each environment:
 1. In the Cloudflare dashboard, select the correct account.
 2. Open **Storage & databases > R2 Object Storage**. If the menu has moved, search the dashboard for **R2**.
 3. Click **Create bucket**.
-4. Enter a unique lowercase bucket name, such as `tracktern-staging-files` or `tracktern-production-files`.
+4. Enter a unique lowercase bucket name, such as `ternskool-staging-files` or `ternskool-production-files`.
 5. Keep the bucket private. Do **not** enable public access, attach a public R2 custom domain, or publish direct object URLs for private uploads or reports.
 6. Click **Create bucket** and verify the name in the bucket list.
 7. Repeat for the other environment.
@@ -168,11 +168,11 @@ For each environment, use a separate Google OAuth client:
 2. Open **Google Auth Platform > Branding**. Set the user-facing application name, support email, authorized domain, home page, and privacy policy URL. Save the changes.
 3. Open **Google Auth Platform > Audience**. Choose the audience that matches your product. If the app is in testing mode, add only controlled staging test accounts as test users. Complete Google's publishing/verification process before allowing the intended production audience.
 4. Open **Google Auth Platform > Clients** and click **Create client**.
-5. Select **Web application**, enter a recognizable name such as `TrackTern staging`, and add the exact callback URI under **Authorized redirect URIs**:
+5. Select **Web application**, enter a recognizable name such as `TernSkool staging`, and add the exact callback URI under **Authorized redirect URIs**:
    - Staging: `https://staging.example.com/api/v1/auth/google/callback`
    - Production: `https://app.example.com/api/v1/auth/google/callback`
 6. Click **Create**. Copy the client ID and client secret into the password manager. Do not put the client secret into GitHub variables, source files, or browser code.
-7. Store each environment's client ID and secret as Worker secrets in the next section. Set the corresponding `TRACKTERN_*_GOOGLE_CALLBACK_URL` GitHub variable to the same exact HTTPS URI.
+7. Store each environment's client ID and secret as Worker secrets in the next section. Set the corresponding `TERNSKOOL_*_GOOGLE_CALLBACK_URL` GitHub variable to the same exact HTTPS URI.
 8. Test the entire redirect/callback flow using a staging account. A `redirect_uri_mismatch` usually means protocol, hostname, port, or path differs between Google, the Worker variable, and the requested URL.
 
 Google's current [OAuth client setup guide](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid) describes redirect URI requirements and app branding.
@@ -239,14 +239,14 @@ Cloudflare's [GitHub Actions authentication guide](https://developers.cloudflare
 
 GitHub Actions does **not** copy application secrets from GitHub into Cloudflare. They are separate from `CLOUDFLARE_API_TOKEN` and must be present on the Worker before its readiness check can pass.
 
-The Worker names in `cloudflare.config.ts` are `tracktern-staging` and `tracktern-production`. Deploying from CI creates/updates them. For the first setup, deploy the staging Worker, add its secrets, and rerun the same staging deployment to confirm secrets remain configured. Do not attach a public production domain until the production Worker has been deployed and verified. If you bootstrap a Worker shell in the dashboard to set secrets before its first code deploy, use the exact Worker name and verify the first code deployment preserves the secrets.
+The Worker names in `cloudflare.config.ts` are `ternskool-staging` and `ternskool-production`. Renaming the application does not rename an existing Cloudflare Worker: `ternskool-staging` is a new deployment target, and any secrets on the previous Worker must be entered again for this Worker. Keep the existing staging D1 database and R2 bucket by leaving their actual names and IDs in the matching GitHub environment variables; rename those external resources only as a separate data migration. The first `cf deploy` requires all declared secret bindings, but a Worker that does not exist cannot receive secrets separately. Before the first CI deployment, create a basic Worker in **Workers & Pages > Create application > Create Worker**, name it exactly `ternskool-staging`, and deploy it. Do not connect this dashboard Worker to a separate Git build; GitHub Actions is already the deployment pipeline. Add the secrets below to that Worker, then rerun the staging GitHub Actions job. Alternatively, bootstrap the application itself with `cf deploy --mode staging --secrets-file <private-env-file>` from a trusted terminal. Keep the file outside Git and delete it securely after use. Verify that the first CI code deployment preserves the secrets. Use the same process separately for production when that release is ready.
 
 For each Worker:
 
 1. In Cloudflare, open **Workers & Pages**.
-2. Under **Overview**, select `tracktern-staging` or `tracktern-production`.
+2. Under **Overview**, select `ternskool-staging` or `ternskool-production`.
 3. Open **Settings > Variables and Secrets**.
-4. Under **Environment Variables**, click **Add** (or **Add variable**).
+4. Under **Variables and Secrets**, click **Add**.
 5. Choose type **Secret**, enter one exact variable name below, paste its value from the password manager, and save/deploy the change.
 6. Repeat for each secret. Confirm names only in the list; secret values should remain hidden.
 7. After updating secrets, wait for the Worker deployment to complete and call the authenticated readiness endpoint.
@@ -260,10 +260,10 @@ Required secrets:
 | `OTP_HMAC_SECRET` | Random, at least 32 characters; unique per environment. |
 | `RESEND_API_KEY` | Resend API key for the matching environment/account. |
 | `RESEND_FROM_EMAIL` | Sender address at a Resend-verified domain. |
-| `GOOGLE_CLIENT_ID` | Required together with the other Google values if Google login is enabled. |
-| `GOOGLE_CLIENT_SECRET` | Required together with the other Google values if Google login is enabled. |
+| `GOOGLE_CLIENT_ID` | Google OAuth web client ID for this environment. Required by the current deployment config. |
+| `GOOGLE_CLIENT_SECRET` | Matching Google OAuth web client secret. Required by the current deployment config. |
 
-If Google sign-in is disabled, leave `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` all unset for that environment. If it is enabled, configure all three consistently. Do not create secrets with empty placeholder values.
+The current `cloudflare.config.ts` declares both Google client bindings as required. Set the matching `TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL` or `TERNSKOOL_PRODUCTION_GOOGLE_CALLBACK_URL` GitHub environment variable to the exact HTTPS callback URI registered for that client. To deploy without Google sign-in, first change the configuration and readiness validation to make all three settings optional; empty placeholder secrets will not satisfy the current deployment check.
 
 `APP_ENV`, `APP_TIMEZONE`, and `GOOGLE_CALLBACK_URL` are supplied by the deployment config; the callback URL comes from the matching GitHub variable. Session issuer/audience have application defaults. Do not manually set a different issuer, audience, timezone, or callback in the dashboard unless the code/config is changed and reviewed as part of the same release.
 
@@ -287,14 +287,14 @@ Example for staging (replace the database name only after verifying it):
 
 ```powershell
 npx wrangler whoami
-npx wrangler d1 info tracktern-staging --env staging
-npx wrangler d1 time-travel info tracktern-staging --env staging
+npx wrangler d1 info ternskool-staging --env staging
+npx wrangler d1 time-travel info ternskool-staging --env staging
 
-$backupRoot = Join-Path $env:USERPROFILE 'TrackternBackups'
+$backupRoot = Join-Path $env:USERPROFILE 'TernSkoolBackups'
 New-Item -ItemType Directory -Force $backupRoot | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$backupFile = Join-Path $backupRoot "tracktern-staging-$stamp.sql"
-npx wrangler d1 export tracktern-staging --remote --output $backupFile --env staging
+$backupFile = Join-Path $backupRoot "ternskool-staging-$stamp.sql"
+npx wrangler d1 export ternskool-staging --remote --output $backupFile --env staging
 if (-not (Test-Path $backupFile)) { throw 'D1 export file was not created.' }
 Get-Item $backupFile | Select-Object FullName,Length,LastWriteTime
 ```
@@ -310,22 +310,22 @@ Cloudflare [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-
 
    ```powershell
    npx wrangler whoami
-   npx wrangler d1 info tracktern-staging --env staging
-   npx wrangler d1 migrations list tracktern-staging --remote --env staging
+   npx wrangler d1 info ternskool-staging --env staging
+   npx wrangler d1 migrations list ternskool-staging --remote --env staging
    ```
 
 3. Review the pending migrations and obtain approval from the data owner.
 4. Apply only the reviewed migration set:
 
    ```powershell
-   npx wrangler d1 migrations apply tracktern-staging --remote --env staging
+   npx wrangler d1 migrations apply ternskool-staging --remote --env staging
    ```
 
 5. List migrations again. Run a foreign-key check and examine any output:
 
    ```powershell
-   npx wrangler d1 migrations list tracktern-staging --remote --env staging
-   npx wrangler d1 execute tracktern-staging --remote --env staging --command "PRAGMA foreign_key_check;"
+   npx wrangler d1 migrations list ternskool-staging --remote --env staging
+   npx wrangler d1 execute ternskool-staging --remote --env staging --command "PRAGMA foreign_key_check;"
    ```
 
 6. Verify existing record counts, representative records, file metadata references, and the main application flows. Keep the old staging application compatible until the migration is verified.
@@ -335,7 +335,7 @@ Cloudflare [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-
 1. Confirm the exact release commit and SQL files match the staging-tested release.
 2. Obtain change approval and announce any planned user impact.
 3. Export production D1, record the Time Travel bookmark, verify the R2 recovery plan, and verify exact production resource names/IDs.
-4. Run `npx wrangler whoami`, `npx wrangler d1 info tracktern-production --env production`, and `npx wrangler d1 migrations list tracktern-production --remote --env production`. Stop if any output identifies staging, local, or an unexpected account/database.
+4. Run `npx wrangler whoami`, `npx wrangler d1 info ternskool-production --env production`, and `npx wrangler d1 migrations list ternskool-production --remote --env production`. Stop if any output identifies staging, local, or an unexpected account/database.
 5. Apply the already staging-tested migrations using `--env production`. Do not paste production data into a local/test database.
 6. Verify the applied migration list, foreign keys, readiness, and a small set of non-destructive application flows.
 7. Only then publish/approve the production application release that depends on the new schema, unless the reviewed deployment plan explicitly proves another order is compatible.
@@ -351,22 +351,22 @@ The preferred path is the existing GitHub Actions workflow:
 3. Select the **CI/CD** workflow and open the run for the `qa-branch` commit.
 4. Open the `deploy-staging` job. Confirm it runs only after `verify`.
 5. Wait for **Deploy Worker** and **Check staging readiness** to finish successfully.
-6. Open the Cloudflare dashboard, select **Workers & Pages > tracktern-staging > Settings > Bindings**. Confirm the `DB`, `FILES`, and four rate-limit bindings refer to staging resources only.
+6. Open the Cloudflare dashboard, select **Workers & Pages > ternskool-staging > Settings > Bindings**. Confirm the `DB`, `FILES`, and four rate-limit bindings refer to staging resources only.
 7. Open **Settings > Triggers** and confirm the one-minute Cron trigger is present.
 
 To deploy staging manually, use a PowerShell terminal at the release checkout, authenticate with `npx cf auth login`, and set the staging process variables from the private worksheet. The D1 UUID and bucket must be real values:
 
 ```powershell
 $env:TERNSKOOL_STAGING_D1_ID = '<staging-d1-uuid>'
-$env:TERNSKOOL_STAGING_D1_NAME = 'tracktern-staging'
-$env:TERNSKOOL_STAGING_FILES_BUCKET = 'tracktern-staging-files'
+$env:TERNSKOOL_STAGING_D1_NAME = 'ternskool-staging'
+$env:TERNSKOOL_STAGING_FILES_BUCKET = 'ternskool-staging-files'
 $env:TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL = 'https://staging.example.com/api/v1/auth/google/callback'
 npm run deploy:staging
 ```
 
 Do not run this with production values. The staging deploy guard checks the resource variables, and `cf deploy` updates the Worker. Local manual deploys are not a substitute for the GitHub review workflow.
 
-If using a staging custom domain, first open **Workers & Pages > tracktern-staging > Settings > Domains & Routes > Add > Custom Domain**, enter the staging hostname, and click **Add Custom Domain**. Cloudflare requires an active zone and creates the DNS record/certificate. Do not remove an existing DNS record unless you verified it is the intended hostname. See [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+If using a staging custom domain, first open **Workers & Pages > ternskool-staging > Settings > Domains & Routes > Add > Custom Domain**, enter the staging hostname, and click **Add Custom Domain**. Cloudflare requires an active zone and creates the DNS record/certificate. Do not remove an existing DNS record unless you verified it is the intended hostname. See [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
 Set `STAGING_BASE_URL` to the origin that the workflow should probe. The readiness check is:
 
@@ -403,7 +403,7 @@ Use test accounts and test email addresses owned by the team. Do not use real st
 - [ ] Exercise requirement upload/submission and private file preview/download. Confirm no bucket or object is publicly accessible.
 - [ ] Exercise attendance correction and review if enabled; confirm the history and resulting totals match expectations.
 - [ ] Verify Resend delivery for registration, reset, and account-change messages; check sender, links, and spam placement.
-- [ ] In Cloudflare **Workers & Pages > tracktern-staging > Observability**, inspect errors and invocations during the flows. Confirm no secret, OTP, access token, or private file URL is logged.
+- [ ] In Cloudflare **Workers & Pages > ternskool-staging > Observability**, inspect errors and invocations during the flows. Confirm no secret, OTP, access token, or private file URL is logged.
 - [ ] Let at least one scheduled-job interval pass and confirm Cron/recovery work does not duplicate or corrupt jobs.
 
 The asynchronous weekly report generation path is dispatched after an accepted request; polling can also wake a queued job, and the one-minute Cron trigger is a recovery/retry path. Verify a new or resumed job leaves `QUEUED` promptly, not only after waiting for Cron.
@@ -441,7 +441,7 @@ The workflow's tag check verifies the tag text matches `package.json`; it does n
 
 ### Attach/confirm the production domain
 
-1. In Cloudflare, open **Workers & Pages > tracktern-production > Settings > Domains & Routes**.
+1. In Cloudflare, open **Workers & Pages > ternskool-production > Settings > Domains & Routes**.
 2. Click **Add > Custom Domain**.
 3. Enter the approved production hostname (for example, `app.example.com`) and click **Add Custom Domain**.
 4. Wait for the DNS record and certificate to become active. Confirm HTTPS in a browser.
@@ -471,7 +471,7 @@ Before public onboarding, the product owner must provide users with a real suppo
 
 Immediately after the first staging deployment, and again after production:
 
-1. In Cloudflare, open **Workers & Pages > tracktern-staging** (or `tracktern-production`) > **Observability**.
+1. In Cloudflare, open **Workers & Pages > ternskool-staging** (or `ternskool-production`) > **Observability**.
 2. Confirm Worker Logs/Observability is enabled. If it is disabled, enable the supported setting for this Worker and deploy the configuration change before launch.
 3. Review **Logs**, **Invocations**, errors, HTTP 5xx responses, CPU time, duration, and request volume during smoke tests.
 4. Enable **Workers Issues** and configure an alert/notification destination owned by the on-call team. Set an actionable occurrence threshold and test delivery.
@@ -500,7 +500,7 @@ Worker console output in this app is structured JSON, but logs are not a substit
 
 ### Roll back Worker code only when schema-compatible
 
-1. In Cloudflare, open **Workers & Pages > tracktern-production > Deployments**.
+1. In Cloudflare, open **Workers & Pages > ternskool-production > Deployments**.
 2. Identify the last known-good deployment and verify its version/time.
 3. Click the three-dot menu on that version and choose **Rollback**.
 4. Confirm the rollback. Cloudflare routes 100% of traffic to that version; binding/resource settings are not automatically rolled back.
@@ -514,7 +514,7 @@ D1 Time Travel restore is destructive and overwrites the database in place; it c
 
 1. Obtain explicit incident-owner and data-owner approval. Notify affected operators and arrange a tested maintenance/read-only mechanism; do not invent one during the incident.
 2. Export the current database to a secure location and record the current bookmark before restoring.
-3. Identify the exact restore timestamp/bookmark using `npx wrangler d1 time-travel info tracktern-production --env production`. Confirm it is within the database's retention window and corresponds to the desired state.
+3. Identify the exact restore timestamp/bookmark using `npx wrangler d1 time-travel info ternskool-production --env production`. Confirm it is within the database's retention window and corresponds to the desired state.
 4. Rehearse the restore against staging first. Ensure there is an independent R2 recovery plan for affected uploads/PDFs.
 5. Only an authorized operator should run the documented Cloudflare restore command after re-verifying account, database name, timestamp, and approval. Do not use `--skip-confirmation`.
 6. Verify schema/migration ledger, foreign keys, record counts, application readiness, and smoke flows before reopening writes.
@@ -533,11 +533,11 @@ Do not use a database restore to fix an ordinary UI or Worker-code regression. P
 
 | Symptom | First checks |
 | --- | --- |
-| `deploy:*` refuses placeholders | Check the matching GitHub environment variables or PowerShell `TRACKTERN_*` variables, then verify the D1 UUID/name and bucket in Cloudflare. Do not substitute a local ID. |
+| `deploy:*` refuses placeholders | Check the matching GitHub environment variables or PowerShell `TERNSKOOL_*` variables, then verify the D1 UUID/name and bucket in Cloudflare. Do not substitute a local ID. |
 | GitHub job says environment not found/unprotected | Open **Settings > Environments**, create the exact `staging` / `production` name, configure protection rules, and add secrets/variables. |
 | Readiness returns 401 | `HEALTH_CHECK_TOKEN` is missing or differs between the GitHub environment and that Worker. Set it in the request header, not URL. |
 | Readiness returns 503 | Check all required Worker secrets, `DB`/`FILES`/rate-limit bindings, D1 access, R2 access, timezone, and callback configuration. The public response intentionally does not identify a secret value. Inspect Worker Observability privately. |
-| Google reports `redirect_uri_mismatch` | Compare Google Authorized redirect URI, GitHub `TRACKTERN_*_GOOGLE_CALLBACK_URL`, public origin, protocol, and exact callback path. |
+| Google reports `redirect_uri_mismatch` | Compare Google Authorized redirect URI, GitHub `TERNSKOOL_*_GOOGLE_CALLBACK_URL`, public origin, protocol, and exact callback path. |
 | Email not delivered | Check Resend domain verification, DNS records, API key, `RESEND_FROM_EMAIL`, Resend Logs, and whether staging recipient restrictions apply. |
 | Migration command shows wrong account/DB or no expected pending migrations | Stop before confirmation. Run `npx wrangler whoami`, `npx wrangler d1 info <database> --env <environment>`, inspect `wrangler.jsonc`, and compare UUID/name with the worksheet. |
 | A Worker version rollback is blocked or causes errors | Bindings or schema may have changed. Do not retry blindly; forward-fix or follow the approved recovery plan. |

@@ -113,7 +113,7 @@ test("responses have security headers and cross-origin mutations are rejected", 
   const page = await request.get("/");
   expect(page.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(page.headers()["x-content-type-options"]).toBe("nosniff");
-  const rejected = await request.post("/api/hello", { headers: { origin: "https://other.example", "x-tracktern-request": "1" } });
+  const rejected = await request.post("/api/hello", { headers: { origin: "https://other.example", "x-ternskool-request": "1" } });
   expect(rejected.status()).toBe(403);
   const body = await rejected.json();
   expect(body.success).toBe(false);
@@ -121,7 +121,7 @@ test("responses have security headers and cross-origin mutations are rejected", 
   const missing = await request.get("/api/v1/missing");
   expect(missing.status()).toBe(404);
   expect(await missing.json()).toMatchObject({ success: false, error: { code: "REQUEST_FAILED" }, requestId: missing.headers()["x-request-id"] });
-  const allowed = await request.post("/api/hello", { headers: { origin: "http://127.0.0.1:41739", "x-tracktern-request": "1" } });
+  const allowed = await request.post("/api/hello", { headers: { origin: "http://127.0.0.1:41739", "x-ternskool-request": "1" } });
   expect(allowed.status()).not.toBe(403);
 });
 

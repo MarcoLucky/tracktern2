@@ -4,7 +4,7 @@
     <metrics statements="3506" coveredstatements="2669" conditionals="3368" coveredconditionals="2168" methods="599" coveredmethods="503" elements="7473" coveredelements="5340" complexity="0" loc="3506" ncloc="3506" packages="14" files="42" classes="42"/>
     <package name="server">
       <metrics statements="142" coveredstatements="135" conditionals="152" coveredconditionals="132" methods="23" coveredmethods="21"/>
-      <file name="environment.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\environment.ts">
+      <file name="environment.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\environment.ts">
         <metrics statements="37" coveredstatements="35" conditionals="64" coveredconditionals="58" methods="3" coveredmethods="3"/>
         <line num="24" count="5" type="stmt"/>
         <line num="26" count="5" type="cond" truecount="4" falsecount="0"/>
@@ -44,7 +44,7 @@
         <line num="88" count="5" type="cond" truecount="2" falsecount="0"/>
         <line num="90" count="5" type="stmt"/>
       </file>
-      <file name="http.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\http.ts">
+      <file name="http.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\http.ts">
         <metrics statements="44" coveredstatements="44" conditionals="26" coveredconditionals="22" methods="9" coveredmethods="9"/>
         <line num="10" count="3" type="cond" truecount="1" falsecount="1"/>
         <line num="11" count="3" type="stmt"/>
@@ -91,7 +91,7 @@
         <line num="99" count="1" type="stmt"/>
         <line num="105" count="7" type="stmt"/>
       </file>
-      <file name="rateLimit.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\rateLimit.ts">
+      <file name="rateLimit.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\rateLimit.ts">
         <metrics statements="8" coveredstatements="8" conditionals="6" coveredconditionals="5" methods="3" coveredmethods="3"/>
         <line num="4" count="13" type="stmt"/>
         <line num="5" count="13" type="stmt"/>
@@ -102,7 +102,7 @@
         <line num="20" count="13" type="cond" truecount="2" falsecount="0"/>
         <line num="21" count="2" type="stmt"/>
       </file>
-      <file name="security.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\security.ts">
+      <file name="security.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\security.ts">
         <metrics statements="53" coveredstatements="48" conditionals="56" coveredconditionals="47" methods="8" coveredmethods="6"/>
         <line num="3" count="2" type="stmt"/>
         <line num="4" count="2" type="stmt"/>
@@ -161,7 +161,7 @@
     </package>
     <package name="server.accomplishments">
       <metrics statements="781" coveredstatements="550" conditionals="756" coveredconditionals="429" methods="153" coveredmethods="123"/>
-      <file name="daily-service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\accomplishments\daily-service.ts">
+      <file name="daily-service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\accomplishments\daily-service.ts">
         <metrics statements="145" coveredstatements="121" conditionals="145" coveredconditionals="99" methods="22" coveredmethods="22"/>
         <line num="24" count="9" type="stmt"/>
         <line num="28" count="5" type="stmt"/>
@@ -309,7 +309,7 @@
         <line num="592" count="0" type="stmt"/>
         <line num="594" count="2" type="stmt"/>
       </file>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\accomplishments\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\accomplishments\service.ts">
         <metrics statements="223" coveredstatements="129" conditionals="214" coveredconditionals="90" methods="49" coveredmethods="35"/>
         <line num="38" count="1" type="stmt"/>
         <line num="42" count="9" type="cond" truecount="2" falsecount="0"/>
@@ -535,7 +535,7 @@
         <line num="1036" count="0" type="stmt"/>
         <line num="1038" count="1" type="stmt"/>
       </file>
-      <file name="weekly-service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\accomplishments\weekly-service.ts">
+      <file name="weekly-service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\accomplishments\weekly-service.ts">
         <metrics statements="315" coveredstatements="225" conditionals="311" coveredconditionals="197" methods="71" coveredmethods="56"/>
         <line num="64" count="1" type="stmt"/>
         <line num="65" count="1" type="stmt"/>
@@ -853,7 +853,7 @@
         <line num="1426" count="29" type="cond" truecount="2" falsecount="0"/>
         <line num="1427" count="29" type="stmt"/>
       </file>
-      <file name="weekly-workers.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\accomplishments\weekly-workers.ts">
+      <file name="weekly-workers.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\accomplishments\weekly-workers.ts">
         <metrics statements="98" coveredstatements="75" conditionals="86" coveredconditionals="43" methods="11" coveredmethods="10"/>
         <line num="12" count="4" type="stmt"/>
         <line num="23" count="4" type="cond" truecount="1" falsecount="1"/>
@@ -957,7 +957,7 @@
     </package>
     <package name="server.announcements">
       <metrics statements="114" coveredstatements="84" conditionals="100" coveredconditionals="65" methods="26" coveredmethods="16"/>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\announcements\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\announcements\service.ts">
         <metrics statements="114" coveredstatements="84" conditionals="100" coveredconditionals="65" methods="26" coveredmethods="16"/>
         <line num="10" count="1" type="stmt"/>
         <line num="11" count="1" type="stmt"/>
@@ -1077,7 +1077,7 @@
     </package>
     <package name="server.attendance">
       <metrics statements="299" coveredstatements="251" conditionals="346" coveredconditionals="270" methods="45" coveredmethods="42"/>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\attendance\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\attendance\service.ts">
         <metrics statements="299" coveredstatements="251" conditionals="346" coveredconditionals="270" methods="45" coveredmethods="42"/>
         <line num="18" count="1" type="stmt"/>
         <line num="19" count="1" type="stmt"/>
@@ -1382,7 +1382,7 @@
     </package>
     <package name="server.auth">
       <metrics statements="549" coveredstatements="458" conditionals="537" coveredconditionals="410" methods="99" coveredmethods="89"/>
-      <file name="challenges.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\challenges.ts">
+      <file name="challenges.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\challenges.ts">
         <metrics statements="36" coveredstatements="34" conditionals="50" coveredconditionals="48" methods="10" coveredmethods="10"/>
         <line num="13" count="237" type="stmt"/>
         <line num="17" count="293" type="cond" truecount="3" falsecount="1"/>
@@ -1421,7 +1421,7 @@
         <line num="144" count="9" type="stmt"/>
         <line num="156" count="6" type="stmt"/>
       </file>
-      <file name="emailVerification.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\emailVerification.ts">
+      <file name="emailVerification.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\emailVerification.ts">
         <metrics statements="62" coveredstatements="55" conditionals="72" coveredconditionals="58" methods="4" coveredmethods="4"/>
         <line num="9" count="15" type="stmt"/>
         <line num="14" count="2" type="stmt"/>
@@ -1486,7 +1486,7 @@
         <line num="173" count="0" type="stmt"/>
         <line num="176" count="1" type="stmt"/>
       </file>
-      <file name="google.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\google.ts">
+      <file name="google.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\google.ts">
         <metrics statements="170" coveredstatements="142" conditionals="180" coveredconditionals="119" methods="21" coveredmethods="19"/>
         <line num="14" count="1" type="stmt"/>
         <line num="15" count="1" type="stmt"/>
@@ -1659,7 +1659,7 @@
         <line num="466" count="0" type="cond" truecount="0" falsecount="2"/>
         <line num="467" count="0" type="stmt"/>
       </file>
-      <file name="googleAccount.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\googleAccount.ts">
+      <file name="googleAccount.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\googleAccount.ts">
         <metrics statements="38" coveredstatements="25" conditionals="37" coveredconditionals="22" methods="6" coveredmethods="5"/>
         <line num="13" count="1" type="stmt"/>
         <line num="14" count="1" type="stmt"/>
@@ -1700,7 +1700,7 @@
         <line num="149" count="0" type="stmt"/>
         <line num="153" count="0" type="stmt"/>
       </file>
-      <file name="login.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\login.ts">
+      <file name="login.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\login.ts">
         <metrics statements="27" coveredstatements="24" conditionals="42" coveredconditionals="34" methods="3" coveredmethods="3"/>
         <line num="14" count="12" type="stmt"/>
         <line num="15" count="12" type="cond" truecount="2" falsecount="0"/>
@@ -1730,7 +1730,7 @@
         <line num="76" count="8" type="stmt"/>
         <line num="86" count="12" type="stmt"/>
       </file>
-      <file name="password.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\password.ts">
+      <file name="password.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\password.ts">
         <metrics statements="28" coveredstatements="26" conditionals="33" coveredconditionals="29" methods="7" coveredmethods="7"/>
         <line num="1" count="5" type="stmt"/>
         <line num="2" count="5" type="stmt"/>
@@ -1761,7 +1761,7 @@
         <line num="69" count="31" type="stmt"/>
         <line num="75" count="31" type="cond" truecount="2" falsecount="0"/>
       </file>
-      <file name="passwordReset.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\passwordReset.ts">
+      <file name="passwordReset.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\passwordReset.ts">
         <metrics statements="11" coveredstatements="11" conditionals="6" coveredconditionals="6" methods="3" coveredmethods="3"/>
         <line num="7" count="7" type="stmt"/>
         <line num="10" count="7" type="cond" truecount="2" falsecount="0"/>
@@ -1775,13 +1775,13 @@
         <line num="48" count="4" type="cond" truecount="4" falsecount="0"/>
         <line num="49" count="2" type="stmt"/>
       </file>
-      <file name="portalAccess.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\portalAccess.ts">
+      <file name="portalAccess.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\portalAccess.ts">
         <metrics statements="3" coveredstatements="0" conditionals="0" coveredconditionals="0" methods="1" coveredmethods="0"/>
         <line num="7" count="0" type="stmt"/>
         <line num="8" count="0" type="stmt"/>
         <line num="9" count="0" type="stmt"/>
       </file>
-      <file name="recoverySchemas.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\recoverySchemas.ts">
+      <file name="recoverySchemas.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\recoverySchemas.ts">
         <metrics statements="10" coveredstatements="0" conditionals="4" coveredconditionals="0" methods="1" coveredmethods="0"/>
         <line num="4" count="0" type="stmt"/>
         <line num="5" count="0" type="stmt"/>
@@ -1794,7 +1794,7 @@
         <line num="18" count="0" type="cond" truecount="0" falsecount="2"/>
         <line num="19" count="0" type="stmt"/>
       </file>
-      <file name="registration.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\registration.ts">
+      <file name="registration.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\registration.ts">
         <metrics statements="39" coveredstatements="32" conditionals="15" coveredconditionals="14" methods="9" coveredmethods="9"/>
         <line num="7" count="4" type="stmt"/>
         <line num="8" count="4" type="stmt"/>
@@ -1836,7 +1836,7 @@
         <line num="130" count="0" type="stmt"/>
         <line num="132" count="22" type="stmt"/>
       </file>
-      <file name="registrationState.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\registrationState.ts">
+      <file name="registrationState.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\registrationState.ts">
         <metrics statements="50" coveredstatements="41" conditionals="32" coveredconditionals="22" methods="19" coveredmethods="15"/>
         <line num="6" count="5" type="stmt"/>
         <line num="18" count="5" type="stmt"/>
@@ -1889,7 +1889,7 @@
         <line num="139" count="1" type="cond" truecount="2" falsecount="2"/>
         <line num="142" count="3" type="stmt"/>
       </file>
-      <file name="session.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\auth\session.ts">
+      <file name="session.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\auth\session.ts">
         <metrics statements="75" coveredstatements="68" conditionals="66" coveredconditionals="58" methods="15" coveredmethods="14"/>
         <line num="8" count="12" type="stmt"/>
         <line num="9" count="12" type="stmt"/>
@@ -1970,7 +1970,7 @@
     </package>
     <package name="server.classrooms">
       <metrics statements="290" coveredstatements="206" conditionals="253" coveredconditionals="130" methods="35" coveredmethods="31"/>
-      <file name="co-instructors.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\classrooms\co-instructors.ts">
+      <file name="co-instructors.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\classrooms\co-instructors.ts">
         <metrics statements="50" coveredstatements="44" conditionals="44" coveredconditionals="27" methods="7" coveredmethods="6"/>
         <line num="4" count="6" type="stmt"/>
         <line num="9" count="4" type="stmt"/>
@@ -2023,7 +2023,7 @@
         <line num="164" count="2" type="cond" truecount="1" falsecount="1"/>
         <line num="165" count="2" type="cond" truecount="2" falsecount="0"/>
       </file>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\classrooms\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\classrooms\service.ts">
         <metrics statements="240" coveredstatements="162" conditionals="209" coveredconditionals="103" methods="28" coveredmethods="25"/>
         <line num="9" count="3" type="stmt"/>
         <line num="10" count="3" type="stmt"/>
@@ -2269,7 +2269,7 @@
     </package>
     <package name="server.dal">
       <metrics statements="23" coveredstatements="18" conditionals="14" coveredconditionals="11" methods="6" coveredmethods="5"/>
-      <file name="access.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\dal\access.ts">
+      <file name="access.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\dal\access.ts">
         <metrics statements="23" coveredstatements="18" conditionals="14" coveredconditionals="11" methods="6" coveredmethods="5"/>
         <line num="15" count="130" type="stmt"/>
         <line num="16" count="130" type="stmt"/>
@@ -2298,7 +2298,7 @@
     </package>
     <package name="server.documents">
       <metrics statements="312" coveredstatements="270" conditionals="256" coveredconditionals="171" methods="66" coveredmethods="53"/>
-      <file name="layout.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\documents\layout.ts">
+      <file name="layout.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\documents\layout.ts">
         <metrics statements="45" coveredstatements="40" conditionals="49" coveredconditionals="35" methods="12" coveredmethods="10"/>
         <line num="17" count="3" type="stmt"/>
         <line num="18" count="65" type="stmt"/>
@@ -2346,7 +2346,7 @@
         <line num="147" count="19" type="cond" truecount="1" falsecount="1"/>
         <line num="151" count="7" type="stmt"/>
       </file>
-      <file name="render.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\documents\render.ts">
+      <file name="render.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\documents\render.ts">
         <metrics statements="178" coveredstatements="168" conditionals="144" coveredconditionals="105" methods="29" coveredmethods="27"/>
         <line num="23" count="3" type="stmt"/>
         <line num="24" count="3" type="stmt"/>
@@ -2527,7 +2527,7 @@
         <line num="341" count="5" type="stmt"/>
         <line num="345" count="6" type="stmt"/>
       </file>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\documents\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\documents\service.ts">
         <metrics statements="89" coveredstatements="62" conditionals="63" coveredconditionals="31" methods="25" coveredmethods="16"/>
         <line num="37" count="12" type="stmt"/>
         <line num="41" count="0" type="stmt"/>
@@ -2622,7 +2622,7 @@
     </package>
     <package name="server.files">
       <metrics statements="272" coveredstatements="76" conditionals="268" coveredconditionals="69" methods="30" coveredmethods="15"/>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\files\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\files\service.ts">
         <metrics statements="272" coveredstatements="76" conditionals="268" coveredconditionals="69" methods="30" coveredmethods="15"/>
         <line num="43" count="1" type="stmt"/>
         <line num="47" count="1" type="stmt"/>
@@ -2900,7 +2900,7 @@
     </package>
     <package name="server.integrations">
       <metrics statements="56" coveredstatements="47" conditionals="79" coveredconditionals="62" methods="3" coveredmethods="3"/>
-      <file name="resend.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\integrations\resend.ts">
+      <file name="resend.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\integrations\resend.ts">
         <metrics statements="56" coveredstatements="47" conditionals="79" coveredconditionals="62" methods="3" coveredmethods="3"/>
         <line num="23" count="1" type="stmt"/>
         <line num="30" count="11" type="cond" truecount="1" falsecount="2"/>
@@ -2962,7 +2962,7 @@
     </package>
     <package name="server.locations">
       <metrics statements="68" coveredstatements="50" conditionals="90" coveredconditionals="40" methods="18" coveredmethods="15"/>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\locations\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\locations\service.ts">
         <metrics statements="68" coveredstatements="50" conditionals="90" coveredconditionals="40" methods="18" coveredmethods="15"/>
         <line num="7" count="18" type="stmt"/>
         <line num="9" count="7" type="stmt"/>
@@ -3036,7 +3036,7 @@
     </package>
     <package name="server.profiles">
       <metrics statements="113" coveredstatements="92" conditionals="75" coveredconditionals="44" methods="17" coveredmethods="16"/>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\profiles\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\profiles\service.ts">
         <metrics statements="113" coveredstatements="92" conditionals="75" coveredconditionals="44" methods="17" coveredmethods="16"/>
         <line num="21" count="1" type="stmt"/>
         <line num="22" count="4" type="stmt"/>
@@ -3155,7 +3155,7 @@
     </package>
     <package name="server.requirements">
       <metrics statements="346" coveredstatements="297" conditionals="295" coveredconditionals="207" methods="54" coveredmethods="50"/>
-      <file name="service.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\server\requirements\service.ts">
+      <file name="service.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\server\requirements\service.ts">
         <metrics statements="346" coveredstatements="297" conditionals="295" coveredconditionals="207" methods="54" coveredmethods="50"/>
         <line num="13" count="1" type="stmt"/>
         <line num="14" count="1" type="stmt"/>
@@ -3507,7 +3507,7 @@
     </package>
     <package name="shared">
       <metrics statements="141" coveredstatements="135" conditionals="147" coveredconditionals="128" methods="24" coveredmethods="24"/>
-      <file name="api-client.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\api-client.ts">
+      <file name="api-client.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\api-client.ts">
         <metrics statements="67" coveredstatements="62" conditionals="105" coveredconditionals="89" methods="6" coveredmethods="6"/>
         <line num="11" count="9" type="stmt"/>
         <line num="12" count="9" type="stmt"/>
@@ -3577,11 +3577,11 @@
         <line num="142" count="5" type="cond" truecount="4" falsecount="0"/>
         <line num="143" count="74" type="stmt"/>
       </file>
-      <file name="api.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\api.ts">
+      <file name="api.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\api.ts">
         <metrics statements="1" coveredstatements="1" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
         <line num="7" count="2" type="stmt"/>
       </file>
-      <file name="classroom-background.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\classroom-background.ts">
+      <file name="classroom-background.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\classroom-background.ts">
         <metrics statements="5" coveredstatements="5" conditionals="0" coveredconditionals="0" methods="1" coveredmethods="1"/>
         <line num="1" count="1" type="stmt"/>
         <line num="10" count="6" type="stmt"/>
@@ -3589,11 +3589,11 @@
         <line num="12" count="97" type="stmt"/>
         <line num="14" count="6" type="stmt"/>
       </file>
-      <file name="courses.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\courses.ts">
+      <file name="courses.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\courses.ts">
         <metrics statements="1" coveredstatements="1" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
         <line num="1" count="3" type="stmt"/>
       </file>
-      <file name="date-format.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\date-format.ts">
+      <file name="date-format.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\date-format.ts">
         <metrics statements="30" coveredstatements="29" conditionals="23" coveredconditionals="21" methods="10" coveredmethods="10"/>
         <line num="1" count="6" type="stmt"/>
         <line num="4" count="352" type="stmt"/>
@@ -3626,18 +3626,18 @@
         <line num="69" count="5" type="stmt"/>
         <line num="71" count="1" type="stmt"/>
       </file>
-      <file name="document-formats.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\document-formats.ts">
+      <file name="document-formats.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\document-formats.ts">
         <metrics statements="3" coveredstatements="3" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
         <line num="1" count="4" type="stmt"/>
         <line num="4" count="4" type="stmt"/>
         <line num="35" count="4" type="stmt"/>
       </file>
-      <file name="files.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\files.ts">
+      <file name="files.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\files.ts">
         <metrics statements="2" coveredstatements="2" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
         <line num="1" count="9" type="stmt"/>
         <line num="21" count="9" type="stmt"/>
       </file>
-      <file name="use-api-request.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\use-api-request.ts">
+      <file name="use-api-request.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\use-api-request.ts">
         <metrics statements="17" coveredstatements="17" conditionals="12" coveredconditionals="11" methods="3" coveredmethods="3"/>
         <line num="1" count="3" type="stmt"/>
         <line num="7" count="31" type="stmt"/>
@@ -3657,7 +3657,7 @@
         <line num="27" count="31" type="stmt"/>
         <line num="35" count="6" type="stmt"/>
       </file>
-      <file name="use-auto-dismiss-message.ts" path="D:\xampp\htdocs\Tracktern2\tracktern\src\shared\use-auto-dismiss-message.ts">
+      <file name="use-auto-dismiss-message.ts" path="D:\xampp\htdocs\TernSkool2\ternskool\src\shared\use-auto-dismiss-message.ts">
         <metrics statements="15" coveredstatements="15" conditionals="7" coveredconditionals="7" methods="4" coveredmethods="4"/>
         <line num="1" count="4" type="stmt"/>
         <line num="5" count="4" type="stmt"/>

@@ -21,7 +21,7 @@ describe("Intern dashboard hours", () => {
     expect(await screen.findByText("No active classroom")).toBeTruthy();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("0");
     expect(screen.queryByRole("button", { name: /Download DTR PDF/ })).toBeNull();
-    await act(async () => { window.dispatchEvent(new Event("tracktern:attendance-changed")); });
+    await act(async () => { window.dispatchEvent(new Event("ternskool:attendance-changed")); });
     await waitFor(() => expect(screen.getByText("Class A")).toBeTruthy());
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("20");
     expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ pathname: "/api/v1/intern/progress" }), expect.any(Object));

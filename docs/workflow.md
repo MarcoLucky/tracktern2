@@ -1,4 +1,4 @@
-TrackTern Sequential Development Workflow
+TernSkool Sequential Development Workflow
 Version 1.8 — 28 November 2026
 
 This is one continuous implementation sequence from an empty or partially built repository to production release. Follow the 54 numbered tasks in order, using the stable BE/FE issue IDs from the revised System Architecture Design v1.8. There are 24 original feature pairs and three added pairs (13-R1, 13-R2 and 17-T); existing issue IDs are not renumbered. The numbers 1–54 here are execution positions, not GitHub issue numbers. Do not restart numbering between modules or create duplicate issues for existing features.
@@ -256,7 +256,7 @@ Done when: Staging/production smoke tests succeed; backups, migration history, r
 - Provide Intern/Instructor guides, setup instructions, environment variable names, migration/deploy commands, observed acceptance checks and known limitations.
 Done when: All critical UI/API flows verified in production; documentation and recovery guidance are usable; remaining limitations explicitly recorded.
 Final Project Completion Criteria
-TrackTern is ready for release when:
+TernSkool is ready for release when:
 - Public Intern and Instructor registration follows the approved verification flow without invitation or manual approval; Intern IDs are unique five-digit strings and roles are immutable.
 - Both roles authenticate and access only authorized resources; instructors manage only owned classrooms, members, announcements, requirements, corrections and evaluations.
 - Existing attendance safeguards remain intact (server timestamps, one record per local date, 30-second portal undo, eight-hour limit, correction history and canonical rendered minutes).

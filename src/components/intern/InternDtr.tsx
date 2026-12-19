@@ -317,7 +317,7 @@ export function InternDtr({ historyOnly = false, classroomId }: { historyOnly?: 
       setConfirmationAction(null);
       setLoading(true);
       await load();
-      window.dispatchEvent(new Event("tracktern:attendance-changed"));
+      window.dispatchEvent(new Event("ternskool:attendance-changed"));
     } catch (error) {
       if (error instanceof LocationAccuracyError || (error instanceof ApiError && error.code === "LOCATION_ACCURACY_LOW")) {
         const message = error instanceof LocationAccuracyError

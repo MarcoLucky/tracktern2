@@ -9,7 +9,7 @@ describe("retired daily submission routes", () => {
     ["unsubmit", unsubmitDailyReport],
     ["review", reviewDailyReport],
   ])("returns a stable retirement response for the old daily %s endpoint", async (_name, route) => {
-    const request = new Request("https://tracktern.example/api/v1/retired-daily-action", {
+    const request = new Request("https://ternskool.example/api/v1/retired-daily-action", {
       method: "POST",
     });
     const response = await route(request);

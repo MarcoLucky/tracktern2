@@ -18,7 +18,7 @@ export function GET(request: Request) {
     try {
       const database = await env.DB.prepare("SELECT 1 AS healthy").first<{ healthy: number }>();
       if (database?.healthy !== 1) throw new Error("D1 readiness query returned an unexpected result.");
-      await env.FILES.head("__tracktern_readiness_probe__");
+      await env.FILES.head("__ternskool_readiness_probe__");
     } catch {
       console.error(JSON.stringify({ event: "readiness_dependency_failed", requestId: request.headers.get("x-request-id") }));
       throw new RequestError(503, "NOT_READY", "The application is not ready.");

@@ -28,13 +28,13 @@ async function stateCookie(state: string, expiresAt: number, role: "INTERN" | "I
     verifier: "test-code-verifier",
   })
     .setProtectedHeader({ alg: "HS256" })
-    .setIssuer("tracktern-google-oauth")
-    .setAudience("tracktern-google-callback")
+    .setIssuer("ternskool-google-oauth")
+    .setAudience("ternskool-google-callback")
     .setJti(state)
     .setIssuedAt()
     .setExpirationTime(expiresAt)
     .sign(new TextEncoder().encode(sessionSecret));
-  return `tracktern_google_state=${encodeURIComponent(token)}`;
+  return `ternskool_google_state=${encodeURIComponent(token)}`;
 }
 
 describe("Google sign-in identity handling", () => {
@@ -135,7 +135,7 @@ describe("Google sign-in identity handling", () => {
       headers: { cookie },
     }), environment);
     expect(new URL(cancelled.headers.get("location") ?? "").searchParams.get("error")).toBe("cancelled");
-    expect(cancelled.headers.get("set-cookie")).toContain("tracktern_google_state=; Path=/");
+    expect(cancelled.headers.get("set-cookie")).toContain("ternskool_google_state=; Path=/");
   });
 
   it("reports an expired Google authorization code without creating a session", async () => {
@@ -256,7 +256,7 @@ describe("Google sign-in identity handling", () => {
     }), googleEnvironment());
     expect(response.status).toBe(303);
     expect(new URL(response.headers.get("location") ?? "").pathname).toBe("/intern");
-    expect(response.headers.get("set-cookie")).toContain("tracktern_session=");
+    expect(response.headers.get("set-cookie")).toContain("ternskool_session=");
     expect(await platform.env.DB.prepare(
       "SELECT role FROM users WHERE normalized_email = 'oauth.success@example.invalid'",
     ).first()).toEqual({ role: "INTERN" });

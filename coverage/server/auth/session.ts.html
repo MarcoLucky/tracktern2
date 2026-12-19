@@ -624,9 +624,9 @@ import { createDatabase } from "@/lib/db";
 import type { AccountRole, IdentityDto } from "@/shared/api";
 import { RequestError } from "@/server/http";
 &nbsp;
-export const SESSION_COOKIE_NAME = "tracktern_session";
-export const SESSION_ISSUER = "tracktern";
-export const SESSION_AUDIENCE = "tracktern-web";
+export const SESSION_COOKIE_NAME = "ternskool_session";
+export const SESSION_ISSUER = "ternskool";
+export const SESSION_AUDIENCE = "ternskool-web";
 // Keep the signed cookie valid across browser restarts. The D1 session remains
 // authoritative, so logout and password reset can revoke it before this limit.
 export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;

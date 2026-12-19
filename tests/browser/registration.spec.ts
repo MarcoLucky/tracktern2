@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const requestHeaders = {
   origin: "http://127.0.0.1:41739",
-  "x-tracktern-request": "1",
+  "x-ternskool-request": "1",
 };
 
 test("Intern registration redirects to email verification", async ({ page }) => {

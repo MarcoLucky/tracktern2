@@ -1025,10 +1025,10 @@ import {
 import { GoogleAccountError, resolveGoogleAccount, resolveGoogleSignInAccount } from "./googleAccount";
 &nbsp;
 const GOOGLE_CALLBACK_PATH = "/api/v1/auth/google/callback";
-const GOOGLE_STATE_COOKIE = "tracktern_google_state";
+const GOOGLE_STATE_COOKIE = "ternskool_google_state";
 const GOOGLE_STATE_LIFETIME_SECONDS = 10 * 60;
-const GOOGLE_STATE_ISSUER = "tracktern-google-oauth";
-const GOOGLE_STATE_AUDIENCE = "tracktern-google-callback";
+const GOOGLE_STATE_ISSUER = "ternskool-google-oauth";
+const GOOGLE_STATE_AUDIENCE = "ternskool-google-callback";
 const GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));

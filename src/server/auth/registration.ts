@@ -17,13 +17,13 @@ const commonPasswords = new Set([
   "welcome12345",
   "admin1234567",
   "iloveyou1234",
-  "tracktern123",
+  "ternskool123",
 ]);
 
 export function isWeakPassword(value: string): boolean {
   const normalized = value.trim().toLowerCase();
   return commonPasswords.has(normalized)
-    || /^(password|passw0rd|qwerty|letmein|welcome|admin|iloveyou|tracktern)[\d!@#$%_-]*$/.test(normalized)
+    || /^(password|passw0rd|qwerty|letmein|welcome|admin|iloveyou|ternskool)[\d!@#$%_-]*$/.test(normalized)
     || /^(.)\1{11,}$/.test(normalized)
     || /^(?:0123456789|1234567890|0987654321|qwertyuiop)+$/.test(normalized);
 }

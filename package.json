@@ -1,5 +1,5 @@
 {
-	"name": "tracktern",
+	"name": "ternskool",
 	"version": "0.1.0",
 	"private": true,
 	"packageManager": "npm",
@@ -61,8 +61,8 @@
 		"preview": "npm run build:local && npm run start",
 		"db:generate": "drizzle-kit generate",
 		"db:check": "drizzle-kit check",
-		"db:migrate:local": "wrangler d1 migrations apply tracktern-local --local",
-		"db:seed:local": "wrangler d1 execute tracktern-local --local --file=./scripts/seed-local.sql",
+		"db:migrate:local": "wrangler d1 migrations apply ternskool-local --local",
+		"db:seed:local": "wrangler d1 execute ternskool-local --local --file=./scripts/seed-local.sql",
 		"deploy": "npm run deploy:production",
 		"deploy:staging": "node scripts/validate-deploy-env.mjs staging && cf deploy --mode staging",
 		"deploy:production": "node scripts/validate-deploy-env.mjs production && cf deploy --mode production",

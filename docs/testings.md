@@ -1,10 +1,10 @@
-# TrackTern — Test-Driven Development Plan v2.0
+# TernSkool — Test-Driven Development Plan v2.0
 
 Red → Green → Refactor • full-system verification matrix
 
 **03 December 2026 | Implementation specification | Full system**
 
-**Source and precedence:** TrackTern_Architecture_v2.0.pdf, infrastructure supplement S01–S10 (03 Dec 2026), followed by retained v1.9 AC-01–AC-10, core v1.8 R1–R11 and Admin A1.0. Companion: TrackTern_Cloudflare_Deployment_v1.md. Complete v1.9 companion specifications are carried forward; v2.0 changes infrastructure and release behavior, not academic scope. Repository, actual Cloudflare plan and live data were not supplied.
+**Source and precedence:** TernSkool_Architecture_v2.0.pdf, infrastructure supplement S01–S10 (03 Dec 2026), followed by retained v1.9 AC-01–AC-10, core v1.8 R1–R11 and Admin A1.0. Companion: TernSkool_Cloudflare_Deployment_v1.md. Complete v1.9 companion specifications are carried forward; v2.0 changes infrastructure and release behavior, not academic scope. Repository, actual Cloudflare plan and live data were not supplied.
 
 Owner reports Pairs 16 and 17 completed. Pairs 01–15 are treated as prior sequence, not independently verified. Reuse existing code; confirm completion of 13-R1, 13-R2, 17-T and optional 08-R1. Apply targeted report revisions before Pair 18; verify infrastructure deltas in existing pairs without rebuilding completed features. Pairs 18–24 and ADM-01–13 are remaining/planned unless repository evidence proves otherwise.
 
@@ -367,4 +367,4 @@ All cases below are NOT RUN. Use synthetic staging fixtures, same adapter/runtim
 | REL-11 | First production bootstrap and domain cutover | No previous version; staging approval and smoke first; verify expected domain/bindings and no unintended preview access; monitor baseline. |
 | REL-12 | Enable Admin after core release | All existing intern/instructor flows pass; separate MFA/audience; no academic writes or cached privilege; gate off on failure. |
 
-Provisional objectives are not observed capacity. Confirm real quotas/costs and school recovery objectives before launch. Required v1 test gates must pass with actual evidence. Optional growth features require their own measured need, compatibility tests and disable/bypass plan. See TrackTern_Cloudflare_Deployment_v1.md for release commands. No code, database or live infrastructure was tested or changed by this document.
+Provisional objectives are not observed capacity. Confirm real quotas/costs and school recovery objectives before launch. Required v1 test gates must pass with actual evidence. Optional growth features require their own measured need, compatibility tests and disable/bypass plan. See TernSkool_Cloudflare_Deployment_v1.md for release commands. No code, database or live infrastructure was tested or changed by this document.

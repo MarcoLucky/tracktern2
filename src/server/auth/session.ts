@@ -5,9 +5,9 @@ import { createDatabase } from "@/lib/db";
 import type { AccountRole, IdentityDto } from "@/shared/api";
 import { RequestError } from "@/server/http";
 
-export const SESSION_COOKIE_NAME = "tracktern_session";
-export const SESSION_ISSUER = "tracktern";
-export const SESSION_AUDIENCE = "tracktern-web";
+export const SESSION_COOKIE_NAME = "ternskool_session";
+export const SESSION_ISSUER = "ternskool";
+export const SESSION_AUDIENCE = "ternskool-web";
 // A login and its signed cookie have a five-hour absolute lifetime.
 export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 5 * 60 * 60;
 

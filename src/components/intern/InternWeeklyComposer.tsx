@@ -101,7 +101,7 @@ function generatedPdfName(readiness: Readiness, fallback: string): string {
 }
 
 function generationJobStorageKey(weekStart: string): string {
-  return `tracktern-weekly-generation:${weekStart}`;
+  return `ternskool-weekly-generation:${weekStart}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

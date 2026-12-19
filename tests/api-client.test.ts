@@ -5,7 +5,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("same-origin API client", () => {
   it("sends cookies and CSRF header and returns success data", async () => {
-    vi.stubGlobal("window", { location: { origin: "https://tracktern.example" } });
+    vi.stubGlobal("window", { location: { origin: "https://ternskool.example" } });
     const fetchMock = vi.fn().mockResolvedValue(Response.json({
       success: true,
       data: { ok: true },
@@ -20,12 +20,12 @@ describe("same-origin API client", () => {
       meta: { pagination: { page: 1, pageSize: 10, total: 15, totalPages: 2 } },
     });
     expect(fetchMock.mock.calls[0][1].credentials).toBe("same-origin");
-    expect(fetchMock.mock.calls[0][1].headers.get("x-tracktern-request")).toBe("1");
+    expect(fetchMock.mock.calls[0][1].headers.get("x-ternskool-request")).toBe("1");
     await expect(apiRequest("https://other.example/api/v1/example")).rejects.toThrow("same-origin");
   });
 
   it("maps validation and network errors without displaying raw server failures", async () => {
-    vi.stubGlobal("window", { location: { origin: "https://tracktern.example" } });
+    vi.stubGlobal("window", { location: { origin: "https://ternskool.example" } });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
       success: false, requestId: "r2", error: { code: "VALIDATION_FAILED", message: "secret", fields: { email: "Invalid email" } },
     }, { status: 422 })).mockResolvedValueOnce(Response.json({

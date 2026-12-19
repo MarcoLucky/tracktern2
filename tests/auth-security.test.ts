@@ -331,7 +331,7 @@ describe("session, access control, and rate-limit foundations", () => {
   });
 
   it("maps Cloudflare rate-limit rejections to a safe 429 envelope", async () => {
-    const request = new Request("https://tracktern.example/api/v1/auth/login", {
+    const request = new Request("https://ternskool.example/api/v1/auth/login", {
       headers: { "cf-connecting-ip": "192.0.2.45", "x-request-id": "rate-limit-test" },
     });
     const scope = `login-test-${crypto.randomUUID()}`;
@@ -353,7 +353,7 @@ describe("session, access control, and rate-limit foundations", () => {
   });
 
   it("isolates authenticated rate limits for users behind the same IP", async () => {
-    const request = new Request("https://tracktern.example/api/v1/intern/attendance/time-in", {
+    const request = new Request("https://ternskool.example/api/v1/intern/attendance/time-in", {
       headers: { "cf-connecting-ip": "192.0.2.46" },
     });
     const scope = `attendance-test-${crypto.randomUUID()}`;

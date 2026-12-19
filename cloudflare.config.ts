@@ -12,9 +12,9 @@ function deploymentEnvironment(mode: string | undefined): DeploymentEnvironment 
 function environmentResources(environment: DeploymentEnvironment) {
   if (environment === "local") {
     return {
-      databaseName: "tracktern-local",
+      databaseName: "ternskool-local",
       databaseId: "00000000-0000-4000-8000-000000000001",
-      filesBucket: "tracktern-local-files",
+      filesBucket: "ternskool-local-files",
     };
   }
 
@@ -24,9 +24,9 @@ function environmentResources(environment: DeploymentEnvironment) {
     : "00000000-0000-4000-8000-000000000003";
 
   return {
-    databaseName: process.env[`${prefix}_D1_NAME`] ?? `tracktern-${environment}-replace-me`,
+    databaseName: process.env[`${prefix}_D1_NAME`] ?? `ternskool-${environment}-replace-me`,
     databaseId: process.env[`${prefix}_D1_ID`] ?? placeholderId,
-    filesBucket: process.env[`${prefix}_FILES_BUCKET`] ?? `tracktern-${environment}-replace-me`,
+    filesBucket: process.env[`${prefix}_FILES_BUCKET`] ?? `ternskool-${environment}-replace-me`,
   };
 }
 
@@ -55,7 +55,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     worker: defineWorker({
-      name: environment === "local" ? "tracktern-local" : `tracktern-${environment}`,
+      name: environment === "local" ? "ternskool-local" : `ternskool-${environment}`,
       entrypoint: "./src/worker.ts",
       compatibilityDate: "2026-11-13",
       compatibilityFlags: ["nodejs_compat"],

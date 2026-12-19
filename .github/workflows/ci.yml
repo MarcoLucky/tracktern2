@@ -1,4 +1,4 @@
-name: ternskool ci/cd
+name: TernSkool CI/CD
 
 on:
   push:
@@ -32,9 +32,9 @@ jobs:
       - run: npm ci
       - name: Verify fresh local D1 migrations and seed
         run: |
-          D1_PERSIST="$RUNNER_TEMP/tracktern-ci-d1"
-          npx wrangler d1 migrations apply tracktern-local --local --persist-to "$D1_PERSIST"
-          npx wrangler d1 execute tracktern-local --local --persist-to "$D1_PERSIST" --file=./scripts/seed-local.sql
+          D1_PERSIST="$RUNNER_TEMP/ternskool-ci-d1"
+          npx wrangler d1 migrations apply ternskool-local --local --persist-to "$D1_PERSIST"
+          npx wrangler d1 execute ternskool-local --local --persist-to "$D1_PERSIST" --file=./scripts/seed-local.sql
       - run: npm run cf-typegen
       - run: npm run typecheck
       - run: npm run lint

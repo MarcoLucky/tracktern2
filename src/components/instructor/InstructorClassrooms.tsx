@@ -251,7 +251,7 @@ export function InstructorClassrooms() {
       <Dialog
         open={dialogOpen}
         title="Create classroom"
-        description="Add the classroom details. TrackTern will generate its invitation code."
+        description="Add the classroom details. TernSkool will generate its invitation code."
         onClose={() => { if (!saving) setDialogOpen(false); }}
         actions={
           <>

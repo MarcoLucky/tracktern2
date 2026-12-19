@@ -5,7 +5,7 @@ description: Describe when to use this prompt
 
 <!-- Tip: Use /create-prompt in chat to generate content with agent assistance -->
 
-Act as a senior full-stack web developer working on TrackTern, an OJT Monitoring System.
+Act as a senior full-stack web developer working on TernSkool, an OJT Monitoring System.
 Project Technology Stack
 Frontend: Next.js
 Backend / Runtime: Cloudflare Workers

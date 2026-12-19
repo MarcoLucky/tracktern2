@@ -1,8 +1,8 @@
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
-###### **TRACKTERN / PRODUCT & ENGINEERING** 
+###### **TERNSKOOL / PRODUCT & ENGINEERING** 
 
 ### **System architecture v2.0** 
 
@@ -27,13 +27,13 @@ Complete retained baseline: v1.9 (including the v1.8 core blueprint and Admin A1
 
 S01 topology and load balancing • S02 data consistency • S03 indexing • S04 caching and CDN • S05 queues and report generation • S06 security and failure isolation • S07 capacity and observability • S08 release architecture • S09 implementation tasks and gates • S10 references. The v1.9 blueprint follows in full. 
 
-Companion file: TrackTern_Cloudflare_Deployment_v1.md. Infrastructure choices are proposed; account plan, exact bindings, adapter, workload and repository are unverified. No services have been provisioned or tested. 
+Companion file: TernSkool_Cloudflare_Deployment_v1.md. Infrastructure choices are proposed; account plan, exact bindings, adapter, workload and repository are unverified. No services have been provisioned or tested. 
 
 03 DEC 2026 • Infrastructure supplement 
 
 S01 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -67,7 +67,7 @@ Local/PR, staging and production are separate resource sets. Production traffic 
 
 S02 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -99,7 +99,7 @@ If indexed, bounded workloads still saturate the primary, measure per-classroom 
 
 S03 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -130,7 +130,7 @@ Use EXPLAIN QUERY PLAN with representative staging data; compare rows read/writt
 
 S04 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -152,7 +152,7 @@ Cache is disposable acceleration. Start with immutable asset CDN and query optim
 
 ###### **Cache-aside flow** 
 
-Authorize → build server-derived key (tracktern:prod:v2:projection:scope:revision) → GET with short timeout → on miss, bounded indexed query → SET with TTL/jitter → return as-of. After canonical commit, invalidate affected keys or bump projection namespace/version; outbox retry invalidation. Race-safe immutable version keys where strict freshness is needed; otherwise TTL bounds staleness. Prevent stampede using bounded coalescing or advisory short lease; never treat Redis locks as canonical transaction locks. 
+Authorize → build server-derived key (ternskool:prod:v2:projection:scope:revision) → GET with short timeout → on miss, bounded indexed query → SET with TTL/jitter → return as-of. After canonical commit, invalidate affected keys or bump projection namespace/version; outbox retry invalidation. Race-safe immutable version keys where strict freshness is needed; otherwise TTL bounds staleness. Prevent stampede using bounded coalescing or advisory short lease; never treat Redis locks as canonical transaction locks. 
 
 Redis failure: open a cache circuit, bypass for low-volume reads, throttle expensive dashboard refresh, return retryable error or clearly labeled safe stale projection under overload. Attendance and report submit do not depend on Redis. Cloudflare Cache API contents are local to a data center; do not rely on cache.delete for global invalidation. Verify public/private isolation, wrong-class access, revocation, cookies and cache poisoning in staging. 
 
@@ -160,7 +160,7 @@ Redis failure: open a cache circuit, bypass for low-volume reads, throttle expen
 
 S05 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -190,7 +190,7 @@ Reconcile stuck leases, duplicate delivery and queue publish/ack failures. Exter
 
 S06 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -220,7 +220,7 @@ A deployment incident is not permission to edit attendance or invent missing rep
 
 S07 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -254,7 +254,7 @@ Expose minimal liveness /api/health/live and bounded readiness /api/health/ready
 
 S08 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -286,7 +286,7 @@ Expand/contract: add nullable/defaulted fields/tables/indexes, deploy code compa
 
 S09 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -316,7 +316,7 @@ Required v1: managed edge/CDN, indexed D1, environment isolation, no-store priva
 
 S10 
 
-TRACKTERN / v2.0 
+TERNSKOOL / v2.0 
 
 SYSTEM ARCHITECTURE 
 
@@ -324,7 +324,7 @@ SYSTEM ARCHITECTURE
 
 ##### **References and precedence** 
 
-Project references: TrackTern_Architecture_v1.9.pdf (142 pages), v1.9 Schema, PRD, TDD and Complete Task Distribution. This revision adds infrastructure and release contracts without modifying product scope. Retained reference pages follow; conflicting older infrastructure instructions are superseded by S01–S09. Companion runbook gives implementation templates and commands. 
+Project references: TernSkool_Architecture_v1.9.pdf (142 pages), v1.9 Schema, PRD, TDD and Complete Task Distribution. This revision adds infrastructure and release contracts without modifying product scope. Retained reference pages follow; conflicting older infrastructure instructions are superseded by S01–S09. Companion runbook gives implementation templates and commands. 
 
 Workers runtime / limits — https://developers.cloudflare.com/workers/reference/how-workers-works/ Load balancing — https://developers.cloudflare.com/load-balancing/ D1 read replication — https://developers.cloudflare.com/d1/best-practices/read-replication/ 
 
@@ -348,11 +348,11 @@ Provider documentation reviewed 03 Dec 2026. Verify actual plan availability, ad
 
 S11 
 
-TRACKTERN   /   v1.9 
+TERNSKOOL   /   v1.9 
 
 SYSTEM ARCHITECTURE 
 
-###### **TRACKTERN / PRODUCT & ENGINEERING** 
+###### **TERNSKOOL / PRODUCT & ENGINEERING** 
 
 #### **System architecture** 
 
@@ -360,7 +360,7 @@ SYSTEM ARCHITECTURE
 
 Version 1.9 • 03 December 2026 • Implementation specification 
 
-Source baseline: TrackTern System Architecture Design v1.8 (28 Nov 2026 revision R1–R11 and original sections 1–17/appendices); Admin System Architecture A1.0 (28 Nov 2026, sections 1–10). Owner update dated 03 Dec 2026 overrides daily submission/review. Repository and live database were not provided. 
+Source baseline: TernSkool System Architecture Design v1.8 (28 Nov 2026 revision R1–R11 and original sections 1–17/appendices); Admin System Architecture A1.0 (28 Nov 2026, sections 1–10). Owner update dated 03 Dec 2026 overrides daily submission/review. Repository and live database were not provided. 
 
 Owner reports Pairs 16 and 17 completed. Pairs 01–15 are treated as prior sequence, not independently verified. Reuse existing code; confirm completion of 13-R1, 13-R2, 17-T and optional 08-R1. Apply only report revisions before Pair 18. Pairs 18–24 and ADM-01–13 are remaining/planned unless repository evidence proves otherwise. 
 
@@ -392,7 +392,7 @@ Generation is not submission. Server creates a private PDF and immutable generat
 
 1 
 
-TRACKTERN   /   v1.9 
+TERNSKOOL   /   v1.9 
 
 SYSTEM ARCHITECTURE 
 
@@ -440,7 +440,7 @@ Admin remains a separate operational portal in the same Next.js/Workers applicat
 
 2 
 
-TRACKTERN   /   v1.9 
+TERNSKOOL   /   v1.9 
 
 SYSTEM ARCHITECTURE 
 
@@ -478,7 +478,7 @@ Intern owns daily entries and drafts; Instructor owner or assigned VIEW_ONLY rev
 
 3 
 
-TRACKTERN   /   v1.9 
+TERNSKOOL   /   v1.9 
 
 SYSTEM ARCHITECTURE 
 
@@ -521,7 +521,7 @@ Retain 54 core issue definitions (24 original pairs plus 13-R1, 13-R2, 17-T). Re
 
 4 
 
-TRACKTERN   /   v1.9 
+TERNSKOOL   /   v1.9 
 
 SYSTEM ARCHITECTURE 
 
@@ -561,9 +561,9 @@ Retain v1.8 weekend and locked pin policy, accepted corrections, independent doc
 
 5 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
-###### **TRACKTERN** 
+###### **TERNSKOOL** 
 
 ## **SYSTEM ARCHITECTURE DESIGN** 
 
@@ -571,7 +571,7 @@ OJT Monitoring System | Daily Time Record | Accomplishment & Task Submission
 
 |**DOCUMENT**|**VALUE**|
 |---|---|
-|Project name|TrackTern|
+|Project name|TernSkool|
 |System type|OJT monitoring and classroom management|
 |User types|Intern and Instructor|
 |Frontend and backend|Next.js App Router (TypeScript recommended)|
@@ -585,11 +585,11 @@ OJT Monitoring System | Daily Time Record | Accomplishment & Task Submission
 
 **REVISION ISSUED 28 NOVEMBER 2026  |  READ R1-R11 FIRST** 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 1 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 1 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -630,7 +630,7 @@ R1
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -665,7 +665,7 @@ R2
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -679,7 +679,7 @@ Extend the existing Next.js modular monolith on Cloudflare Workers. No additiona
 |---|---|---|
 |Instructor: Interns tab, Classroom<br>Settings, two format editors|Existing classroom/attendance services +<br>policy evaluation, pin lock/reset, template<br>publication|D1: membership policy, location slots<br>and pins, attendance evidence, template<br>versions|
 |Intern: My Class location setup; DTR /<br>QDTR geolocation; report<br>preview/download|Shared attendance service -><br>membership, weekend and geofence<br>validation -> conditional D1 write|D1 canonical DTR, audit and report<br>records|
-|MapLibre GL JS + OpenFreeMap tiles;<br>browser Geolocation API|Authorized template render service -><br>allow-listed data binding -><br>Worker-compatible PDF adapter|Private R2 logos and generated PDFs;<br>public map tiles separate from<br>TrackTern data|
+|MapLibre GL JS + OpenFreeMap tiles;<br>browser Geolocation API|Authorized template render service -><br>allow-listed data binding -><br>Worker-compatible PDF adapter|Private R2 logos and generated PDFs;<br>public map tiles separate from<br>TernSkool data|
 
 
 
@@ -711,7 +711,7 @@ R3
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -771,7 +771,7 @@ R4
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -833,7 +833,7 @@ R5
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -893,7 +893,7 @@ R6
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -960,7 +960,7 @@ R7
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -992,7 +992,7 @@ R8
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -1027,7 +1027,7 @@ R9
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -1069,7 +1069,7 @@ R10
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  ARCHITECTURE REVISION 1.8** 
+**TERNSKOOL  /  ARCHITECTURE REVISION 1.8** 
 
 28 NOV 2026 
 
@@ -1108,13 +1108,13 @@ R11
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R1 (takes precedence)** 
 
 ###### Architecture position 
 
-TrackTern is designed as a modular monolith: one Next.js application with clearly separated UI, API, service, data-access, and integration layers. This keeps local development and deployment straightforward while preserving a structure that can grow. 
+TernSkool is designed as a modular monolith: one Next.js application with clearly separated UI, API, service, data-access, and integration layers. This keeps local development and deployment straightforward while preserving a structure that can grow. 
 
 ###### **Document guide** 
 
@@ -1138,15 +1138,15 @@ _How to use this document: treat Sections 2-17 and Appendices A-D as the impleme
 
 ###### **1. Executive summary** 
 
-TrackTern is a web-based On-the-Job Training (OJT) Monitoring System. It connects interns with instructors through class enrollment, daily attendance, daily accomplishment reporting, requirement submissions, progress tracking, announcements, and evaluation. 
+TernSkool is a web-based On-the-Job Training (OJT) Monitoring System. It connects interns with instructors through class enrollment, daily attendance, daily accomplishment reporting, requirement submissions, progress tracking, announcements, and evaluation. 
 
 The system is designed around Cloudflare D1 as the relational source of truth. A DTR entry establishes the date and actual time window worked. Daily accomplishment reports reference that DTR entry. Weekly reports consolidate daily reports for a defined week. Instructor review and approved DTR corrections are recorded with an audit trail. Next.js pages and API Route Handlers run in a Cloudflare Worker; private files are stored in Cloudflare R2. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 2 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 2 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R3 (takes precedence)** 
 
@@ -1177,11 +1177,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 3 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 3 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R2-R3 (takes precedence)** 
 
@@ -1194,7 +1194,7 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 ###### Scope note 
 
-Next.js is both the frontend and backend framework. TrackTern does not need a separate Express/Nest API server for the initial release. Keep the backend layers separate inside the Next.js repository. 
+Next.js is both the frontend and backend framework. TernSkool does not need a separate Express/Nest API server for the initial release. Keep the backend layers separate inside the Next.js repository. 
 
 ###### **2. Scope, requirements, and architecture decisions** 
 
@@ -1224,11 +1224,11 @@ Next.js is both the frontend and backend framework. TrackTern does not need a se
 
 - Offline attendance capture. A kiosk must have a reliable network and server clock to create a valid record. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 4 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 4 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **2.3 Decisions and assumptions to lock before coding** 
 
@@ -1241,11 +1241,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 5 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 5 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R2 (takes precedence)** 
 
@@ -1261,11 +1261,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 6 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 6 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**ID**|**DECISION**|**IMPLEMENTATION RULE /**<br>**REASON**|
 |---|---|---|
@@ -1280,17 +1280,17 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 The main product rules are one active classroom per intern, public Intern and Instructor self-registration with immediate account creation and no invitation/manual approval gate, and a second verification step for public QDTR. This blueprint uses these confirmed rules so implementation can proceed without conflicting ownership or access behavior. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 7 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 7 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R3 (takes precedence)** 
 
 ###### **3. System architecture overview** 
 
-###### TRACKTERN | CLOUDFLARE WORKERS + D1 ARCHITECTURE 
+###### TERNSKOOL | CLOUDFLARE WORKERS + D1 ARCHITECTURE 
 
 Next.js App Router served by a Cloudflare Worker; D1 is the relational source of truth. 
 
@@ -1315,11 +1315,11 @@ Use a modular monolith deployed to Cloudflare Workers. The Next.js application, 
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 8 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 8 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R3 (takes precedence)** 
 
@@ -1345,11 +1345,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **6.** The API returns a predictable JSON DTO and HTTP status. The frontend renders success/error state and refreshes only affected data. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 9 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 9 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R3 (takes precedence)** 
 
@@ -1361,7 +1361,7 @@ Naming recommendation: folders and route segments use lowercase kebab-case; Reac
 
 ###### **4. Roles, permissions, and ownership** 
 
-TrackTern has exactly two application user roles: INTERN and INSTRUCTOR. Public visitors can view public pages and the QDTR entry screen but are not a registered role. Role checks must run on the server for every protected operation. 
+TernSkool has exactly two application user roles: INTERN and INSTRUCTOR. Public visitors can view public pages and the QDTR entry screen but are not a registered role. Role checks must run on the server for every protected operation. 
 
 |**CAPABILITY**|**PUBLIC**|**INTERN**|**INSTRUCTOR**|
 |---|---|---|---|
@@ -1372,11 +1372,11 @@ TrackTern has exactly two application user roles: INTERN and INSTRUCTOR. Public 
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 10 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 10 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R3 (takes precedence)** 
 
@@ -1410,17 +1410,17 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Never trust a `userId`, `internId`, `instructorId`, `classroomId`, `renderedHours`, or role supplied by the browser for an authenticated operation. The only exception is the explicitly validated INTERN/INSTRUCTOR choice in the public registration request; after account creation, role is immutable and must be loaded from the authenticated account record. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 11 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 11 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R1 (takes precedence)** 
 
 ###### **5. Sequential development backlog** 
 
-Use this section as the source for creating GitHub issues. TrackTern is organized by complete feature workflows rather than a separate Shared/Public, Intern, or Instructor page module. Each feature pair contains one backend issue (BE-xx) followed immediately by its matching frontend integration issue (FE-xx). Backend contracts and data rules are implemented first; the frontend connects to those real contracts. The 24 pairs below produce 48 sequential issues. 
+Use this section as the source for creating GitHub issues. TernSkool is organized by complete feature workflows rather than a separate Shared/Public, Intern, or Instructor page module. Each feature pair contains one backend issue (BE-xx) followed immediately by its matching frontend integration issue (FE-xx). Backend contracts and data rules are implemented first; the frontend connects to those real contracts. The 24 pairs below produce 48 sequential issues. 
 
 ###### **5.1 Build order and issue use** 
 
@@ -1454,11 +1454,11 @@ Follow BE-01, FE-01, BE-02, FE-02, and continue in that exact order through BE-2
 
 - Handoff must list actual files, D1 migrations, Worker routes, API examples, commands/results, reused code, unresolved assumptions, and evidence for every Done When item. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 12 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 12 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R1, R4-R5 (takes precedence)** 
 
@@ -1467,7 +1467,7 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 |**PAIR**|**BACKEND ISSUE**|**FRONTEND ISSUE**|**FEATURE DELIVERABLE**|
 |---|---|---|---|
 |01|BE-01: Runnable<br>Cloudflare Worker<br>foundation|FE-01: Next.js application<br>shell and route groups|Runnable application and<br>Cloudflare Worker<br>foundation|
-|02|BE-02: D1 schema, Drizzle<br>configuration, and data-<br>access foundation|FE-02: TrackTern design<br>system and reusable UI<br>primitives|D1 schema foundation<br>and shared interface<br>primitives|
+|02|BE-02: D1 schema, Drizzle<br>configuration, and data-<br>access foundation|FE-02: TernSkool design<br>system and reusable UI<br>primitives|D1 schema foundation<br>and shared interface<br>primitives|
 |03|BE-03: Worker API<br>conventions, validation,<br>and security middleware|FE-03: Shared API client,<br>form handling, and<br>protected navigation rules|Shared API contracts and<br>security foundation|
 |04|BE-04: Intern/Instructor<br>registration and Intern ID<br>generation|FE-04: Public registration<br>experience for both<br>account types|Public account<br>registration and five-digit<br>Intern ID|
 |05|BE-05: Authentication,<br>session lifecycle, and<br>Google OAuth|FE-05: Login, Google sign-<br>in, and role-aware session<br>experience|Login, JWT sessions, and<br>Google OAuth|
@@ -1483,11 +1483,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 13 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 13 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R1, R6-R7 (takes precedence)** 
 
@@ -1510,11 +1510,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 Each pair is ordered backend first, then frontend. The detailed issue scopes below consolidate related pages into one workflow so the backlog does not repeat a frontend/backend specification for every individual screen. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 14 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 14 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 01 - Runnable application and Cloudflare Worker foundation** 
 
@@ -1526,7 +1526,7 @@ _Related architecture: 3, 9, 10, 13, Appendix C_
 
 ###### **_Summary_** 
 
-Establish a reproducible TrackTern runtime before feature work begins. The Worker must run the Next.js application and server-side Route Handlers with correctly isolated Cloudflare bindings and a verifiable health contract. 
+Establish a reproducible TernSkool runtime before feature work begins. The Worker must run the Next.js application and server-side Route Handlers with correctly isolated Cloudflare bindings and a verifiable health contract. 
 
 ###### **_Tasks_** 
 
@@ -1568,11 +1568,11 @@ Create the smallest usable application shell for the three access contexts: publ
 
 - Add root loading, error, not-found, and route fallback handling; unknown paths must not expose protected data. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 15 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 15 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Confirm the shell works at mobile and desktop widths and that navigation landmarks and focus order are usable by keyboard. 
 
@@ -1586,11 +1586,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** BE-01 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 16 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 16 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 02 - D1 schema foundation and shared interface primitives** 
 
@@ -1626,7 +1626,7 @@ Create the relational foundation that later features can extend. D1 is the sourc
 
 **Depends on:** BE-01 
 
-###### **004 FE-02 - TrackTern design system and reusable UI primitives** 
+###### **004 FE-02 - TernSkool design system and reusable UI primitives** 
 
 **Scope:** Global tokens, shared accessible form controls, cards, tables, dialogs, status labels, and feedback states. Standards: Frontend standards: Section 9; API contract and security: Sections 8, 10, and 11. Reuse the matching backend issue. 
 
@@ -1636,13 +1636,13 @@ Establish a small set of consistent interface primitives that can be reused by t
 
 ###### **_Tasks_** 
 
-- Set up Inter typography and the TrackTern color tokens: blue `#2563eb`, hover blue `#1d4ed8`, blue tint `#eff6ff`, slate text/borders, white/slate surfaces, and semantic status colors. 
+- Set up Inter typography and the TernSkool color tokens: blue `#2563eb`, hover blue `#1d4ed8`, blue tint `#eff6ff`, slate text/borders, white/slate surfaces, and semantic status colors. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 17 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 17 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Create only the required shared primitives: Button, Input, PasswordInput, FormField, Textarea, Card, StatusBadge, Dialog/ConfirmDialog, Toast/Alert, Table, Pagination, Skeleton, EmptyState, and ErrorState. 
 
@@ -1662,11 +1662,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 ###### **Depends on:** FE-01, BE-02 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 18 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 18 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 03 - Shared API contracts and security foundation** 
 
@@ -1722,11 +1722,11 @@ Connect the frontend to the common Worker API contract once so individual featur
 
 - Create small shared form helpers for field-level errors, form-level errors, pending submission, and duplicateclick prevention. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 19 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 19 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Define shared DTO types for identity, pagination, error responses, status values, and file metadata. Do not import server-only types or secrets into Client Components. 
 
@@ -1744,11 +1744,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-01, FE-02, BE-03 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 20 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 20 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 04 - Public account registration and five-digit Intern ID** 
 
@@ -1804,11 +1804,11 @@ Provide one clear public registration experience that lets the registrant choose
 
 - Submit only the fields allowed by the API contract; never submit an Intern ID, account status, permissions, or privileged flags. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 21 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 21 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Show field errors and safe server responses, prevent duplicate submits, and preserve non-sensitive values after recoverable validation errors. 
 
@@ -1826,11 +1826,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-02, FE-03, BE-04 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 22 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 22 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 05 - Login, JWT sessions, and Google OAuth** 
 
@@ -1886,11 +1886,11 @@ Connect the login screens to the real session API and route users according to t
 
 - Load the current-user DTO after login/refresh and route Interns to the Intern portal and Instructors to the Instructor portal. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 23 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 23 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Display the authenticated name and Intern ID where applicable in the shared protected layout; do not trust client cache as the authority for either value. 
 
@@ -1906,11 +1906,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-04, BE-05 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 24 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 24 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 06 - Email verification, Resend OTP, and password recovery** 
 
@@ -1970,11 +1970,11 @@ Create a simple guided recovery flow with separate request-code, verify-code, an
 
 - Build registration email-verification feedback and a resend action subject to the API cooldown. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 25 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 25 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Return users to login after successful verification/reset and show a clear recovery path after delivery or network errors. 
 
@@ -1988,11 +1988,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-03, FE-04, FE-05, BE-06 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 26 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 26 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 07 - Classroom creation, invitation codes, and Intern enrollment** 
 
@@ -2054,11 +2054,11 @@ Connect classroom creation and enrollment into one clear workflow. The Instructo
 
 - Use the real classroom APIs and refresh membership data after a successful join. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 27 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 27 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **_Done when_** 
 
@@ -2070,11 +2070,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - **Depends on:** FE-03, FE-04, BE-07 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 28 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 28 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R4-R6 (takes precedence)** 
 
@@ -2130,11 +2130,11 @@ Deliver the shared classroom context without treating every tab as a separate pr
 
 - Build the Intern classroom detail view with classroom information, adviser/instructor name and email, academic term, and target hours. Show an approved existing image or a neutral placeholder; connect image upload after Pair 10. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 29 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 29 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R4-R6 (takes precedence)** 
 
@@ -2156,11 +2156,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-07, BE-08 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 30 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 30 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 09 - Classroom announcements** 
 
@@ -2228,11 +2228,11 @@ Connect Instructor announcement management and Intern viewing as one classroom c
 
 - **Depends on:** FE-08, BE-09 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 31 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 31 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 10 - Private R2 file storage and reusable uploads** 
 
@@ -2288,11 +2288,11 @@ Provide one lightweight upload experience that can be reused by the feature work
 
 - Support multiple attachments where the feature requires them and display the uploaded file name, type, and status. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 32 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 32 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Use authenticated Worker download endpoints or short-lived authorized links; never render private R2 object keys as public URLs. 
 
@@ -2310,11 +2310,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-02, FE-03, BE-10 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 33 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 33 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 11 - Shared profiles and account settings** 
 
@@ -2376,11 +2376,11 @@ Connect the two account settings experiences to the shared account API while sho
 
 - Refresh the shared profile DTO and role navbar identity after a successful update. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 34 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 34 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **_Done when_** 
 
@@ -2392,11 +2392,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-05, FE-06, FE-10, BE-11 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 35 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 35 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 12 - Classroom requirements, templates, and Intern submissions** 
 
@@ -2452,11 +2452,11 @@ Build the requirement workflow once across its two roles. Instructors publish th
 
 - Build the Instructor submission table with Intern, Date, Time Submitted, Files, and status/feedback actions. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 36 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 36 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Build Intern requirement cards with title, deadline, instructions, template download, file submission, comment field, and submission status. 
 
@@ -2474,11 +2474,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - **Depends on:** FE-10, FE-07, FE-08, BE-12 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 37 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 37 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R4-R5 (takes precedence)** 
 
@@ -2538,11 +2538,11 @@ Connect the authenticated Intern and Instructor attendance views to the shared W
 
 - Build Intern attendance history columns: Date, Exact Time In, Exact Time Out, Rendered Hours, Status, and Correction. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 38 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 38 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R4-R5 (takes precedence)** 
 
@@ -2562,11 +2562,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 ###### **Depends on: FE-03, FE-07, BE-13** 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 39 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 39 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R5, R11 (takes precedence)** 
 
@@ -2614,7 +2614,7 @@ Standards: Frontend standards: Section 9; API contract and security: Sections 8,
 
 ###### **_Summary_** 
 
-Build the public entry experience for TrackTern. The landing page explains the system and provides clear entry points; QDTR presents the date/time and Intern verification interface without duplicating attendance logic. 
+Build the public entry experience for TernSkool. The landing page explains the system and provides clear entry points; QDTR presents the date/time and Intern verification interface without duplicating attendance logic. 
 
 ###### **_Tasks_** 
 
@@ -2626,11 +2626,11 @@ Build the public entry experience for TrackTern. The landing page explains the s
 
 - Show weather loading/error/fallback states without disabling the attendance flow when weather is unavailable. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 40 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 40 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R5, R11 (takes precedence)** 
 
@@ -2646,11 +2646,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on: FE-01, FE-02, FE-03, FE-13, BE-13, BE-14** 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 41 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 41 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R10-R11 (takes precedence)** 
 
@@ -2712,11 +2712,11 @@ Deliver the correction workflow across both roles without adding a separate atte
 
 - Display pending, approved, rejected, invalid, and no-request states; prevent repeated clicks while a decision is processing. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 42 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 42 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R10-R11 (takes precedence)** 
 
@@ -2732,11 +2732,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-13, BE-15 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 43 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 43 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R10-R11 (takes precedence)** 
 
@@ -2796,11 +2796,11 @@ Provide a calendar-driven report experience. An Intern can open only a date with
 
 - Provide Task Title, automatically selected DTR Entry/date, Task Description & Activities, attachments, and explicit submit/confirmation controls. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 44 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 44 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R10-R11 (takes precedence)** 
 
@@ -2818,11 +2818,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-10, FE-07, FE-13, BE-16 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 45 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 45 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R6-R7 (takes precedence)** 
 
@@ -2882,11 +2882,11 @@ Allow Interns to consolidate the week’s daily reports into one PDF and submit 
 
 - Build the Instructor view for weekly submissions, file access, approve/request-revision feedback, and history. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 46 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 46 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R6-R7 (takes precedence)** 
 
@@ -2902,11 +2902,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-10, FE-16, BE-17 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 47 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 47 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R6-R7 (takes precedence)** 
 
@@ -2966,11 +2966,11 @@ Connect the canonical progress calculation to the Intern Progress page and the I
 
 - Display the list of DTR records with the same columns and accepted correction status as the attendance history. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 48 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 48 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R6-R7 (takes precedence)** 
 
@@ -2990,11 +2990,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **Depends on:** FE-13, FE-15, FE-08, BE-18 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 49 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 49 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 19 - Intern and Instructor dashboards** 
 
@@ -3052,11 +3052,11 @@ Build the two dashboards as role-specific summaries of the existing workflows. D
 
 - Build the Managed Classrooms table with Classroom Name, Invitation Code, Target Hours, Academic Term, Interns Enrolled, and Actions. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 50 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 50 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Connect each card/table to the dashboard API and link actions to the relevant classroom, DTR, report, or requirement workflow. 
 
@@ -3072,11 +3072,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - **Depends on:** FE-08, FE-09, FE-12, FE-13, FE-16, FE-18, BE-19 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 51 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 51 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 20 - Grades and evaluation** 
 
@@ -3136,11 +3136,11 @@ Connect the evaluation workflow for both roles. Instructors see eligibility and 
 
 - Display below-target, pending, released, empty, error, and read-only states. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 52 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 52 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **_Done when_** 
 
@@ -3152,11 +3152,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - **Depends on:** FE-18, FE-08, BE-20 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 53 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 53 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 21 - Resend notifications, reminders, and scheduled jobs** 
 
@@ -3216,11 +3216,11 @@ Show relevant communication and reminder states within the dashboards and workfl
 
 - Handle stale notifications and failed delivery messaging without exposing recipient addresses or provider errors. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 54 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 54 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **_Done when_** 
 
@@ -3232,11 +3232,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - **Depends on:** FE-09, FE-12, FE-16, FE-17, FE-19, BE-21 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 55 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 55 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -3286,7 +3286,7 @@ Standards: Frontend standards: Section 9; API contract and security: Sections 8,
 
 ###### **_Summary_** 
 
-Expose only the history that each role is allowed to see. The UI should make status changes and review feedback understandable without creating a global Admin audit console, since TrackTern has no Admin role. 
+Expose only the history that each role is allowed to see. The UI should make status changes and review feedback understandable without creating a global Admin audit console, since TernSkool has no Admin role. 
 
 ###### **_Tasks_** 
 
@@ -3298,11 +3298,11 @@ Expose only the history that each role is allowed to see. The UI should make sta
 
 - Use clear status timelines/badges and confirmation dialogs for archive or irreversible user actions. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 56 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 56 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -3318,11 +3318,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - **Depends on:** FE-08, FE-09, FE-12, FE-15, FE-16, FE-17, FE-20, BE-22 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 57 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 57 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -3380,11 +3380,11 @@ Verify that the visible workflows correctly connect to backend contracts and rem
 
 - Test empty states: Intern with no classroom, classroom with no Interns, no DTR, no announcements, no requirements, no reports, and no evaluation. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 58 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 58 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -3406,11 +3406,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - **Depends on:** FE-01 through FE-22, BE-23 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 59 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 59 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Pair 24 - Staging, production deployment, monitoring, and handover** 
 
@@ -3466,11 +3466,11 @@ Confirm the released Next.js application presents the completed system correctly
 
 - Run post-deployment browser smoke tests for public landing, registration, login, QDTR, Intern dashboard/classroom, Instructor dashboard/classroom, attendance, reports, and evaluation. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 60 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 60 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R10 (takes precedence)** 
 
@@ -3520,11 +3520,11 @@ Intern ID implementation / Use TEXT, not INTEGER, for the five-digit intern code
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 61 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 61 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R10 (takes precedence)** 
 
@@ -3576,11 +3576,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 **5.** If eligible, server stores grade, remarks, evaluation content, instructor identity, timestamp, and audit event. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 62 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 62 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **7. Database architecture** 
 
@@ -3609,15 +3609,15 @@ Cloudflare D1 is the authoritative relational persistence layer. Use TEXT primar
 |users|id TEXT PK; first_name; last_name;<br>email; normalized_email TEXT<br>UNIQUE; password_hash nullable<br>for OAuth-only; role TEXT + CHECK;<br>email_verified_at; status; created_at;<br>updated_at|Shared identity. Role is INTERN or<br>INSTRUCTOR. Persist a trimmed<br>lowercase normalized_email and<br>enforce uniqueness in D1.|
 |intern_profiles|user_id PK/FK; intern_code TEXT<br>CHECK (5 digits) UNIQUE;<br>contact_number; company_name;<br>company_location; course;<br>profile_file_id FK nullable|Intern-only attributes and<br>immutable five-digit identifier.|
 |instructor_profiles|user_id PK/FK; contact_number;<br>profile_file_id FK nullable|Instructor-only profile fields. No<br>approval_status is needed because<br>Instructor self-registration is public<br>and immediate.|
-|oauth_accounts|id TEXT (UUID string) PK; user_id<br>FK; provider; provider_account_id;<br>provider_email; linked_at|Maps Google identity to a TrackTern<br>user; unique provider +<br>provider_account_id.|
+|oauth_accounts|id TEXT (UUID string) PK; user_id<br>FK; provider; provider_account_id;<br>provider_email; linked_at|Maps Google identity to a TernSkool<br>user; unique provider +<br>provider_account_id.|
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 63 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 63 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R8 (takes precedence)** 
 
@@ -3634,11 +3634,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 64 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 64 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R8 (takes precedence)** 
 
@@ -3655,11 +3655,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 65 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 65 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R8 (takes precedence)** 
 
@@ -3688,11 +3688,11 @@ users 1---1 intern_profiles users 1---1 instructor_profiles users 1---many auth_
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 66 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 66 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**ENTITY**|**CONSTRAINT / INDEX**|**WHY IT MATTERS**|
 |---|---|---|
@@ -3716,11 +3716,11 @@ Use JSON REST endpoints under `/api/v1`. Route Handlers are transport adapters: 
 
 Success { "data": { "id": "uuid", "status": "submitted" }, "meta": { "requestId": "req_..." } } Error { "error": { "code": "VALIDATION_ERROR", "message": "Please review the highlighted fields.", 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 67 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 67 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 "fieldErrors": { "email": ["Enter a valid email address."] } }, "meta": { "requestId": "req_..." } } 
 
@@ -3747,11 +3747,11 @@ Use stable error codes, not raw database/provider messages. Do not include stack
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 68 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 68 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R9 (takes precedence)** 
 
@@ -3774,11 +3774,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 ###### **8.3 QDTR and attendance endpoints** 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 69 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 69 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R9 (takes precedence)** 
 
@@ -3802,11 +3802,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 70 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 70 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R9 (takes precedence)** 
 
@@ -3834,11 +3834,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 71 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 71 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R9 (takes precedence)** 
 
@@ -3875,11 +3875,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Cache public weather data and static public content only; do not cache intern-specific or instructor-specific data in a shared cache. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 72 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 72 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **9. Frontend architecture and standards** 
 
@@ -3920,11 +3920,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Tables require loading, empty, error, pagination, and mobile overflow behavior. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 73 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 73 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R10 (takes precedence)** 
 
@@ -3961,11 +3961,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 74 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 74 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R10 (takes precedence)** 
 
@@ -4015,11 +4015,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Keep reviewed SQL migrations in source control. Generate with Drizzle Kit or Wrangler, inspect the SQL, and apply with Wrangler D1 migrations; never reset or push schema changes directly to production. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 75 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 75 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R10 (takes precedence)** 
 
@@ -4050,11 +4050,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 76 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 76 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**WORKFLOW**|**SERVER VALIDATION**|
 |---|---|
@@ -4089,11 +4089,11 @@ JWT is a signed session credential, not a replacement for authorization. Store i
 
 - All production traffic uses HTTPS. Use HSTS once the production domain is stable. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 77 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 77 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **11.2 Password and OTP rules** 
 
@@ -4137,11 +4137,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Do not use user-provided file names as storage paths. Store sanitized display names separately. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 78 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 78 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R10 (takes precedence)** 
 
@@ -4205,11 +4205,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Set lifecycle policies for temporary exports and abandoned upload intents. Retain submitted evidence according to school policy. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 79 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 79 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **12.4 Scheduled jobs and reminders** 
 
@@ -4237,11 +4237,11 @@ _Use Cloudflare Cron Triggers and a Worker scheduled() handler for reminders, em
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 80 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 80 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**ENVIRONMENT**|**PURPOSE**|**RULES**|
 |---|---|---|
@@ -4254,9 +4254,9 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 # App NODE_ENV= NEXT_PUBLIC_APP_URL= APP_TIMEZONE=Asia/Manila 
 
-# Cloudflare D1 (database is a Worker binding, not a connection URL) D1_DATABASE_NAME=tracktern-dev   # project metadata; D1 is attached as a Worker binding named DB # No DATABASE_URL or PostgreSQL connection pool is used by the Worker 
+# Cloudflare D1 (database is a Worker binding, not a connection URL) D1_DATABASE_NAME=ternskool-dev   # project metadata; D1 is attached as a Worker binding named DB # No DATABASE_URL or PostgreSQL connection pool is used by the Worker 
 
-# Auth / JWT AUTH_SECRET= JWT_ISSUER= JWT_AUDIENCE= GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= GOOGLE_CALLBACK_URL= # Resend RESEND_API_KEY= EMAIL_FROM= # Cloudflare R2 binding (configured in Worker project config; not exposed to browser) R2_BUCKET_NAME=tracktern-files-dev # R2 binding name, e.g. FILES; actual binding is injected by the Worker runtime # Use separate dev / staging / production buckets # No R2 access key is needed for in-Worker R2 binding operations # Use scoped S3 credentials only for a separate signed-URL integration, if adopted # Weather / Worker Cron Triggers WEATHER_API_BASE_URL= WEATHER_API_KEY=            # only if selected provider needs a key CRON_JOB_SECRET=              # only for any external webhook-triggered job; Cron Triggers use Worker scheduling # Optional caching / monitoring # Do not add Redis by default; use D1 for durable app records and optional Worker/KV caching only for non-sensitive data ERROR_TRACKING_DSN= 
+# Auth / JWT AUTH_SECRET= JWT_ISSUER= JWT_AUDIENCE= GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= GOOGLE_CALLBACK_URL= # Resend RESEND_API_KEY= EMAIL_FROM= # Cloudflare R2 binding (configured in Worker project config; not exposed to browser) R2_BUCKET_NAME=ternskool-files-dev # R2 binding name, e.g. FILES; actual binding is injected by the Worker runtime # Use separate dev / staging / production buckets # No R2 access key is needed for in-Worker R2 binding operations # Use scoped S3 credentials only for a separate signed-URL integration, if adopted # Weather / Worker Cron Triggers WEATHER_API_BASE_URL= WEATHER_API_KEY=            # only if selected provider needs a key CRON_JOB_SECRET=              # only for any external webhook-triggered job; Cron Triggers use Worker scheduling # Optional caching / monitoring # Do not add Redis by default; use D1 for durable app records and optional Worker/KV caching only for non-sensitive data ERROR_TRACKING_DSN= 
 
 Only variables prefixed with `NEXT_PUBLIC_` may be included in the browser bundle, and only when the value is intentionally public. Never prefix secrets with `NEXT_PUBLIC_`. 
 
@@ -4266,11 +4266,11 @@ Only variables prefixed with `NEXT_PUBLIC_` may be included in the browser bundl
 
 **2.** CI runs lint, type-check, unit tests, integration tests, and production build. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 81 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 81 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -4322,11 +4322,11 @@ The detailed implementation backlog is in Section 5. Complete each backend issue
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 82 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 82 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -4350,11 +4350,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 >  Unit tests: pure business rules, date/time helpers, validators, ID generator, progress calculation, report grouping, status transitions. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 83 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 83 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -4397,11 +4397,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 84 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 84 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R11 (takes precedence)** 
 
@@ -4464,11 +4464,11 @@ The architecture recommendations below follow the official framework/provider do
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 85 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 85 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**REFERENCE**<br>Next.js Authentication Guide|**URL**<br>https://nextjs.org/docs/app/guides/<br>authentication|**USED FOR**<br>Authentication, session<br>management, cookies,<br>authorization, DAL, and DTO<br>guidance.|
 |---|---|---|
@@ -4487,11 +4487,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 86 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 86 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**REFERENCE**|**URL**|**USED FOR**|
 |---|---|---|
@@ -4525,11 +4525,11 @@ _Note: Use the Cloudflare-recommended vinext path for new Next.js-on-Workers wor
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 87 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 87 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R1, R11 (takes precedence)** 
 
@@ -4552,11 +4552,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 88 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 88 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Appendix B. Suggested shared status enums** 
 
@@ -4575,11 +4575,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 89 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 89 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Appendix C. Cloudflare Workers + D1 implementation architecture** 
 
@@ -4617,11 +4617,11 @@ Recommended v1: deploy the Next.js application to a Cloudflare Worker. The Worke
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 90 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 90 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**AREA**|**SELECTED TECHNOLOGY**|**RULE**|
 |---|---|---|
@@ -4653,11 +4653,11 @@ D1 uses SQLite semantics. Keep the existing logical entities and relationships, 
 
 - Avoid PostgreSQL-only syntax and assumptions: UUID native type, TIMESTAMPTZ, JSONB, arrays, native enums, SERIAL, ILIKE, SELECT FOR UPDATE, and PostgreSQL row-level locking. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 91 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 91 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R2, R5, R10 (takes precedence)** 
 
@@ -4713,11 +4713,11 @@ Other critical operations should follow the same pattern:
 
 - Time-out: conditionally close only an OPEN record; calculate duration_minutes server-side; reject repeat timeout or invalid state; record an audit event in the same supported batch when applicable. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 92 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 92 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Correction approval: conditionally transition a PENDING request; preserve original/requested values; update the effective attendance values and add audit metadata as one D1 batch. 
 
@@ -4763,11 +4763,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Use the Worker to complete Google OAuth Authorization Code flow and verify state/nonce. Link by provider subject, not email alone; prevent a Google sign-in from changing INTERN/INSTRUCTOR role. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 93 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 93 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 - Keep AUTH_SECRET, OTP_HMAC_SECRET, GOOGLE_CLIENT_SECRET, RESEND_API_KEY, and any webhook secret in Cloudflare Worker secrets. Public app URL, app timezone, and feature flags may be non-secret variables. 
 
@@ -4779,7 +4779,7 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 A Cloudflare Worker project configuration should declare its compatibility date, D1 binding, R2 binding, and Cron Triggers. Example shape (replace identifiers and schedules with the actual environment-specific values): 
 
-// Illustrative Wrangler JSONC shape for a dedicated Worker configuration { "name": "tracktern-app", "compatibility_date": "YYYY-MM-DD", "d1_databases": [{ "binding": "DB", "database_name": "tracktern-production", "database_id": "<production-d1-id>", "migrations_dir": "migrations" }], "r2_buckets": [{ "binding": "FILES", "bucket_name": "tracktern-files-production" }], "triggers": { "crons": ["0 1 * * *"] } } 
+// Illustrative Wrangler JSONC shape for a dedicated Worker configuration { "name": "ternskool-app", "compatibility_date": "YYYY-MM-DD", "d1_databases": [{ "binding": "DB", "database_name": "ternskool-production", "database_id": "<production-d1-id>", "migrations_dir": "migrations" }], "r2_buckets": [{ "binding": "FILES", "bucket_name": "ternskool-files-production" }], "triggers": { "crons": ["0 1 * * *"] } } 
 
 For a vinext project, use the project configuration and CLI generated by `vinext init`; do not blindly copy a Wrangleronly setup if the adapter manages configuration through `cloudflare.config.ts`. Keep the conceptual bindings and environment separation unchanged. 
 
@@ -4795,15 +4795,15 @@ For a vinext project, use the project configuration and CLI generated by `vinext
 
 Illustrative D1 setup and migration commands (run with the Cloudflare account and database name for the target environment): 
 
-npx wrangler d1 create tracktern-dev npx drizzle-kit generate npx wrangler d1 migrations apply tracktern-dev --local npx wrangler d1 migrations apply tracktern-staging --remote npx wrangler d1 migrations apply tracktern-production --remote Illustrative Drizzle Kit generation configuration: 
+npx wrangler d1 create ternskool-dev npx drizzle-kit generate npx wrangler d1 migrations apply ternskool-dev --local npx wrangler d1 migrations apply ternskool-staging --remote npx wrangler d1 migrations apply ternskool-production --remote Illustrative Drizzle Kit generation configuration: 
 
 import { defineConfig } from 'drizzle-kit'; export default defineConfig({ 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 94 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 94 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 schema: './src/db/schema.ts', out: './migrations', dialect: 'sqlite', }); 
 
@@ -4813,7 +4813,7 @@ Cloudflare’s current documentation recommends vinext as the default path for n
 
 - Task 2 proof-of-concept: create a small branch with the proposed Next.js App Router structure and run `npx vinext check` before building the full portal. 
 
-- Verify the exact features TrackTern needs: Server Components, dynamic App Router pages, Route Handlers, cookies/headers, Google OAuth callback, JWT signing/verification, Resend fetch calls, D1 binding access, R2 upload/download streaming, and PDF generation. 
+- Verify the exact features TernSkool needs: Server Components, dynamic App Router pages, Route Handlers, cookies/headers, Google OAuth callback, JWT signing/verification, Resend fetch calls, D1 binding access, R2 upload/download streaming, and PDF generation. 
 
 - Test the actual intern/instructor protected layout, a D1 read/write route, a secure cookie round trip, and a small PDF streamed/stored in R2. 
 
@@ -4834,11 +4834,11 @@ Cloudflare’s current documentation recommends vinext as the default path for n
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 95 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 95 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R1, R11 (takes precedence)** 
 
@@ -4858,11 +4858,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 96 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 96 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 **V1.7 BASELINE  |  V1.8 AMENDMENT: R1, R11 (takes precedence)** 
 
@@ -4890,15 +4890,15 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 - Document data retention, staff access, export, and deletion procedures for intern records and uploaded OJT evidence before production use. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 97 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 97 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **Appendix D. Registration Rules, Security Layers, and Public/Cross-Role Issue References** 
 
-This appendix complements Sections 4, 5, 8, 10, 11, and 12 and the sequential feature backlog in Section 5. Where older wording conflicts with this appendix, the rules below take precedence. TrackTern has two publicly selectable account types: Intern and Instructor. Instructor accounts are created immediately after successful registration validation; there is no invitation, proof code, or manual approval gate. 
+This appendix complements Sections 4, 5, 8, 10, 11, and 12 and the sequential feature backlog in Section 5. Where older wording conflicts with this appendix, the rules below take precedence. TernSkool has two publicly selectable account types: Intern and Instructor. Instructor accounts are created immediately after successful registration validation; there is no invitation, proof code, or manual approval gate. 
 
 ###### **D.1 Final registration and role model** 
 
@@ -4927,11 +4927,11 @@ Security is enforced in multiple layers. Client-side checks improve usability on
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 98 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 98 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 |**SECURITY LAYER**|**REQUIRED CONTROLS**<br>|**DONE WHEN / VERIFICATION**|
 |---|---|---|
@@ -4943,11 +4943,11 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 99 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 99 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **D.3 Mandatory security verification checklist** 
 
@@ -5007,11 +5007,11 @@ Public and cross-role capabilities are delivered as part of the relevant feature
 
 - BE-05 / FE-05 - Email/password login, JWT cookie sessions, Google OAuth, and role-aware routing. 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 100 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 100 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN  /  SYSTEM ARCHITECTURE DESIGN** 
+**TERNSKOOL  /  SYSTEM ARCHITECTURE DESIGN** 
 
 ###### **V1.7 BASELINE  |  V1.8 AMENDMENT: R1, R2, R11 (takes precedence)** 
 
@@ -5049,15 +5049,15 @@ CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence
 
 _<u>Workers Rate Limiting API</u> |_ _<u>R2 local development</u> |_ _<u>R2 Workers API</u> |_ _<u>R2 presigned URLs</u> |_ _<u>Workers best practices</u> |_ _<u>Worker environment variables</u> |_ _<u>D1 local development</u> |_ _<u>D1 migrations</u> |_ _<u>Next.js on Cloudflare / vinext</u>_ 
 
-TRACKTERN  |  Technical blueprint  |  15 November 2026  |  Page 101 
+TERNSKOOL  |  Technical blueprint  |  15 November 2026  |  Page 101 
 
 CORE v1.8 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
-# **TrackTern** 
+# **TernSkool** 
 
 #### **Admin Portal — System Architecture Design** 
 
@@ -5067,10 +5067,10 @@ System monitoring | Technical support | Operational security
 
 |**Document**|**Value**|
 |---|---|
-|Project|TrackTern OJT Monitoring System|
+|Project|TernSkool OJT Monitoring System|
 |Scope|System Administrator (ADMIN) only; support entry points<br>for Interns and Instructors|
 |Development start|After the core Intern and Instructor workflows are<br>completed and verified|
-|Architecture baseline|TrackTern v1.8 and the separate Pair 08-R1 co-instructor<br>task, if implemented|
+|Architecture baseline|TernSkool v1.8 and the separate Pair 08-R1 co-instructor<br>task, if implemented|
 |Deployment model|Separate Admin portal within the existing Next.js /<br>Cloudflare Workers modular monolith|
 |Data and integrations|D1, Drizzle ORM, private R2, Resend, existing audit and<br>authentication foundation|
 |Backlog|13 Admin feature pairs; 26 backend/frontend issues with<br>stable IDs|
@@ -5090,7 +5090,7 @@ Page 1 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5126,7 +5126,7 @@ Page 2 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5168,7 +5168,7 @@ Page 3 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5208,7 +5208,7 @@ Page 4 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5254,7 +5254,7 @@ Page 5 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5292,7 +5292,7 @@ Page 6 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5334,7 +5334,7 @@ Page 7 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5378,13 +5378,13 @@ Page 8 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
 ###### **7. Frontend design and navigation** 
 
-Use TrackTern’s existing design tokens, Inter typography, shared components and responsive conventions. Use the current project brand token (the existing standards specify `#004798` ), not a new palette. Admin shell is visually consistent but unmistakably labeled TrackTern Admin. 
+Use TernSkool’s existing design tokens, Inter typography, shared components and responsive conventions. Use the current project brand token (the existing standards specify `#004798` ), not a new palette. Admin shell is visually consistent but unmistakably labeled TernSkool Admin. 
 
 |**Screen**|**Main content and actions**|
 |---|---|
@@ -5416,7 +5416,7 @@ Page 9 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5444,7 +5444,7 @@ Page 10 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5482,7 +5482,7 @@ Page 11 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5528,7 +5528,7 @@ Page 12 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5570,7 +5570,7 @@ Page 13 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5612,7 +5612,7 @@ Page 14 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5662,7 +5662,7 @@ Page 15 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5710,7 +5710,7 @@ Page 16 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5754,7 +5754,7 @@ Page 17 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5804,7 +5804,7 @@ Page 18 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5858,7 +5858,7 @@ Standalone implementation blueprint · 28 November 2026
 
 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5906,7 +5906,7 @@ Page 20 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5948,7 +5948,7 @@ Page 21 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -5998,7 +5998,7 @@ Page 22 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -6050,7 +6050,7 @@ Standalone implementation blueprint · 28 November 2026
 
 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 
@@ -6096,7 +6096,7 @@ Page 24 of 25
 
 Standalone implementation blueprint · 28 November 2026 ADMIN A1.0 REFERENCE | v1.9 normative supplement takes precedence 
 
-**TRACKTERN / ADMIN PORTAL** 
+**TERNSKOOL / ADMIN PORTAL** 
 
 ARCHITECTURE A1.0 
 

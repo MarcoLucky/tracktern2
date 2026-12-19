@@ -29,18 +29,18 @@ function hex(bytes: Uint8Array): string {
 // Derivation lets the outbox retry without persisting an OTP or reversible ciphertext.
 export async function deriveCode(environment: ChallengeEnvironment, id: string): Promise<string> {
   for (let counter = 0; ; counter++) {
-    const bytes = await sign(environment, `tracktern:otp:derive:${id}:${counter}`);
+    const bytes = await sign(environment, `ternskool:otp:derive:${id}:${counter}`);
     const value = new DataView(bytes.buffer).getUint32(0);
     if (value < 4_200_000_000) return String(value % 100_000_000).padStart(8, "0");
   }
 }
 
 export async function codeHash(environment: ChallengeEnvironment, id: string, purpose: ChallengePurpose, email: string, code: string) {
-  return hex(await sign(environment, JSON.stringify(["tracktern:otp:verify", id, purpose, email, code])));
+  return hex(await sign(environment, JSON.stringify(["ternskool:otp:verify", id, purpose, email, code])));
 }
 
 export async function registrationEmailKey(environment: ChallengeEnvironment, email: string): Promise<string> {
-  return `registration:${hex(await sign(environment, `tracktern:registration:email:${normalizeEmail(email)}`))}`;
+  return `registration:${hex(await sign(environment, `ternskool:registration:email:${normalizeEmail(email)}`))}`;
 }
 
 export async function createChallenge(

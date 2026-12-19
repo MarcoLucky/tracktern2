@@ -1,14 +1,14 @@
-# TrackTern — Deploy v1 and configure CI/CD, step by step
+# TernSkool — Deploy v1 and configure CI/CD, step by step
 
 **Guide revision:** 1.2 | **Application:** v1.0.0 | **Architecture:** v2.0 | **Date:** 3 December 2026
 
-This walkthrough is the operational entry point to the retained technical runbook in Part II. It uses the existing TrackTern repository, Next.js on Cloudflare Workers, D1/Drizzle, private R2, Resend and Google OAuth. Do not create a new Next.js project or deploy a static Pages export. It assumes a Windows developer using VS Code/PowerShell, a private GitHub repository, and a first release of the core Intern/Instructor application. Admin remains off until its independent release gates pass, unless you explicitly decide to include and test it in v1.
+This walkthrough is the operational entry point to the retained technical runbook in Part II. It uses the existing TernSkool repository, Next.js on Cloudflare Workers, D1/Drizzle, private R2, Resend and Google OAuth. Do not create a new Next.js project or deploy a static Pages export. It assumes a Windows developer using VS Code/PowerShell, a private GitHub repository, and a first release of the core Intern/Instructor application. Admin remains off until its independent release gates pass, unless you explicitly decide to include and test it in v1.
 
 **Important:** The exact repository, package manager, adapter, account plan, domain, and live bindings were not supplied. Commands use npm and example names; verify them against your actual project. Dashboard paths are based on official documentation, not direct access to your dashboard. Cloudflare has introduced a Worker **Domains** tab; older layouts may still show **Settings > Domains & Routes**. If a button is missing, consult the linked official documentation rather than choosing an unrelated product. No live infrastructure has been created or changed.
 
 ## Part 0 — Copy-ready code and configuration (new in v1.2)
 
-**Read this before Part I.** This is the code companion for the same deployment procedure, not a new project or a replacement for TrackTern's business logic. Use the file paths shown above each block. If you already have a file, merge the changes rather than replacing working authentication, database, middleware, adapter, or test code. This part supersedes older illustrative script signatures and workflow examples in Parts I–II. Install **only one** GitHub workflow (0.9 below); the older optional production workflow is retained for reference only and must not be enabled with this starter.
+**Read this before Part I.** This is the code companion for the same deployment procedure, not a new project or a replacement for TernSkool's business logic. Use the file paths shown above each block. If you already have a file, merge the changes rather than replacing working authentication, database, middleware, adapter, or test code. This part supersedes older illustrative script signatures and workflow examples in Parts I–II. Install **only one** GitHub workflow (0.9 below); the older optional production workflow is retained for reference only and must not be enabled with this starter.
 
 The copy-ready examples assume npm, a `src/app` Next.js layout, `wrangler.jsonc`, and an already working **OpenNext** adapter. The architecture also permits vinext; if your existing repo uses vinext, preserve it and replace only the adapter-specific build/deploy/upload and binding-access code with the tested equivalents. Do not install both. Exact dependency versions, bindings, runtime secret names, routes, schema, fixtures and existing test configuration must be checked in your actual repository. All placeholders deliberately fail or must be replaced. Do not run remote commands until the named target is confirmed. The scripts below are starter code; passing their checks does not prove business correctness, account authorization, or zero downtime.
 
@@ -17,8 +17,8 @@ The copy-ready examples assume npm, a `src/app` Next.js layout, `wrangler.jsonc`
 Open your project root, right-click in Explorer > **New Folder** or **New File**, and use these paths. Existing files take precedence where a merge is indicated.
 
 ```text
-TrackTern/
-  .github/workflows/tracktern-ci.yml
+TernSkool/
+  .github/workflows/ternskool-ci.yml
   .gitignore
   .nvmrc
   package.json
@@ -105,7 +105,7 @@ Use the following **baseline template** for OpenNext. Merge it into the actual w
 ```jsonc
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tracktern-local",
+  "name": "ternskool-local",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-03", // replace with actual tested date
   "compatibility_flags": ["nodejs_compat"],
@@ -115,7 +115,7 @@ Use the following **baseline template** for OpenNext. Merge it into the actual w
   "preview_urls": false,
   "env": {
     "staging": {
-      "name": "tracktern-staging",
+      "name": "ternskool-staging",
       "account_id": "REPLACE_STAGING_ACCOUNT_ID",
       "workers_dev": false,
       "preview_urls": false,
@@ -127,28 +127,28 @@ Use the following **baseline template** for OpenNext. Merge it into the actual w
         "ADMIN_ENABLED": "false"
       },
       "d1_databases": [{
-        "binding": "DB", "database_name": "tracktern-staging-db",
+        "binding": "DB", "database_name": "ternskool-staging-db",
         "database_id": "REPLACE_STAGING_D1_UUID", "migrations_dir": "migrations"
       }],
-      "r2_buckets": [{"binding": "FILES", "bucket_name": "tracktern-staging-files"}]
+      "r2_buckets": [{"binding": "FILES", "bucket_name": "ternskool-staging-files"}]
     },
     "production": {
-      "name": "tracktern-production",
+      "name": "ternskool-production",
       "account_id": "REPLACE_PRODUCTION_ACCOUNT_ID",
       "workers_dev": false,
       "preview_urls": false,
       "routes": [],
       "vars": {
         "APP_ENV": "production",
-        "APP_URL": "https://tracktern.example.com",
+        "APP_URL": "https://ternskool.example.com",
         "APP_TIMEZONE": "Asia/Manila",
         "ADMIN_ENABLED": "false"
       },
       "d1_databases": [{
-        "binding": "DB", "database_name": "tracktern-production-db",
+        "binding": "DB", "database_name": "ternskool-production-db",
         "database_id": "REPLACE_PRODUCTION_D1_UUID", "migrations_dir": "migrations"
       }],
-      "r2_buckets": [{"binding": "FILES", "bucket_name": "tracktern-production-files"}]
+      "r2_buckets": [{"binding": "FILES", "bucket_name": "ternskool-production-files"}]
     }
   }
 }
@@ -184,20 +184,20 @@ Paste the hash in `configSha256`. Use actual IDs and hostnames; change `routesEn
   "configSha256": "REPLACE_WITH_REVIEWED_64_CHARACTER_HASH",
   "staging": {
     "accountId": "REPLACE_STAGING_ACCOUNT_ID",
-    "worker": "tracktern-staging",
+    "worker": "ternskool-staging",
     "databaseId": "REPLACE_STAGING_D1_UUID",
-    "databaseName": "tracktern-staging-db",
-    "bucket": "tracktern-staging-files",
+    "databaseName": "ternskool-staging-db",
+    "bucket": "ternskool-staging-files",
     "origin": "https://staging.example.com",
     "routesEnabled": false
   },
   "production": {
     "accountId": "REPLACE_PRODUCTION_ACCOUNT_ID",
-    "worker": "tracktern-production",
+    "worker": "ternskool-production",
     "databaseId": "REPLACE_PRODUCTION_D1_UUID",
-    "databaseName": "tracktern-production-db",
-    "bucket": "tracktern-production-files",
-    "origin": "https://tracktern.example.com",
+    "databaseName": "ternskool-production-db",
+    "bucket": "ternskool-production-files",
+    "origin": "https://ternskool.example.com",
     "routesEnabled": false
   }
 }
@@ -315,7 +315,7 @@ Use [OpenNext bindings](https://opennext.js.org/cloudflare/bindings) for your ve
 
 ### 0.6 `scripts/release/smoke.mjs` — exact SHA, cache and unauthorized access checks
 
-This is a runnable **read-only smoke test**, not a substitute for the TrackTern TDD's authenticated scenario suite. It refuses unexpected hostnames and redirects (including redirects to an Access login page). Use a dedicated staging Access service token for automation. For production, only use an approved direct public hostname or approved launch Access service token; no real student accounts or mutating calls. The final API path is from Schema v2.0 and must match your actual implementation. A 401/403 response should come from the app, not Cloudflare Access; confirm the expected API error envelope manually and extend assertion to match the existing exact error code.
+This is a runnable **read-only smoke test**, not a substitute for the TernSkool TDD's authenticated scenario suite. It refuses unexpected hostnames and redirects (including redirects to an Access login page). Use a dedicated staging Access service token for automation. For production, only use an approved direct public hostname or approved launch Access service token; no real student accounts or mutating calls. The final API path is from Schema v2.0 and must match your actual implementation. A 401/403 response should come from the app, not Cloudflare Access; confirm the expected API error envelope manually and extend assertion to match the existing exact error code.
 
 ```js
 import { readFileSync } from 'node:fs';
@@ -473,14 +473,14 @@ Merge these entries under the existing `scripts` object. Retain your existing `b
 
 For example, if your repo actually uses Vitest and Playwright with distinct suites, commands might be `vitest run --config vitest.unit.config.ts`, `vitest run --config vitest.integration.config.ts`, and `playwright test --config playwright.staging.config.ts`. These files/runners are **not known to exist**. Use the real configs; Workers/D1 integration must actually exercise a Workers-compatible runtime. For authenticated staging tests pass the actual approved test credentials and Access headers via the test runner; never run the full mutating suite on production. The code above provides a complete infrastructure smoke test, not a fabricated full academic test suite.
 
-### 0.9 `.github/workflows/tracktern-ci.yml` — automatic CI and staging only
+### 0.9 `.github/workflows/ternskool-ci.yml` — automatic CI and staging only
 
-In GitHub > TrackTern > Settings > Environments > staging, add **environment secrets** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, and any existing approved synthetic test credentials (example `STAGING_TEST_TOKEN` only if your actual tests use it). Add environment variable `BASE_URL`. In repository Settings > Secrets and variables > Actions > Variables add `STAGING_DEPLOY_ENABLED` = `false`; enable only after hard credential isolation, domain, Access, scripts and tests are verified. No production secrets in GitHub. If GitHub plan does not support environment gates/secrets, keep automatic staging disabled or use strictly isolated repo-level staging secrets with verified workflow trust. If staging and production share an account, the supplied guard intentionally blocks automatic staging; keep CI and manual staging instead, or provision separate accounts.
+In GitHub > TernSkool > Settings > Environments > staging, add **environment secrets** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, and any existing approved synthetic test credentials (example `STAGING_TEST_TOKEN` only if your actual tests use it). Add environment variable `BASE_URL`. In repository Settings > Secrets and variables > Actions > Variables add `STAGING_DEPLOY_ENABLED` = `false`; enable only after hard credential isolation, domain, Access, scripts and tests are verified. No production secrets in GitHub. If GitHub plan does not support environment gates/secrets, keep automatic staging disabled or use strictly isolated repo-level staging secrets with verified workflow trust. If staging and production share an account, the supplied guard intentionally blocks automatic staging; keep CI and manual staging instead, or provision separate accounts.
 
 The pinned action references below are example versions, **not** an assertion they are the latest or have been security-audited. Verify each SHA against the official action release and review any security update before enabling; upgrade pins and rerun CI together. The workflow builds twice from the same tested source SHA and pinned lockfile; use environment-neutral builds, or independently test differing public build inputs. No production job or untrusted PR secret access. The staging job re-checks `main` with the GitHub API rather than relying on persisted checkout credentials. Its migration command only runs against the isolated staging database. The environment secret must not have any production access.
 
 ```yaml
-name: TrackTern CI and staging
+name: TernSkool CI and staging
 on:
   pull_request:
     branches: [main]
@@ -515,7 +515,7 @@ jobs:
     timeout-minutes: 45
     environment: staging
     concurrency:
-      group: tracktern-staging
+      group: ternskool-staging
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -658,11 +658,11 @@ npx wrangler versions deploy "${new}@100%" --env production
 If version skew is not proven, do not mix versions. Prefer a tested compatible 100% promotion with new feature server-disabled and pilot flags later. Cloudflare's [gradual deployment](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/) and [asset skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/) rules apply. During mixed traffic observe version-specific logs/metrics, not a random strict SHA smoke. After 100% and stabilization, run read-only smoke with production URL and expected approved SHA. Check the TDD release checklist. Tag only after success:
 
 ```powershell
-$env:BASE_URL = 'https://tracktern.YOUR-REAL-DOMAIN'
+$env:BASE_URL = 'https://ternskool.YOUR-REAL-DOMAIN'
 $env:EXPECTED_SHA = $approved
 npm run smoke:production
 # Use unique actual release version and verify target before tagging:
-git tag -a v1.0.0 $approved -m 'TrackTern v1.0.0'
+git tag -a v1.0.0 $approved -m 'TernSkool v1.0.0'
 git push origin v1.0.0
 ```
 
@@ -710,14 +710,14 @@ CI = automated tests/build. CD = repeatable deployment. Production uses its own 
 | Environment | Worker | D1 | R2 | Example hostname |
 |---|---|---|---|---|
 | Local | local runtime | emulator | emulator | localhost |
-| Staging | tracktern-staging | tracktern-staging-db | tracktern-staging-files | staging.example.com |
-| Production | tracktern-production | tracktern-production-db | tracktern-production-files | tracktern.example.com |
+| Staging | ternskool-staging | ternskool-staging-db | ternskool-staging-files | staging.example.com |
+| Production | ternskool-production | ternskool-production-db | ternskool-production-files | ternskool.example.com |
 
 Replace `example.com` with a domain you own. You can use a protected workers.dev URL for staging if you lack a domain; set the app URL and OAuth callback accordingly and do not accidentally open version URLs. For the production public application, a custom domain is recommended, not a prerequisite for Workers. If production already exists, do not create a replacement Worker/database: inventory and use the actual existing resources, and follow the upgrade procedure instead of the first-release bootstrap.
 
 ### 1. VS Code — confirm your app is deployable first
 
-1. Open VS Code > **File > Open Folder** > select your existing TrackTern project (the folder containing `package.json`).
+1. Open VS Code > **File > Open Folder** > select your existing TernSkool project (the folder containing `package.json`).
 2. Open **Terminal > New Terminal**. Select PowerShell or Git Bash. Run these read-only checks:
 
 ```powershell
@@ -739,7 +739,7 @@ npm run
 
 ### 2. GitHub — prepare the existing repository
 
-Open [GitHub](https://github.com/) and sign in. If TrackTern already has a remote repository, keep it. Otherwise, click **+ > New repository**, enter `TrackTern`, select **Private**, leave initialization unchecked for an existing local Git project, and click **Create repository**. Copy its HTTPS/SSH URL. Do not create a second remote if `origin` exists.
+Open [GitHub](https://github.com/) and sign in. If TernSkool already has a remote repository, keep it. Otherwise, click **+ > New repository**, enter `TernSkool`, select **Private**, leave initialization unchecked for an existing local Git project, and click **Create repository**. Copy its HTTPS/SSH URL. Do not create a second remote if `origin` exists.
 
 For a genuinely uninitialized/unconnected local project only, after reviewing `.gitignore`:
 
@@ -747,9 +747,9 @@ For a genuinely uninitialized/unconnected local project only, after reviewing `.
 git init
 git add .
 git diff --cached
-git commit -m "Prepare TrackTern for v1 release"
+git commit -m "Prepare TernSkool for v1 release"
 git branch -M main
-git remote add origin https://github.com/YOUR-ACCOUNT/TrackTern.git
+git remote add origin https://github.com/YOUR-ACCOUNT/TernSkool.git
 git push -u origin main
 ```
 
@@ -761,9 +761,9 @@ Open [Cloudflare Dashboard](https://dash.cloudflare.com/). Select your intended 
 
 **3A. Domain (recommended):** Account home > **Domains** (or Websites) > **Add a domain / Onboard domain**. Enter the real domain, choose the appropriate plan, review existing DNS records (especially mail), and follow the nameserver instructions at your registrar if required. Wait until Cloudflare reports the zone active. Do not overwrite a working school domain or change nameservers without its owner's approval. See [domain onboarding](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/).
 
-**3B. D1:** Account sidebar > **D1 SQL Database** (under Storage & databases or equivalent) > **Create database**. Enter `tracktern-staging-db`, create it, open it and copy its UUID from its details or the binding instructions. Repeat for `tracktern-production-db` only if not already present. Record each database ID independently in a restricted deployment inventory. Leave Console alone; do not manually paste a schema or run development seeds.
+**3B. D1:** Account sidebar > **D1 SQL Database** (under Storage & databases or equivalent) > **Create database**. Enter `ternskool-staging-db`, create it, open it and copy its UUID from its details or the binding instructions. Repeat for `ternskool-production-db` only if not already present. Record each database ID independently in a restricted deployment inventory. Leave Console alone; do not manually paste a schema or run development seeds.
 
-**3C. R2:** Account sidebar > **R2 object storage** > **Create bucket**. Enter `tracktern-staging-files`; choose the approved location/storage defaults; create. Repeat for `tracktern-production-files` only if missing. Open each bucket > **Settings** > inspect public access and custom domains. Public development URL (`r2.dev`) must remain disabled and no public custom domains should be attached. Intern PDFs, logos and evidence must pass application authorization. If R2 requires billing setup, review the terms before enabling it.
+**3C. R2:** Account sidebar > **R2 object storage** > **Create bucket**. Enter `ternskool-staging-files`; choose the approved location/storage defaults; create. Repeat for `ternskool-production-files` only if missing. Open each bucket > **Settings** > inspect public access and custom domains. Public development URL (`r2.dev`) must remain disabled and no public custom domains should be attached. Intern PDFs, logos and evidence must pass application authorization. If R2 requires billing setup, review the terms before enabling it.
 
 You can alternatively create missing resources in the VS Code terminal, not both ways:
 
@@ -773,10 +773,10 @@ npx wrangler whoami
 npx wrangler d1 list
 npx wrangler r2 bucket list
 # Only if missing, after checking the account:
-npx wrangler d1 create tracktern-staging-db
-npx wrangler d1 create tracktern-production-db
-npx wrangler r2 bucket create tracktern-staging-files
-npx wrangler r2 bucket create tracktern-production-files
+npx wrangler d1 create ternskool-staging-db
+npx wrangler d1 create ternskool-production-db
+npx wrangler r2 bucket create ternskool-staging-files
+npx wrangler r2 bucket create ternskool-production-files
 ```
 
 The CLI opens the browser for authorization; verify the selected account. Do not use `@latest` for routine deployments; keep Wrangler pinned in your repository. Save account ID, Worker names, D1 UUIDs, bucket names, hostnames and allowed binding names. If using separate accounts for hard staging isolation, repeat setup in the appropriate account and ensure `CLOUDFLARE_ACCOUNT_ID` and token match each target. Do not grant staging credentials production rights.
@@ -818,9 +818,9 @@ npx wrangler d1 migrations apply DB --env staging --remote
 npm run deploy:staging
 ```
 
-This creates the staging Worker if new, while routes/public URLs are disabled. If the script cannot create a route-less Worker with the existing adapter, use the dashboard's **Workers & Pages > Create application > Hello World** to create an isolated placeholder named `tracktern-staging` (disable public/preview URLs before adding any real app bindings or data), then deploy the actual reviewed build. Never connect Git during this bootstrap.
+This creates the staging Worker if new, while routes/public URLs are disabled. If the script cannot create a route-less Worker with the existing adapter, use the dashboard's **Workers & Pages > Create application > Hello World** to create an isolated placeholder named `ternskool-staging` (disable public/preview URLs before adding any real app bindings or data), then deploy the actual reviewed build. Never connect Git during this bootstrap.
 
-Cloudflare > **Workers & Pages > tracktern-staging > Settings > Variables and Secrets > Add**. Choose **Secret**, enter the actual runtime name/value, save/deploy as required. Repeat for every secret. Example names: `JWT_SECRET`, `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`, existing OTP HMAC key, any file signing keys. Google client ID can be a runtime variable; use the real names from code. Generate independent high-entropy signing keys using a password manager or `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` in a private terminal. Never share or capture output. Do not reuse production JWT/OTP keys. You can also use `npx wrangler secret put JWT_SECRET --env staging` and enter the value at the prompt; check that the Worker has no public route before changing secrets. Secret changes can deploy versions; do not use them for an ordinary canary release.
+Cloudflare > **Workers & Pages > ternskool-staging > Settings > Variables and Secrets > Add**. Choose **Secret**, enter the actual runtime name/value, save/deploy as required. Repeat for every secret. Example names: `JWT_SECRET`, `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`, existing OTP HMAC key, any file signing keys. Google client ID can be a runtime variable; use the real names from code. Generate independent high-entropy signing keys using a password manager or `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` in a private terminal. Never share or capture output. Do not reuse production JWT/OTP keys. You can also use `npx wrangler secret put JWT_SECRET --env staging` and enter the value at the prompt; check that the Worker has no public route before changing secrets. Secret changes can deploy versions; do not use them for an ordinary canary release.
 
 Open staging Worker > **Bindings** (or Settings > Bindings). Confirm `DB` points to staging UUID and `FILES` to staging bucket; check other bindings too. Open **Deployments** and confirm a version exists. Check **Settings > Builds**; no connected Git repo should be automatically deploying this Worker.
 
@@ -828,7 +828,7 @@ Open staging Worker > **Bindings** (or Settings > Bindings). Confirm `DB` points
 
 Before exposing staging, set up Access. Cloudflare > **Zero Trust > Access controls > Applications > Add an application** > **Self-hosted** (public hostname / self-hosted and private option wording varies). Add the intended staging hostname and protect all paths. Under **Access policies**, add an **Allow** policy limited to your test/developer email identities; deny everyone else by default. Save. For CI E2E, add a scoped service token through Access service credentials and a **Service Auth** policy for that token only if the test client supports it. Store client ID/secret as staging-only CI secrets. Do not replace the app's own authentication with Access.
 
-Cloudflare > **Workers & Pages > tracktern-staging > Domains** (older: **Settings > Domains & Routes**) > **Add > Custom domain**, enter your staging hostname and confirm. Alternatively, declare that exact route in Wrangler and deploy after Access is ready. Cloudflare creates the DNS record; wait for active HTTPS. Update config to match and redeploy if needed. If using a protected workers.dev hostname instead, use the Worker Domains tab's Access protection before enabling it, and confirm preview URLs are disabled. Test in an incognito browser: unapproved visitors cannot load the site; approved testers still need TrackTern login. Check no alternate URL bypasses Access. [Access instructions](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [Worker custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+Cloudflare > **Workers & Pages > ternskool-staging > Domains** (older: **Settings > Domains & Routes**) > **Add > Custom domain**, enter your staging hostname and confirm. Alternatively, declare that exact route in Wrangler and deploy after Access is ready. Cloudflare creates the DNS record; wait for active HTTPS. Update config to match and redeploy if needed. If using a protected workers.dev hostname instead, use the Worker Domains tab's Access protection before enabling it, and confirm preview URLs are disabled. Test in an incognito browser: unapproved visitors cannot load the site; approved testers still need TernSkool login. Check no alternate URL bypasses Access. [Access instructions](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [Worker custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
 ### 7. Configure Resend and Google OAuth
 
@@ -852,14 +852,14 @@ Keep evidence in a restricted release ledger; no real student data in staging or
 
 **Default recommended for v1:** automatic CI + staging, manual production. Do not give the normal GitHub workflow a production credential. This is particularly useful for a solo developer/private repository. Part II's optional automated candidate-preparation job is an upgrade only if you have verified a real approval gate.
 
-**9A. Cloudflare token:** Cloudflare dashboard > **Account API tokens** > **Create Token** > Permission policies > Custom dropdown > **Edit Cloudflare Workers**. Name it `tracktern-staging-ci`. Restrict to the staging Worker/resources where available. Grant D1 migration permission only for staging and the necessary R2/route operations only when required. Read the confirmation screen carefully; if the token would edit production in the same account, do not put it in CI. Use a separate staging account or keep staging deploy manual until scope is safe. Account-wide token plus distinct names is not hard isolation. Copy token once into GitHub, never into files. Find the account ID in Cloudflare account details/overview or `wrangler whoami`. [Official token setup](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
+**9A. Cloudflare token:** Cloudflare dashboard > **Account API tokens** > **Create Token** > Permission policies > Custom dropdown > **Edit Cloudflare Workers**. Name it `ternskool-staging-ci`. Restrict to the staging Worker/resources where available. Grant D1 migration permission only for staging and the necessary R2/route operations only when required. Read the confirmation screen carefully; if the token would edit production in the same account, do not put it in CI. Use a separate staging account or keep staging deploy manual until scope is safe. Account-wide token plus distinct names is not hard isolation. Copy token once into GitHub, never into files. Find the account ID in Cloudflare account details/overview or `wrangler whoami`. [Official token setup](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
 
 **9B. GitHub environments:** repo > **Settings > Environments > New environment** > `staging` > **Configure environment**. Under deployment branches/tags, restrict to `main` if supported. Under **Environment secrets > Add secret**, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, staging test credentials and Access service token as necessary. Under environment variables add `BASE_URL` = actual staging URL. Create `production` only if using the advanced approval-based workflow later. GitHub's private repository environment/reviewer capabilities vary by plan. If environments are unavailable, a staging-only repository secret is acceptable only with strictly staging-scoped credentials and trusted workflow authors; use repo **Settings > Secrets and variables > Actions > New repository secret**, and **Variables** for `BASE_URL`. Do not upload production credentials. If hard staging scope cannot be enforced, use CI tests only and manually deploy staging.
 
-**9C. Workflow:** Use the authoritative v1.2 code in Part 0.9. The older starter below is retained for reference only; do not install it. VS Code Explorer > create `.github/workflows/tracktern-ci.yml`. Use the following starter after the script contracts are implemented. This is a template requiring your actual lockfile, Node version, test commands and staging Access credentials. Pin external actions to reviewed full commit SHAs before use; readable major tags below are placeholders. Do not also enable Part II's full workflow (one controller only).
+**9C. Workflow:** Use the authoritative v1.2 code in Part 0.9. The older starter below is retained for reference only; do not install it. VS Code Explorer > create `.github/workflows/ternskool-ci.yml`. Use the following starter after the script contracts are implemented. This is a template requiring your actual lockfile, Node version, test commands and staging Access credentials. Pin external actions to reviewed full commit SHAs before use; readable major tags below are placeholders. Do not also enable Part II's full workflow (one controller only).
 
 ```yaml
-name: TrackTern CI and staging
+name: TernSkool CI and staging
 on:
   pull_request:
     branches: [main]
@@ -889,7 +889,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     concurrency:
-      group: tracktern-staging
+      group: ternskool-staging
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -924,7 +924,7 @@ jobs:
 
 The E2E runner must actually consume these env vars and send Access headers as needed; not just ping a URL. It must compare an app-provided release identifier to `EXPECTED_SHA` (implement that metadata during build/deploy) and fail on mismatch. Builds using public env settings must be separately tested and hashed. For private repo without environments, remove `environment: staging` only if you have safe repository-level staging secrets; otherwise remove the entire staging job and keep CI. Configure repo **Settings > Secrets and variables > Actions > Variables > New repository variable** `STAGING_DEPLOY_ENABLED=false` initially; set `true` only after scoped credentials and guard/E2E are ready. No production job in this starter. Never run `pull_request_target` with untrusted PR code or credentials. Use GitHub's default read-only workflow permissions.
 
-**9D. Enable and verify:** Commit on a branch, push, open repo **Pull requests > New pull request** > base `main`, compare your branch > **Create pull request**. Open **Checks** or **Actions** > select `TrackTern CI and staging` > select run > `ci`. All steps must be green. A red step blocks merge; click it to inspect the log without exposing credentials. Merge the approved PR; after enabling the staging variable, view the new main run and `staging` job. Verify Cloudflare > staging Worker > **Deployments**, and verify the production Worker version is unchanged.
+**9D. Enable and verify:** Commit on a branch, push, open repo **Pull requests > New pull request** > base `main`, compare your branch > **Create pull request**. Open **Checks** or **Actions** > select `TernSkool CI and staging` > select run > `ci`. All steps must be green. A red step blocks merge; click it to inspect the log without exposing credentials. Merge the approved PR; after enabling the staging variable, view the new main run and `staging` job. Verify Cloudflare > staging Worker > **Deployments**, and verify the production Worker version is unchanged.
 
 **9E. Protect main:** GitHub repo > **Settings > Rules > Rulesets > New ruleset > New branch ruleset** (or **Settings > Branches > Add branch protection rule** where available). Name `protect-main`, target `main`, set enforcement Active. Require pull request before merging, require successful status checks (select the actual `ci` check after first run), block force pushes and deletion; require review if you have an independent reviewer. Save/create. If you are a solo dev, do not require an impossible self-approval; use a documented checklist and independent reviewer when available. Private plan limitations may prevent enforcement; keep manual release review and credentials outside CI. Do not assume the rule is active until a test PR proves it. [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
 
@@ -956,13 +956,13 @@ For vinext use the verified production bootstrap command from your actual adapte
 
 **Cloudflare screens, in order:**
 
-1. **Workers & Pages > tracktern-production > Settings > Variables and Secrets > Add**: set all real production runtime secrets (unique JWT/OTP keys, Resend key, OAuth secret, etc.). Do not copy staging values. Verify app-specific flags and configuration. Preserve keys in subsequent normal releases.
+1. **Workers & Pages > ternskool-production > Settings > Variables and Secrets > Add**: set all real production runtime secrets (unique JWT/OTP keys, Resend key, OAuth secret, etc.). Do not copy staging values. Verify app-specific flags and configuration. Preserve keys in subsequent normal releases.
 2. **Bindings**: verify `DB` = production database UUID, `FILES` = private production bucket, and all other resources belong to production. **Deployments**: record the active version ID. **Settings > Builds**: ensure there is no competing automatic deployment.
-3. **Zero Trust > Access controls > Applications**: before attaching a hostname, configure temporary restricted Access for the production hostname to the approved release testers. Then open **Worker > Domains > Add > Custom domain** (older: Settings > Domains & Routes). Add `tracktern.YOUR-DOMAIN`; keep preview URLs and unused workers.dev off. Mirror the exact route in committed Wrangler config and reconcile any redeploy with the tested commit and reviewed config. Confirm TLS and no alternate public entry. If using workers.dev instead, protect it before enabling and verify intended public access policy for launch.
+3. **Zero Trust > Access controls > Applications**: before attaching a hostname, configure temporary restricted Access for the production hostname to the approved release testers. Then open **Worker > Domains > Add > Custom domain** (older: Settings > Domains & Routes). Add `ternskool.YOUR-DOMAIN`; keep preview URLs and unused workers.dev off. Mirror the exact route in committed Wrangler config and reconcile any redeploy with the tested commit and reviewed config. Confirm TLS and no alternate public entry. If using workers.dev instead, protect it before enabling and verify intended public access policy for launch.
 4. Open the restricted site. Verify the expected release ID, correct production URL, cookies, minimal liveness/readiness (actual route; architecture proposes `/api/health/live`, `/api/health/ready` or existing compatible aliases), email to a controlled address, OAuth, private file handling and authorization. Use only approved synthetic/release test accounts and isolated test classes; never create fake attendance for real students. Verify production readiness and no secret in browser sources or logs. Confirm Cron/queues only run against production after activation, not duplicated.
 5. Under **Metrics / Observability**, inspect HTTP errors, Worker exceptions, latency and D1 readiness. Verify database row counts/references and R2 recovery evidence. On the domain's **Caching > Cache Rules**, ensure protected routes/API/QDTR/files bypass shared caching; immutable versioned assets only may be cached. Configure reviewed WAF/rate limits without locking out campus shared IPs. Do not buy Redis or separate load balancing just for launch.
-6. Once all checks pass, remove only the temporary launch restriction on the intended public production hostname (do not remove staging Access or any Admin security requirement). Test from an incognito browser and monitor. TrackTern authentication remains mandatory for protected app routes. First launch has no previous stable production version; if it fails, restrict access and fix forward without deleting records.
-7. GitHub > repository **Releases > Draft a new release**: create tag `v1.0.0` targeting the exact deployed SHA; title `TrackTern v1.0.0`; add release notes and publish only once stable. If using CLI, verify the commit and existing tag first, then `git tag -a v1.0.0 APPROVED_SHA -m "TrackTern v1.0.0"` and `git push origin v1.0.0`. Keep tag creation separate from deployment automation; creating a tag must not trigger an uncontrolled deploy.
+6. Once all checks pass, remove only the temporary launch restriction on the intended public production hostname (do not remove staging Access or any Admin security requirement). Test from an incognito browser and monitor. TernSkool authentication remains mandatory for protected app routes. First launch has no previous stable production version; if it fails, restrict access and fix forward without deleting records.
+7. GitHub > repository **Releases > Draft a new release**: create tag `v1.0.0` targeting the exact deployed SHA; title `TernSkool v1.0.0`; add release notes and publish only once stable. If using CLI, verify the commit and existing tag first, then `git tag -a v1.0.0 APPROVED_SHA -m "TernSkool v1.0.0"` and `git push origin v1.0.0`. Keep tag creation separate from deployment automation; creating a tag must not trigger an uncontrolled deploy.
 
 **Checkpoint:** Production is live, staging is still isolated, version and release SHA recorded, and subsequent merges to main do not change production.
 
@@ -985,7 +985,7 @@ git commit -m "Improve intern progress workflow"
 git push -u origin feature/progress-improvements
 ```
 
-GitHub > **Pull requests > New pull request** > main as base > compare your feature branch > **Create pull request**. Review **Files changed** (including migration SQL), **Checks**, and independent review if available. Merge only after passing CI. GitHub **Actions > TrackTern CI and staging**: confirm `ci` and `staging` succeeded for the merged SHA. Open staging and test existing + new flows. At this point users on production still see v1.
+GitHub > **Pull requests > New pull request** > main as base > compare your feature branch > **Create pull request**. Review **Files changed** (including migration SQL), **Checks**, and independent review if available. Merge only after passing CI. GitHub **Actions > TernSkool CI and staging**: confirm `ci` and `staging` succeeded for the merged SHA. Open staging and test existing + new flows. At this point users on production still see v1.
 
 **Data migration gate:** if the feature adds columns or tables, first test fresh and populated migrations and verify both old and new app versions work against the expanded schema. Do not drop/rename fields in a regular feature release. Large indexes/backfills require a reviewed low-traffic window. If there is no DB change, skip production migration. If there is, capture D1 recovery bookmark and R2 evidence, check pending ledger and apply the reviewed additive migration using the explicit production environment (Part II §6). Do not assume Worker rollback reverses SQL.
 
@@ -1006,7 +1006,7 @@ npm run release:upload -- --env production
 npx wrangler versions list --env production
 ```
 
-The build/release scripts must record actual SHA, candidate ID, old stable ID, migration IDs and hashes. Do not use `wrangler deploy` for candidate upload; it normally switches 100% of traffic immediately. Verify the upload did not change the live deployment in **Cloudflare > Workers & Pages > tracktern-production > Deployments**.
+The build/release scripts must record actual SHA, candidate ID, old stable ID, migration IDs and hashes. Do not use `wrangler deploy` for candidate upload; it normally switches 100% of traffic immediately. Verify the upload did not change the live deployment in **Cloudflare > Workers & Pages > ternskool-production > Deployments**.
 
 If your verified adapter supports version skew protection (old Next.js assets, APIs, server actions and sessions work across both releases), use the Deployments version controls where available; the CLI's interactive command is the reliable alternative. Open the production Worker's **Metrics** tab to observe version-specific traffic and errors. From the terminal (actual version IDs required):
 
@@ -1028,7 +1028,7 @@ If protection is available, add distinct scoped production secrets only under **
 
 ### 13. Roll back if a future release fails
 
-1. Disable the new feature server-side and stop further traffic changes. Cloudflare > **Workers & Pages > tracktern-production > Deployments**; record active and prior stable IDs. In **Metrics / Observability** inspect error version and affected routes. Preserve evidence and keep sensitive data out of logs.
+1. Disable the new feature server-side and stop further traffic changes. Cloudflare > **Workers & Pages > ternskool-production > Deployments**; record active and prior stable IDs. In **Metrics / Observability** inspect error version and affected routes. Preserve evidence and keep sensitive data out of logs.
 2. If the old version supports current schema, bindings, secrets, queued jobs and assets, return 100% traffic to it using deployment rollback controls, or terminal:
 
 ```powershell
@@ -1061,11 +1061,11 @@ The following original runbook preserves the detailed configuration, script cont
 ### Original technical runbook — Safe Cloudflare Deployment & CI/CD
 
 **Application release:** v1.0.0 (proposed first production tag)  
-**Architecture:** TrackTern v2.0, retaining v1.9 and Admin A1.0  
+**Architecture:** TernSkool v2.0, retaining v1.9 and Admin A1.0  
 **Date:** 03 December 2026  
 **Stack:** Next.js App Router / TypeScript, Cloudflare Workers, D1 + Drizzle, private R2, Resend, Google OAuth, GitHub Actions; optional Upstash Redis and Cloudflare Queues.
 
-> **Purpose:** Release the first verified TrackTern version, then add features without exposing unfinished code or staging data to current users. This is a runbook, not a deployment already performed. Zero downtime or zero impact cannot be guaranteed; isolation, backward compatibility, gradual rollout, and rollback reduce risk. Do not copy placeholders or example commands into production without reconciling the repository, account, adapter, and actual resource IDs.
+> **Purpose:** Release the first verified TernSkool version, then add features without exposing unfinished code or staging data to current users. This is a runbook, not a deployment already performed. Zero downtime or zero impact cannot be guaranteed; isolation, backward compatibility, gradual rollout, and rollback reduce risk. Do not copy placeholders or example commands into production without reconciling the repository, account, adapter, and actual resource IDs.
 
 ## 1. Release scope and responsibilities
 
@@ -1078,17 +1078,17 @@ The following original runbook preserves the detailed configuration, script cont
 
 | Resource | Local / PR checks | Staging | Production |
 |---|---|---|---|
-| Worker | Local workerd / isolated preview | `tracktern-staging` | `tracktern-production` |
-| URL (examples) | localhost | `staging.example.com` | `tracktern.example.com` |
-| D1 | local emulator, synthetic seed | `tracktern-staging-db` | `tracktern-production-db` |
-| R2 | local / disposable | `tracktern-staging-files` | `tracktern-production-files` |
+| Worker | Local workerd / isolated preview | `ternskool-staging` | `ternskool-production` |
+| URL (examples) | localhost | `staging.example.com` | `ternskool.example.com` |
+| D1 | local emulator, synthetic seed | `ternskool-staging-db` | `ternskool-production-db` |
+| R2 | local / disposable | `ternskool-staging-files` | `ternskool-production-files` |
 | Redis (optional) | disabled/mock | dedicated staging store | dedicated production store |
 | Queues/DLQ (optional) | local | staging-only queues | production-only queues |
 | Resend | fake sender/test inbox | test credentials and recipient allowlist | verified sender domain and production API key |
 | OAuth | local callback | separate OAuth client/callback | production OAuth client/callback |
 | Secrets | `.dev.vars` ignored by Git | staging-only secrets | prod-only secrets |
 | Data | synthetic | synthetic or approved anonymized copy | actual authorized users |
-| Access | developer | Cloudflare Access or equivalent restricted login | ordinary TrackTern auth; dedicated Admin MFA when enabled |
+| Access | developer | Cloudflare Access or equivalent restricted login | ordinary TernSkool auth; dedicated Admin MFA when enabled |
 
 Staging must not send messages to real students, consume prod queues, share a session signing key, read private prod files, or apply prod migrations. Production canary versions are **not** staging: they share the production data and must be schema compatible. Protect preview/version URLs, disable unnecessary public `workers.dev` access, and verify no alternate URL bypasses WAF or app authorization. If OAuth or QDTR depends on an external callback, test the chosen access policy instead of exposing staging broadly.
 
@@ -1102,10 +1102,10 @@ Staging must not send messages to real students, consume prod queues, share a se
 ```bash
 # ONE-TIME provisioning examples. Skip resources already created.
 npx wrangler whoami
-npx wrangler d1 create tracktern-staging-db
-npx wrangler d1 create tracktern-production-db
-npx wrangler r2 bucket create tracktern-staging-files
-npx wrangler r2 bucket create tracktern-production-files
+npx wrangler d1 create ternskool-staging-db
+npx wrangler d1 create ternskool-production-db
+npx wrangler r2 bucket create ternskool-staging-files
+npx wrangler r2 bucket create ternskool-production-files
 ```
 
 5. Private R2: disable public bucket access (including `r2.dev` and public custom domains); authorize every file download through current session and reference graph. Verify both old and newly generated weekly PDFs retain exact bytes. Keep R2 recovery/versioned copies according to approved retention; a D1 backup does not include R2 bytes.
@@ -1119,7 +1119,7 @@ Merge this into the actual `wrangler.jsonc`; **not** a replacement for existing 
 ```jsonc
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tracktern-local",
+  "name": "ternskool-local",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-03", // replace with the repo's tested date
   "compatibility_flags": ["nodejs_compat"],
@@ -1129,22 +1129,22 @@ Merge this into the actual `wrangler.jsonc`; **not** a replacement for existing 
   "preview_urls": false,
   "env": {
     "staging": {
-      "name": "tracktern-staging",
+      "name": "ternskool-staging",
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "staging.example.com", "custom_domain": true }],
       "vars": { "APP_ENV": "staging", "APP_URL": "https://staging.example.com", "APP_TIMEZONE": "Asia/Manila" },
-      "d1_databases": [{ "binding": "DB", "database_name": "tracktern-staging-db", "database_id": "REPLACE_STAGING_UUID", "migrations_dir": "migrations" }],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "tracktern-staging-files" }]
+      "d1_databases": [{ "binding": "DB", "database_name": "ternskool-staging-db", "database_id": "REPLACE_STAGING_UUID", "migrations_dir": "migrations" }],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "ternskool-staging-files" }]
     },
     "production": {
-      "name": "tracktern-production",
+      "name": "ternskool-production",
       "workers_dev": false,
       "preview_urls": false,
-      "routes": [{ "pattern": "tracktern.example.com", "custom_domain": true }],
-      "vars": { "APP_ENV": "production", "APP_URL": "https://tracktern.example.com", "APP_TIMEZONE": "Asia/Manila" },
-      "d1_databases": [{ "binding": "DB", "database_name": "tracktern-production-db", "database_id": "REPLACE_PRODUCTION_UUID", "migrations_dir": "migrations" }],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "tracktern-production-files" }]
+      "routes": [{ "pattern": "ternskool.example.com", "custom_domain": true }],
+      "vars": { "APP_ENV": "production", "APP_URL": "https://ternskool.example.com", "APP_TIMEZONE": "Asia/Manila" },
+      "d1_databases": [{ "binding": "DB", "database_name": "ternskool-production-db", "database_id": "REPLACE_PRODUCTION_UUID", "migrations_dir": "migrations" }],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "ternskool-production-files" }]
     }
   }
 }
@@ -1211,12 +1211,12 @@ These are proposed script contracts, not existing files. Map them to actual pack
 
 For vinext, implement the equivalent verified scripts using its own build and supported version-management path. The CLI syntax/asset upload behavior must be tested with the pinned adapter; if unable to safely upload and stage a version, keep production release manual and use a tested compatible flagged deployment, not a guessed command.
 
-### Optional advanced example workflow: `.github/workflows/tracktern-release.yml` (historical reference; do not install with v1.2)
+### Optional advanced example workflow: `.github/workflows/ternskool-release.yml` (historical reference; do not install with v1.2)
 
 This is a **template**, not executable until the scripts above exist and the environment gates are configured. It uses npm; use the repository's pinned package manager and Node version. Use repository build inputs that do not encode a staging endpoint in the browser bundle: relative same-origin API routes and server runtime configuration are preferred. Builds that embed environment-specific public values must be independently tested with those values; record artifact hashes and keep the same source SHA/lockfile. For stronger reproducibility, promote a signed immutable build artifact with environment-neutral inputs, if the adapter supports it.
 
 ```yaml
-name: TrackTern CI and release preparation
+name: TernSkool CI and release preparation
 on:
   pull_request:
     branches: [main]
@@ -1228,7 +1228,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tracktern-${{ github.event_name == 'pull_request' && github.ref || 'main-release' }}
+  group: ternskool-${{ github.event_name == 'pull_request' && github.ref || 'main-release' }}
   cancel-in-progress: false
 
 jobs:

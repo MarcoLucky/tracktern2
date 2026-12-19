@@ -366,7 +366,7 @@ const pendingSchema = z.object({
 }).strict();
 &nbsp;
 export type PendingRegistration = z.infer&lt;typeof pendingSchema&gt;;
-export const REGISTRATION_COOKIE = "tracktern_registration";
+export const REGISTRATION_COOKIE = "ternskool_registration";
 export const REGISTRATION_RECIPIENT_PREFIX = "registration-recipients/";
 const PENDING_REGISTRATION_PREFIX = "pending-registrations/";
 const encoder = new TextEncoder();
@@ -376,7 +376,7 @@ async function encryptionKey(environment: ChallengeEnvironment): Promise&lt;Uint
     throw new Error("OTP signing is not configured.");
   }
   return new Uint8Array(await crypto.subtle.digest(
-    "SHA-256", encoder.encode(`tracktern:registration:encryption:${environment.OTP_HMAC_SECRET}`),
+    "SHA-256", encoder.encode(`ternskool:registration:encryption:${environment.OTP_HMAC_SECRET}`),
   ));
 }
 &nbsp;

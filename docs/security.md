@@ -1,5 +1,5 @@
 Security Guide
-This guide records the security controls used by Tracktern and the requirements for new features and deployments. Security checks must run on the server; browser validation and hidden UI controls are for usability only. This document does not configure Cloudflare account-level protections by itself.
+This guide records the security controls used by TernSkool and the requirements for new features and deployments. Security checks must run on the server; browser validation and hidden UI controls are for usability only. This document does not configure Cloudflare account-level protections by itself.
 
 Principles: deny by default, enforce on the server, grant least privilege, validate everything that crosses a trust boundary, and assume any secret that touched a client or a git commit is compromised.
 Contents
@@ -17,7 +17,7 @@ Current application controls
 - Private files and object paths: User files belong in private R2. Authenticate and authorize each upload/download against the owning user and parent record. Generate opaque object keys on the server with a fixed purpose prefix; never use a submitted filename or path as a storage key or local filesystem path. Enforce purpose-specific size/type policy, inspect file signatures where supported, verify stored metadata, and use safe download headers. Do not expose public bucket URLs or directory listings.
 - Secrets and environments: Keep secrets in Cloudflare secret storage or local ignored .dev.vars, never in source control or browser bundles. Keep local, staging, and production Worker, D1, R2, OAuth callback, and secret configurations separate. Apply migrations only to the intended environment.
 Security baseline (20 controls)
-Every control below is a requirement for the app and for any new feature. Where Tracktern's stack (Cloudflare Workers, D1, R2) differs from the generic form of a control, the stack-specific rule is stated.
+Every control below is a requirement for the app and for any new feature. Where TernSkool's stack (Cloudflare Workers, D1, R2) differs from the generic form of a control, the stack-specific rule is stated.
 #	Control	Group
 1	Hide API keys	Secrets
 2	Purge git secrets	Secrets
@@ -175,7 +175,7 @@ File privacy and directory/path safety
 - Do not map user input to a filesystem path. If local file storage is introduced, canonicalize and verify the resolved path remains under a fixed storage root; reject traversal, absolute paths, symlinks escaping the root, and archive entries that escape their extraction directory.
 - Make file cleanup retryable and reconcile D1 metadata with R2 objects. Log file IDs/request IDs and outcomes, not file contents or credentials.
 Production browser exposure and source-code protection
-The goal is to prevent unnecessary exposure of Tracktern's original project files, folder structure, source code, internal paths, configuration, and debug information through browser DevTools (Console, Sources, Network), View Source, and direct HTTP requests. This is defense in depth, not an authorization mechanism.
+The goal is to prevent unnecessary exposure of TernSkool's original project files, folder structure, source code, internal paths, configuration, and debug information through browser DevTools (Console, Sources, Network), View Source, and direct HTTP requests. This is defense in depth, not an authorization mechanism.
 - Production builds only: Deploy the verified Next.js production build through the existing Cloudflare Worker adapter. Never expose a development server, hot-reload/HMR endpoints, development overlays, or debug/inspection endpoints on a public hostname. Keep local debugging available locally; protect any non-public preview environment with access controls.
 - Disable public browser source maps: Explicitly retain productionBrowserSourceMaps: false in the existing Next.js configuration. Verify the actual adapter/build output, including third-party assets and any custom bundler settings, does not publish browser-accessible source maps, inline source maps, original source content, or source-map references (sourceMappingURL, SourceMap, X-SourceMap). Do not deploy client .map files to publicly served static assets. If source maps are needed for error monitoring, retain or upload them privately to an authorized service; never make them public.
 - Keep backend code server-only: Keep the DAL, Drizzle schema/migrations, Worker bindings, authorization, attendance and geofence enforcement, grade calculations, signing keys, and private file handling outside the client import graph. Mark applicable Next.js server modules with import 'server-only' and verify that accidental client imports fail the build. Keep Client Components limited to presentation, interaction, and authorized API calls. Pass only explicitly allowed, necessary DTO fields to the browser, including through Server Component props, hydration data, and React Server Component payloads.

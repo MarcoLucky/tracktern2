@@ -372,10 +372,10 @@ export function ClassroomManagement({ classroomId, section }: { classroomId: str
     if (activeSection !== "interns") return;
     const refresh = () => { void load(); };
     window.addEventListener("focus", refresh);
-    window.addEventListener("tracktern:attendance-changed", refresh);
+    window.addEventListener("ternskool:attendance-changed", refresh);
     return () => {
       window.removeEventListener("focus", refresh);
-      window.removeEventListener("tracktern:attendance-changed", refresh);
+      window.removeEventListener("ternskool:attendance-changed", refresh);
     };
   }, [activeSection, load]);
 

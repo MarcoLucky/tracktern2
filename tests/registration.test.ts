@@ -65,7 +65,7 @@ describe("public account registration", () => {
     const cookies = response.headers.getSetCookie();
     expect(cookies).toHaveLength(2);
     expect(cookies.find((value) => value.startsWith(`${SESSION_COOKIE_NAME}=`))).toContain("HttpOnly; SameSite=Lax");
-    expect(cookies.find((value) => value.startsWith("tracktern_registration="))).toContain("Max-Age=0");
+    expect(cookies.find((value) => value.startsWith("ternskool_registration="))).toContain("Max-Age=0");
     const user = await platform.env.DB.prepare("SELECT id, role, status, email_verified_at, password_hash FROM users WHERE normalized_email = ?")
       .bind(email).first<{ id: string; role: string; status: string; email_verified_at: string; password_hash: string }>();
     expect(user).toMatchObject({ role, status: "ACTIVE" });
@@ -81,7 +81,7 @@ describe("public account registration", () => {
     const pending = await createInstructorAccount(environment(), input("cookie@example.invalid"));
     const cookie = await registrationCookie(environment(), pending);
     await expect(readRegistrationCookie(environment(), null)).rejects.toMatchObject({ code: "REGISTRATION_EXPIRED" });
-    await expect(readRegistrationCookie(environment(), cookie.replace("tracktern_registration=", "tracktern_registration=x")))
+    await expect(readRegistrationCookie(environment(), cookie.replace("ternskool_registration=", "ternskool_registration=x")))
       .rejects.toMatchObject({ code: "REGISTRATION_EXPIRED" });
     const expired = await registrationCookie(environment(), { ...pending, expiresAt: Date.now() - 1000 });
     await expect(readRegistrationCookie(environment(), expired)).rejects.toMatchObject({ code: "REGISTRATION_EXPIRED" });

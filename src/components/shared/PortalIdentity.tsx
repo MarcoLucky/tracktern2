@@ -26,7 +26,7 @@ export function PortalIdentity({ role }: { role: "Intern" | "Instructor" }) {
       }
     }
 
-    window.addEventListener("tracktern:profile-updated", update);
+    window.addEventListener("ternskool:profile-updated", update);
     apiRequest<AccountProfileDto>("/api/v1/auth/me")
       .then(({ data }) => {
         if (active && data.role === expectedRole) {
@@ -44,7 +44,7 @@ export function PortalIdentity({ role }: { role: "Intern" | "Instructor" }) {
 
     return () => {
       active = false;
-      window.removeEventListener("tracktern:profile-updated", update);
+      window.removeEventListener("ternskool:profile-updated", update);
     };
   }, [expectedRole]);
 

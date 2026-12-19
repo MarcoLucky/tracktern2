@@ -4,15 +4,15 @@ import { checkMutation, secureResponse } from "../src/server/security";
 import { z } from "zod";
 
 describe("request boundary", () => {
-  const url = "https://tracktern.example/api/v1/example";
+  const url = "https://ternskool.example/api/v1/example";
   const mutation = (headers: Record<string, string>) => new Request(url, { method: "POST", headers });
 
   it("requires a matching origin or referer and the CSRF request header for mutations", () => {
-    expect(checkMutation(mutation({ origin: "https://other.example", "x-tracktern-request": "1" }), "id")?.status).toBe(403);
-    expect(checkMutation(mutation({ origin: "https://tracktern.example" }), "id")?.status).toBe(403);
-    expect(checkMutation(mutation({ "x-tracktern-request": "1" }), "id")?.status).toBe(403);
-    expect(checkMutation(mutation({ origin: "https://tracktern.example", "x-tracktern-request": "1" }), "id")).toBeNull();
-    expect(checkMutation(mutation({ referer: "https://tracktern.example/form", "x-tracktern-request": "1" }), "id")).toBeNull();
+    expect(checkMutation(mutation({ origin: "https://other.example", "x-ternskool-request": "1" }), "id")?.status).toBe(403);
+    expect(checkMutation(mutation({ origin: "https://ternskool.example" }), "id")?.status).toBe(403);
+    expect(checkMutation(mutation({ "x-ternskool-request": "1" }), "id")?.status).toBe(403);
+    expect(checkMutation(mutation({ origin: "https://ternskool.example", "x-ternskool-request": "1" }), "id")).toBeNull();
+    expect(checkMutation(mutation({ referer: "https://ternskool.example/form", "x-ternskool-request": "1" }), "id")).toBeNull();
     expect(checkMutation(new Request(url, { headers: { origin: "https://other.example" } }), "id")?.status).toBe(403);
     expect(checkMutation(new Request(url), "id")).toBeNull();
   });
@@ -21,13 +21,13 @@ describe("request boundary", () => {
     const allowed = checkMutation(new Request(url, {
       method: "OPTIONS",
       headers: {
-        origin: "https://tracktern.example",
+        origin: "https://ternskool.example",
         "access-control-request-method": "POST",
-        "access-control-request-headers": "content-type, x-tracktern-request",
+        "access-control-request-headers": "content-type, x-ternskool-request",
       },
     }), "id");
     expect(allowed?.status).toBe(204);
-    expect(allowed?.headers.get("access-control-allow-origin")).toBe("https://tracktern.example");
+    expect(allowed?.headers.get("access-control-allow-origin")).toBe("https://ternskool.example");
     expect(allowed?.headers.get("access-control-allow-origin")).not.toBe("*");
 
     expect(checkMutation(new Request(url, {
@@ -37,7 +37,7 @@ describe("request boundary", () => {
     expect(checkMutation(new Request(url, {
       method: "OPTIONS",
       headers: {
-        origin: "https://tracktern.example",
+        origin: "https://ternskool.example",
         "access-control-request-method": "POST",
         "access-control-request-headers": "authorization",
       },
@@ -45,7 +45,7 @@ describe("request boundary", () => {
   });
 
   it("allows only the Google top-level OAuth callback navigation across origins", () => {
-    const callback = "https://tracktern.example/api/v1/auth/google/callback";
+    const callback = "https://ternskool.example/api/v1/auth/google/callback";
     expect(checkMutation(new Request(callback, {
       headers: { referer: "https://accounts.google.com/" },
     }), "id")).toBeNull();
@@ -76,14 +76,14 @@ describe("request boundary", () => {
           "content-type": "application/pdf",
         },
       }),
-      new Request("https://tracktern.example/api/v1/files/123e4567-e89b-12d3-a456-426614174000/download?inline=1"),
+      new Request("https://ternskool.example/api/v1/files/123e4567-e89b-12d3-a456-426614174000/download?inline=1"),
       "preview-request",
       "nonce",
     );
     expect(inlinePreview.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     expect(secureResponse(
       new Response(null, { headers: { "content-disposition": "inline; filename=\"preview.pdf\"", "content-type": "application/pdf" } }),
-      new Request("https://tracktern.example/api/v1/files/123e4567-e89b-12d3-a456-426614174000/download"),
+      new Request("https://ternskool.example/api/v1/files/123e4567-e89b-12d3-a456-426614174000/download"),
       "download-request",
       "nonce",
     ).headers.get("x-frame-options")).toBe("DENY");

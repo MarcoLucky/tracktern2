@@ -1,4 +1,4 @@
-TrackTern Implementation Standards
+TernSkool Implementation Standards
 Version 1.8 — 28 November 2026
 
 This file retains the supplied Sections 8.4–17 and Appendices A–D (excerpt from the architecture specification) and aligns them with System Architecture Design v1.8 and architecture.md. Pair 13 is reported complete. Revision requirements are planned work, not claims of implementation. Keep existing repository conventions and verified runtime behavior. For existing implementation-specific authentication, OTP, session lifetime, attendance undo and duration rules, follow the supplied architecture.md and actual verified repository contract rather than older general examples in this excerpt. Public registration does not require instructor approval; password-based registration still follows the email-verification account-creation flow in architecture.md.
@@ -511,7 +511,7 @@ NODE_ENV=
 NEXT_PUBLIC_APP_URL=
 APP_TIMEZONE=Asia/Manila
 Cloudflare D1 (database is a Worker binding, not a connection URL)
-D1_DATABASE_NAME=tracktern-dev # project metadata; D1 is attached as a Worker binding named DB
+D1_DATABASE_NAME=ternskool-dev # project metadata; D1 is attached as a Worker binding named DB
 No DATABASE_URL or PostgreSQL connection pool is used by the Worker
 Auth / JWT
 AUTH_SECRET=
@@ -524,7 +524,7 @@ Resend
 RESEND_API_KEY=
 EMAIL_FROM=
 Cloudflare R2 binding (configured in Worker project config; not exposed to browser)
-R2_BUCKET_NAME=tracktern-files-dev
+R2_BUCKET_NAME=ternskool-files-dev
 R2 binding name, e.g. FILES; actual binding is injected by the Worker runtime
 Use separate dev / staging / production buckets
 No R2 access key is needed for in-Worker R2 binding operations
@@ -1102,17 +1102,17 @@ need justifies the added boundary.
   Triggers. Example shape (replace identifiers and schedules with the actual environment-specific values):
   // Illustrative Wrangler JSONC shape for a dedicated Worker configuration
   {
-  "name": "tracktern-app",
+  "name": "ternskool-app",
   "compatibility_date": "YYYY-MM-DD",
   "d1_databases": [{
   "binding": "DB",
-  "database_name": "tracktern-production",
+  "database_name": "ternskool-production",
   "database_id": "<production-d1-id>",
   "migrations_dir": "migrations"
   }],
   "r2_buckets": [{
   "binding": "FILES",
-  "bucket_name": "tracktern-files-production"
+  "bucket_name": "ternskool-files-production"
   }],
   "triggers": { "crons": ["0 1 * * *"] }
   }
@@ -1130,11 +1130,11 @@ need justifies the added boundary.
    failures, and Resend delivery outcomes.
    Illustrative D1 setup and migration commands (run with the Cloudflare account and database name for the target
    environment):
-   npx wrangler d1 create tracktern-dev
+   npx wrangler d1 create ternskool-dev
    npx drizzle-kit generate
-   npx wrangler d1 migrations apply tracktern-dev --local
-   npx wrangler d1 migrations apply tracktern-staging --remote
-   npx wrangler d1 migrations apply tracktern-production --remote
+   npx wrangler d1 migrations apply ternskool-dev --local
+   npx wrangler d1 migrations apply ternskool-staging --remote
+   npx wrangler d1 migrations apply ternskool-production --remote
    Illustrative Drizzle Kit generation configuration:
    import { defineConfig } from 'drizzle-kit';
    export default defineConfig({
@@ -1148,7 +1148,7 @@ need justifies the added boundary.
    reimplements the Next.js API on Vite and feature compatibility must be tested. Treat this as a deployment adapter
    choice, not a replacement of the product requirements or the chosen application architecture.
    - Task 2 proof-of-concept: create a small branch with the proposed Next.js App Router structure and run npx vinext check before building the full portal.
-   - Verify the exact features TrackTern needs: Server Components, dynamic App Router pages, Route Handlers,
+   - Verify the exact features TernSkool needs: Server Components, dynamic App Router pages, Route Handlers,
      cookies/headers, Google OAuth callback, JWT signing/verification, Resend fetch calls, D1 binding access, R2
      upload/download streaming, and PDF generation.
    - Test the actual intern/instructor protected layout, a D1 read/write route, a secure cookie round trip, and a small
@@ -1176,7 +1176,7 @@ C.11 Operational limits and scale-up triggers
   Appendix D. Registration Rules, Security Layers, and
   Public/Cross-Role Issue References
   This appendix complements Sections 4, 5, 8, 10, 11, and 12 and the sequential feature backlog in Section 5. Where
-  older wording conflicts with this appendix, the rules below take precedence. TrackTern has two publicly selectable
+  older wording conflicts with this appendix, the rules below take precedence. TernSkool has two publicly selectable
   account types: Intern and Instructor. Instructor accounts are created immediately after successful registration
   validation; there is no invitation, proof code, or manual approval gate.
   D.1 Final registration and role model

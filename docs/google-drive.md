@@ -1,6 +1,6 @@
 # Pair 16-R1 — Google Drive Integration for Daily Accomplishment Report Storage
 
-**Project:** Ternskool (formerly TrackTern in the architecture documents)  
+**Project:** TernSkool  
 **Architecture baseline:** v2.0  
 **Revision:** 16-R1, proposed implementation specification  
 **Priority:** High  
@@ -13,7 +13,7 @@
 
 ## 1. Summary and scope
 
-Replace Cloudflare R2 as the storage destination for **new daily accomplishment report images** with the intern's own authorized Google Drive account. Interns connect Google Drive from Ternskool, select or capture images inside the accomplishment editor, upload them, and view them again inside Ternskool without opening Google Drive manually.
+Replace Cloudflare R2 as the storage destination for **new daily accomplishment report images** with the intern's own authorized Google Drive account. Interns connect Google Drive from TernSkool, select or capture images inside the accomplishment editor, upload them, and view them again inside TernSkool without opening Google Drive manually.
 
 D1 remains the source of truth for academic records, daily report text, attendance references, file metadata, ownership, attachment relationships, weekly generation and submission states. Only image bytes for new daily accomplishment attachments move to Google Drive. The final weekly PDF, including embedded images, remains in private R2 as an independent academic record.
 
@@ -56,7 +56,7 @@ This is a hybrid storage design. It does not change the rule that daily accompli
 1. Intern connects a Google account using a separate Drive authorization flow from the Google Drive storage card in Intern Settings. Google sign-in alone does not imply Drive consent.
 2. System records the verified connection and prepares a private application folder in that account.
 3. Intern opens the accomplishment calendar, selects an eligible completed DTR date (including permitted weekends), and enters the title and activities. Date, membership and rendered minutes are server-derived.
-4. Intern selects images. Ternskool validates the files, uploads to the authorized Drive folder, and saves verified references in D1. Text-only reports remain possible without Drive unless an existing classroom policy requires images.
+4. Intern selects images. TernSkool validates the files, uploads to the authorized Drive folder, and saves verified references in D1. Text-only reports remain possible without Drive unless an existing classroom policy requires images.
 5. Intern saves the daily accomplishment privately. No instructor submission occurs at this step.
 6. Intern chooses a Monday–Sunday week in the configured campus timezone. The system loads the required saved daily entries and attachment references, fetches verified image bytes from the appropriate provider, and generates a complete PDF using the applicable published document format.
 7. Intern previews/downloads the generated PDF and explicitly submits it. A current Drive connection is required to submit; when disconnected, the submission attempt opens a connect prompt and the intern retries manually after OAuth. Generation alone is not submission. The exact generated PDF and source version snapshot are preserved in private R2/D1.
@@ -65,7 +65,7 @@ This is a hybrid storage design. It does not change the rule that daily accompli
 
 ```mermaid
 flowchart TD
-    A[Intern connects Google Drive] --> B[Create or reuse private Ternskool folders]
+    A[Intern connects Google Drive] --> B[Create or reuse private TernSkool folders]
     B --> C[Select eligible DTR date]
     C --> D[Enter daily accomplishment]
     D --> E[Validate and upload images to Drive]
@@ -156,7 +156,7 @@ Proposed organization in the user's My Drive:
 
 ```text
 My Drive/
-└── Ternskool/
+└── TernSkool/
     ├── OJT Classroom A/
     │   └── Daily Accomplishments/
     │       └── 2026-12/
@@ -448,7 +448,7 @@ Example status response (adapt envelope):
 }
 ```
 
-Never return tokens, internal folder IDs, raw provider file IDs or unrelated personal Drive information. Quota represents the provider's reported storage scope, not necessarily Ternskool usage. Do not assume a fixed 15 GB allowance.
+Never return tokens, internal folder IDs, raw provider file IDs or unrelated personal Drive information. Quota represents the provider's reported storage scope, not necessarily TernSkool usage. Do not assume a fixed 15 GB allowance.
 
 ### 6.2 Daily accomplishment and file APIs
 
@@ -523,7 +523,7 @@ Map actual Google response reasons, not only HTTP status. Never surface raw Goog
 - [ ] Verify each selected image's exact byte checksum, size and MIME; fail clearly with affected date and internal asset ID if missing, modified, inaccessible or unsupported. Never silently omit images.
 - [ ] Embed actual validated bytes, not external links, in the PDF. Preserve the published classroom weekly format and existing report layout; provide a deterministic attachment section if the format has no image block, subject to the existing template rules. Test wrapping, page breaks, orientation and image sizes.
 - [ ] Bind the generated file to exact source versions, verified checksums, effective DTR values and format version. Keep a generation ID, hash and status as supported by existing report schema.
-- [ ] Use a fresh authoritative read and conditional submission to prevent accepting an outdated generated preview after a Ternskool-side source edit. Submit the same bytes the intern previewed, never silently regenerate during submit.
+- [ ] Use a fresh authoritative read and conditional submission to prevent accepting an outdated generated preview after a TernSkool-side source edit. Submit the same bytes the intern previewed, never silently regenerate during submit.
 - [ ] An external Drive edit after successful generation cannot change the frozen PDF bytes. If existing policy requires sources to remain valid until submission, explicitly revalidate before submit and reject/regenerate on mismatch; never claim Drive and D1 are atomically locked.
 - [ ] Persist the final PDF in private R2 and preserve all submitted versions under school retention policy. Verify authorized R2 retrieval before completing the submission state transition. Reconcile orphan PDF objects on failure.
 - [ ] Instructor sees only the official weekly submission and its embedded images. Revoking Drive access or deleting original images must not affect historical submitted PDF availability.
@@ -573,7 +573,7 @@ Physical deletion is separate from unlinking. Respect retention, reference count
 
 **Scope:** Accomplishment Reports, Accomplishment Calendar, Daily Accomplishment Editor, attachment previews, weekly generation and connection error handling; existing instructor weekly review integration.
 
-**Standards:** Existing Ternskool UI tokens, Inter typography and current brand color (architecture baseline #004798 if still applicable), Next.js App Router, TypeScript, existing API client, responsive design and accessibility. Server-derived permissions and status; use real API responses, not mock success states.
+**Standards:** Existing TernSkool UI tokens, Inter typography and current brand color (architecture baseline #004798 if still applicable), Next.js App Router, TypeScript, existing API client, responsive design and accessibility. Server-derived permissions and status; use real API responses, not mock success states.
 
 **Summary:** Allow interns to connect their personal storage and manage images inside the existing accomplishment flow without opening Drive. Preserve all weekly review and submission behavior.
 
@@ -611,7 +611,7 @@ Reconnect-required state: [Reconnect Google Drive]
 
 - [ ] Integrate real endpoints, display pending/disabled state and handle callback success, denied consent, expired challenge and errors.
 - [ ] Return to Accomplishment Reports after success. Preserve ordinary login and existing saved report text.
-- [ ] Explain that image bytes use the user's Google quota, while academic report content and official PDFs remain in Ternskool.
+- [ ] Explain that image bytes use the user's Google quota, while academic report content and official PDFs remain in TernSkool.
 - [ ] After Google confirms that an upload failed because storage is full, show an actionable Switch Google account option. Do not infer quota from an unknown or unavailable quota response.
 - [ ] Keep prior account credentials available for reading its existing files; new uploads use only the active account.
 
@@ -930,7 +930,7 @@ Do not reopen or duplicate original pairs; apply necessary extensions to their e
 - [ ] Authorized private preview/download succeeds; wrong user, wrong class, locked mutation and Admin academic access fail without exposing provider credentials.
 - [ ] Legacy R2 assets and existing submitted PDFs remain accessible after migration; unrelated R2 categories are unchanged.
 - [ ] Weekly PDF with both Drive and R2 images is generated with embedded bytes and correct snapshot. Missing/modified/inaccessible selected files produce actionable failures.
-- [ ] Explicit submit preserves the exact previewed PDF in R2; later source deletion, account disconnection or template changes do not alter it. Stale Ternskool previews are rejected according to snapshot policy.
+- [ ] Explicit submit preserves the exact previewed PDF in R2; later source deletion, account disconnection or template changes do not alter it. Stale TernSkool previews are rejected according to snapshot policy.
 - [ ] File lifecycle, idempotency, quota/outage handling, revocation and provider-specific authorization are verified.
 - [ ] Fresh and populated D1 migrations and relevant test/build commands pass in the actual runtime. No secrets are committed or logged.
 

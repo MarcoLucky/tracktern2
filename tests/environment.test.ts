@@ -59,7 +59,7 @@ describe("runtime environment validation", () => {
       ...validEnvironment,
       GOOGLE_CLIENT_ID: "google-client-id",
       GOOGLE_CLIENT_SECRET: "google-client-secret",
-      GOOGLE_CALLBACK_URL: "https://tracktern.example/unsafe-callback",
+      GOOGLE_CALLBACK_URL: "https://ternskool.example/unsafe-callback",
     })).toContain("GOOGLE_CALLBACK_URL");
   });
 });

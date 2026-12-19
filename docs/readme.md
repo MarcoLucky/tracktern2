@@ -1,4 +1,4 @@
-TrackTern Project Instructions Index
+TernSkool Project Instructions Index
 Keep .github/copilot-instructions.md as the concise, auto-loaded repository guide. Load only the reference needed for the current task.
 - #file:docs/workflow.md — sequential order from repository setup through production launch.
 - #file:docs/architecture.md — system stack, role rules, core business rules, data flow, and security baseline.
