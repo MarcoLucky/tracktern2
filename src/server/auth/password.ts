@@ -1,4 +1,5 @@
-const PBKDF2_ITERATIONS = 600_000;
+// Deployed Cloudflare Workers reject WebCrypto PBKDF2 requests above 100,000 iterations.
+const PBKDF2_ITERATIONS = 100_000;
 const HASH_LENGTH_BITS = 256;
 const DUMMY_SALT = new Uint8Array(16);
 const DUMMY_HASH = new Uint8Array(HASH_LENGTH_BITS / 8);

@@ -70,7 +70,7 @@ describe("public account registration", () => {
       .bind(email).first<{ id: string; role: string; status: string; email_verified_at: string; password_hash: string }>();
     expect(user).toMatchObject({ role, status: "ACTIVE" });
     expect(user?.email_verified_at).toBeTruthy();
-    expect(user?.password_hash).toMatch(/^pbkdf2-sha256\$/);
+    expect(user?.password_hash).toMatch(/^pbkdf2-sha256\$100000\$/);
     const profileTable = role === "INTERN" ? "intern_profiles" : "instructor_profiles";
     expect(await platform.env.DB.prepare(`SELECT user_id FROM ${profileTable} WHERE user_id = ?`).bind(user?.id).first())
       .toEqual({ user_id: user?.id });

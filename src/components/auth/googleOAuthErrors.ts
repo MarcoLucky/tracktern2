@@ -10,5 +10,6 @@ export const googleOAuthErrors: Record<string, string> = {
   google_profile_unavailable: "Google did not provide the required profile information.",
   google_failed: "Google authentication could not be completed. Please try again.",
   oauth_not_configured: "Google authentication is not configured yet.",
+  oauth_client_rejected: "Google rejected this app's sign-in credentials. Please contact support.",
   invalid_callback: "Google authentication could not be verified. Please try again.",
 };

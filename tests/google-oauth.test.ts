@@ -159,7 +159,7 @@ describe("Google sign-in identity handling", () => {
         `${callbackUrl}?state=${state}&code=${authorizationCode}`,
         { headers: { cookie, "x-request-id": "oauth-failure-test-request" } },
       ), googleEnvironment());
-      expect(new URL(response.headers.get("location") ?? "").searchParams.get("error")).toBe("oauth_not_configured");
+      expect(new URL(response.headers.get("location") ?? "").searchParams.get("error")).toBe("oauth_client_rejected");
       const logged = log.mock.calls.map(([entry]) => String(entry)).join("\n");
       expect(logged).toContain('"providerError":"invalid_client"');
       expect(logged).toContain('"requestId":"oauth-failure-test-request"');

@@ -40,6 +40,7 @@ export interface GoogleEnvironment extends SessionEnvironment {
 
 type GoogleErrorCode =
   | "oauth_not_configured"
+  | "oauth_client_rejected"
   | "invalid_callback"
   | "invalid_state"
   | "state_expired"
@@ -313,7 +314,7 @@ async function exchangeCode(
     }));
     if (providerError === "invalid_grant") throw new GoogleOAuthError("expired_code");
     if (providerError === "invalid_client" || providerError === "unauthorized_client") {
-      throw new GoogleOAuthError("oauth_not_configured");
+      throw new GoogleOAuthError("oauth_client_rejected");
     }
     throw new GoogleOAuthError("google_failed");
   }
