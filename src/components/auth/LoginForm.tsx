@@ -11,6 +11,7 @@ import { useApiRequest } from "@/shared/use-api-request";
 import { useAutoDismissMessage } from "@/shared/use-auto-dismiss-message";
 
 export function LoginForm() {
+  const [hydrated, setHydrated] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [oauthError, setOauthError] = useState<string | null>(null);
@@ -19,6 +20,7 @@ export function LoginForm() {
   const request = useApiRequest<ApiSuccess<IdentityDto>>();
 
   useEffect(() => {
+    setHydrated(true);
     const query = new URLSearchParams(window.location.search);
     const errorCode = query.get("error");
     if (errorCode === "account_not_registered") setRegisterRequired(true);
@@ -57,7 +59,7 @@ export function LoginForm() {
       {successMessage && <Alert>{successMessage}</Alert>}
       {oauthError && <Alert error>{oauthError}</Alert>}
 
-      <form className="space-y-3" onSubmit={submit}>
+      <form className="space-y-3" method="post" onSubmit={submit}>
         <Input
           autoComplete="email"
           error={request.fieldErrors.email}
@@ -102,7 +104,7 @@ export function LoginForm() {
         <p className="text-right text-sm">
           <Link className="font-semibold text-blue-800 underline" href="/forgot-password">Forgot password?</Link>
         </p>
-        <Button className="w-full" loading={request.pending} type="submit">
+        <Button className="w-full" disabled={!hydrated} loading={request.pending} type="submit">
           Sign in
         </Button>
       </form>

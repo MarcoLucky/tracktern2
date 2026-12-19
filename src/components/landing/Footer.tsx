@@ -23,7 +23,7 @@ export function Footer() {
         </div>
         <div className="footer-column footer-socials">
           <h2>Connect With Us</h2>
-          <div aria-label="Email, Facebook, GitHub, and YouTube" className="footer-social-icons">
+          <div aria-hidden="true" className="footer-social-icons">
             <span><LandingIcon name="mail" /></span>
             <span><LandingIcon name="facebook" /></span>
             <span><LandingIcon name="github" /></span>

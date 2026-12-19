@@ -30,6 +30,7 @@ const passwordIcon = (
 );
 
 export function RegistrationForm() {
+  const [hydrated, setHydrated] = useState(false);
   const [accountType, setAccountType] = useState<AccountType>("INTERN");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -41,6 +42,7 @@ export function RegistrationForm() {
   const request = useApiRequest<ApiSuccess<RegistrationResult>>();
 
   useEffect(() => {
+    setHydrated(true);
     const code = new URLSearchParams(window.location.search).get("error");
     setOauthError(code ? googleOAuthErrors[code] ?? "Google registration could not be completed. Please try again." : null);
   }, []);
@@ -70,7 +72,7 @@ export function RegistrationForm() {
   const confirmError = localConfirmError ?? fieldErrors.confirmPassword;
 
   return (
-    <form className="mt-4 space-y-3" onSubmit={submit}>
+    <form className="mt-4 space-y-3" method="post" onSubmit={submit}>
       {oauthError && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert">{oauthError}</div>}
       <AccountTypeSelector
         compact
@@ -147,7 +149,7 @@ export function RegistrationForm() {
         value={confirmPassword}
       />
       {request.formError && <FormSummary message={request.formError} />}
-      <Button className="w-full" loading={request.pending} type="submit">
+      <Button className="w-full" disabled={!hydrated} loading={request.pending} type="submit">
         Create account
       </Button>
       <div className="space-y-3">

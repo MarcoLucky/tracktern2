@@ -15,8 +15,7 @@ export function animateWorkflow(section: HTMLElement) {
       });
     }
     nodes.forEach((node, index) => {
-      gsap.fromTo(node, { opacity: 0.35, scale: 0.88 }, {
-        opacity: 1,
+      gsap.fromTo(node, { scale: 0.88 }, {
         scale: 1,
         scrollTrigger: {
           trigger: section,
@@ -44,8 +43,7 @@ export function animateWorkflow(section: HTMLElement) {
 
     const nodes = section.querySelectorAll("[data-workflow-node]");
     nodes.forEach((node) => {
-      gsap.fromTo(node, { opacity: 0.35, scale: 0.88 }, {
-        opacity: 1,
+      gsap.fromTo(node, { scale: 0.88 }, {
         scale: 1,
         scrollTrigger: {
           trigger: node,

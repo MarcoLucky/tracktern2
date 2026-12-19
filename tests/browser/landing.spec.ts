@@ -113,15 +113,15 @@ test("mobile workflow steps animate as they enter the viewport", async ({ page }
   )).toBe("matrix(1, 0, 0, 0, 0, 0)");
 
   const firstStep = page.locator("[data-workflow-node]").first();
-  await expect(firstStep).toHaveCSS("opacity", "0.35");
+  const stepScale = () => firstStep.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).a);
+  await expect.poll(stepScale).toBeLessThan(0.9);
   await firstStep.evaluate((node) => {
     const top = node.getBoundingClientRect().top + window.scrollY;
     window.scrollTo(0, top - window.innerHeight * 0.675);
   });
 
-  await expect.poll(async () => Number(await firstStep.evaluate((node) => getComputedStyle(node).opacity)))
-    .toBeGreaterThan(0.35);
-  await expect.poll(async () => Number(await firstStep.evaluate((node) => getComputedStyle(node).opacity)))
+  await expect.poll(stepScale).toBeGreaterThan(0.88);
+  await expect.poll(stepScale)
     .toBeLessThan(1);
 
   const connectorStyle = await workflowTrack.evaluate((track) => {

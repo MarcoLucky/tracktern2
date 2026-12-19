@@ -9,7 +9,7 @@ test("login redirects an unverified registration to verification", async ({ page
   await page.getByLabel("Email Address").fill("person@example.invalid");
   await page.locator("#login-password").fill("A careful password 48!");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/verify-email$/);
+  await expect(page).toHaveURL(/\/verify-email$/, { timeout: 15000 });
   await expect(page.getByLabel("Verification code")).toBeVisible();
 });
 

@@ -46,6 +46,8 @@ jobs:
         run: npm run test:coverage
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
+      - name: Prepare browser-test D1 database
+        run: npm run db:migrate:local
       - run: npm run test:browser
       - run: npm run build
       - run: npm run deploy:dry-run
