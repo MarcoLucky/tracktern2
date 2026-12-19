@@ -98,15 +98,14 @@ export function PortalSidebar({ role }: { role: "Intern" | "Instructor" }) {
         <div className="flex flex-1 flex-col px-3 py-4">
           {classroomNavigation && (
             <div className="mb-4 border-b border-slate-200 pb-4">
-              <h2 className="mb-3 break-words px-3 text-sm font-semibold text-slate-900">
-                {classroomNavigation.title}
-              </h2>
+              {classroomNavigation.title && (
+                <h2 className="mb-3 break-words px-3 text-sm font-semibold text-slate-900">
+                  {classroomNavigation.title}
+                </h2>
+              )}
               <button className="mb-3 flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => { classroomNavigation.onBack(); setMenuOpen(false); }} type="button">
                 Back to classrooms
               </button>
-              {classroomNavigation.title && (
-                <p className="truncate px-3 text-sm font-semibold text-slate-900" title={classroomNavigation.title}>{classroomNavigation.title}</p>
-              )}
             </div>
           )}
           <nav aria-label={classroomNavigation ? "Classroom sections" : `${role} portal`}>
