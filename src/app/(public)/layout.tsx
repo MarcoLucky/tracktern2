@@ -47,9 +47,9 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
           <div>
             <h2 className="ui-heading-3 text-slate-950">Trust &amp; privacy</h2>
             <ul className="ui-card-description mt-3 space-y-2 text-slate-600">
+              <li><Link className="hover:text-blue-800 hover:underline" href="/privacy">Privacy Policy</Link></li>
+              <li><Link className="hover:text-blue-800 hover:underline" href="/terms">Terms of Service</Link></li>
               <li>Role-specific workspaces</li>
-              <li>Reviewable practicum records</li>
-              <li>Privacy-aware account access</li>
             </ul>
           </div>
         </div>

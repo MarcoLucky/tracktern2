@@ -19,7 +19,7 @@ export function Footer() {
         </div>
         <div className="footer-column">
           <h2>Resources</h2>
-          <span>User Guide</span><span>Privacy Policy</span><span>Terms of Use</span>
+          <span>User Guide</span><Link href="/privacy">Privacy Policy</Link><Link href="/terms">Terms of Service</Link>
         </div>
         <div className="footer-column footer-socials">
           <h2>Connect With Us</h2>

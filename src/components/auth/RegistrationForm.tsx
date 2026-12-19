@@ -180,6 +180,12 @@ export function RegistrationForm() {
         Forgot your password?{" "}
         <Link className="font-semibold text-blue-700 underline underline-offset-2" href="/forgot-password">Click Here</Link>
       </p>
+      <p className="ui-card-description text-center text-slate-600">
+        By creating an account, you agree to the{" "}
+        <Link className="font-semibold text-blue-700 underline underline-offset-2" href="/terms">Terms of Service</Link>
+        {" "}and acknowledge the{" "}
+        <Link className="font-semibold text-blue-700 underline underline-offset-2" href="/privacy">Privacy Policy</Link>.
+      </p>
     </form>
   );
 }
