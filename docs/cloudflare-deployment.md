@@ -395,6 +395,8 @@ For a manual staging deployment from GitHub instead:
 
 If this is the first code deployment to a Worker created in the dashboard, `cf deploy` can stop because its existing settings differ from `cloudflare.config.ts`. Verify the staging GitHub variables above, move the three Google Drive credentials to Worker **Secrets**, and remove the obsolete `GOOGLE_DRIVE_REDIRECT_URL` dashboard variable. Check that Drive remains enabled in the generated config and that preview URLs stay disabled. Then run the workflow manually from `qa-branch` with both **Deploy the selected commit to staging after checks pass** and **One-time staging deployment that replaces conflicting Dashboard configuration** checked. This invokes `cf deploy --force` for that run only. Subsequent push deployments run without `--force` and will stop on unexpected dashboard changes.
 
+If the manual **Run workflow** control is unavailable because the default branch has an older workflow, add `STAGING_RECONCILE_CONFIG` with value `true` under the GitHub `staging` environment's **Environment variables**, then push this workflow change to `qa-branch`. That push selects **Reconcile staging Worker configuration** and runs `cf deploy --force`. After the deployment and readiness check succeed, delete `STAGING_RECONCILE_CONFIG` so later pushes use the normal conflict check. Rerunning a workflow from an older commit will not pick up this new condition.
+
 ### Staging user-flow checklist
 
 Use test accounts and test email addresses owned by the team. Do not use real student/intern records or production files.

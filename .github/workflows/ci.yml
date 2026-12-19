@@ -89,10 +89,10 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Deploy Worker
-        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.reconcile_staging_config }}
+        if: ${{ vars.STAGING_RECONCILE_CONFIG != 'true' && (github.event_name != 'workflow_dispatch' || !inputs.reconcile_staging_config) }}
         run: npm run deploy:staging
       - name: Reconcile staging Worker configuration
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.reconcile_staging_config }}
+        if: ${{ vars.STAGING_RECONCILE_CONFIG == 'true' || (github.event_name == 'workflow_dispatch' && inputs.reconcile_staging_config) }}
         run: npm run deploy:staging -- --force
       - name: Check staging readiness
         run: |
