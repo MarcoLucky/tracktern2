@@ -30,3 +30,15 @@ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
   console.error(`Refusing ${environment} deployment: TERNSKOOL_${environment.toUpperCase()}_D1_ID must be a UUID.`);
   process.exit(1);
 }
+
+const drivePrefix = `TERNSKOOL_${environment.toUpperCase()}`;
+const driveEnabled = process.env[`${drivePrefix}_GOOGLE_DRIVE_ENABLED`];
+const driveRedirect = process.env[`${drivePrefix}_GOOGLE_DRIVE_REDIRECT_URI`];
+if (driveEnabled !== "true" && driveEnabled !== "false") {
+  console.error(`Refusing ${environment} deployment: set ${drivePrefix}_GOOGLE_DRIVE_ENABLED explicitly to true or false.`);
+  process.exit(1);
+}
+if (driveEnabled === "true" && !driveRedirect) {
+  console.error(`Refusing ${environment} deployment: set ${drivePrefix}_GOOGLE_DRIVE_REDIRECT_URI before enabling Drive.`);
+  process.exit(1);
+}

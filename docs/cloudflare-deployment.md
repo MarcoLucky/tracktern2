@@ -134,6 +134,8 @@ The deploy config reads these environment-specific values:
 | D1 name | `TERNSKOOL_STAGING_D1_NAME` | `TERNSKOOL_PRODUCTION_D1_NAME` |
 | R2 bucket | `TERNSKOOL_STAGING_FILES_BUCKET` | `TERNSKOOL_PRODUCTION_FILES_BUCKET` |
 | Google callback | `TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL` | `TERNSKOOL_PRODUCTION_GOOGLE_CALLBACK_URL` |
+| Google Drive enabled (`true` or `false`) | `TERNSKOOL_STAGING_GOOGLE_DRIVE_ENABLED` | `TERNSKOOL_PRODUCTION_GOOGLE_DRIVE_ENABLED` |
+| Google Drive callback (required when enabled) | `TERNSKOOL_STAGING_GOOGLE_DRIVE_REDIRECT_URI` | `TERNSKOOL_PRODUCTION_GOOGLE_DRIVE_REDIRECT_URI` |
 
 `cloudflare.config.ts` uses those values for `cf deploy`. `wrangler.jsonc` is also used for remote D1 migration commands and currently contains placeholders for the remote environments. Before running a remote migration, replace the selected environment's D1 name/UUID and R2 bucket name in `wrangler.jsonc` with the actual provisioned resources. Compare them character-for-character with the matching GitHub variables. Do not run a remote migration while the selected config still has a zero UUID or a `replace-me` name. Do not change local resource bindings to production.
 
@@ -208,6 +210,8 @@ In the environment page, scroll to **Environment variables**, click **Add variab
 | `TERNSKOOL_STAGING_D1_NAME` / `TERNSKOOL_PRODUCTION_D1_NAME` | Staging D1 name | Production D1 name |
 | `TERNSKOOL_STAGING_FILES_BUCKET` / `TERNSKOOL_PRODUCTION_FILES_BUCKET` | Staging private bucket | Production private bucket |
 | `TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL` / `TERNSKOOL_PRODUCTION_GOOGLE_CALLBACK_URL` | Exact staging callback URI | Exact production callback URI |
+| `TERNSKOOL_STAGING_GOOGLE_DRIVE_ENABLED` / `TERNSKOOL_PRODUCTION_GOOGLE_DRIVE_ENABLED` | Set explicitly to `true` or `false` | Set explicitly to `true` or `false` |
+| `TERNSKOOL_STAGING_GOOGLE_DRIVE_REDIRECT_URI` / `TERNSKOOL_PRODUCTION_GOOGLE_DRIVE_REDIRECT_URI` | Exact staging Drive callback URI when enabled | Exact production Drive callback URI when enabled |
 | `STAGING_BASE_URL` / `PRODUCTION_BASE_URL` | Staging origin, no trailing slash | Production origin, no trailing slash |
 
 The names in the table are deliberately environment-specific: enter only the names for the environment being edited. `STAGING_BASE_URL` and `PRODUCTION_BASE_URL` are origins such as `https://staging.example.com`, not health endpoint paths.
@@ -361,6 +365,8 @@ $env:TERNSKOOL_STAGING_D1_ID = '<staging-d1-uuid>'
 $env:TERNSKOOL_STAGING_D1_NAME = 'ternskool-staging'
 $env:TERNSKOOL_STAGING_FILES_BUCKET = 'ternskool-staging-files'
 $env:TERNSKOOL_STAGING_GOOGLE_CALLBACK_URL = 'https://staging.example.com/api/v1/auth/google/callback'
+$env:TERNSKOOL_STAGING_GOOGLE_DRIVE_ENABLED = 'true'
+$env:TERNSKOOL_STAGING_GOOGLE_DRIVE_REDIRECT_URI = 'https://staging.example.com/api/v1/intern/drive/callback'
 npm run deploy:staging
 ```
 
@@ -386,6 +392,8 @@ For a manual staging deployment from GitHub instead:
 3. Select `qa-branch` (or a commit on that branch).
 4. Check **Deploy the selected commit to staging after checks pass**.
 5. Click **Run workflow** and review the `verify`, `deploy-staging`, and readiness steps.
+
+If this is the first code deployment to a Worker created in the dashboard, `cf deploy` can stop because its existing settings differ from `cloudflare.config.ts`. Verify the staging GitHub variables above, move the three Google Drive credentials to Worker **Secrets**, and remove the obsolete `GOOGLE_DRIVE_REDIRECT_URL` dashboard variable. Check that Drive remains enabled in the generated config and that preview URLs stay disabled. Then run the workflow manually from `qa-branch` with both **Deploy the selected commit to staging after checks pass** and **One-time staging deployment that replaces conflicting Dashboard configuration** checked. This invokes `cf deploy --force` for that run only. Subsequent push deployments run without `--force` and will stop on unexpected dashboard changes.
 
 ### Staging user-flow checklist
 

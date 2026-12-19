@@ -29,7 +29,7 @@ For local development, copy the new entries from `.dev.vars.example` into your i
 | `GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY` | Independent 32-byte base64url key, stored as a secret |
 | `GOOGLE_DRIVE_ENABLED` | `false` initially, then `true` in the environment being tested |
 
-For hosted builds, the Cloudflare configuration reads the callback and flag from the deployment environment. Set `TERNSKOOL_STAGING_GOOGLE_DRIVE_REDIRECT_URI` and `TERNSKOOL_STAGING_GOOGLE_DRIVE_ENABLED` for staging. Use the corresponding `TERNSKOOL_PRODUCTION_` names for production. Set the client ID, client secret and encryption key on that Worker under **Settings ? Variables and Secrets** as secrets with the exact unprefixed names in the table. Keep the callback configured during rollback so the deployment retains the bindings for reads. Local development uses the unprefixed names from `.dev.vars`.
+For hosted builds, the Cloudflare configuration reads the callback and flag from the GitHub deployment environment. Set `TERNSKOOL_STAGING_GOOGLE_DRIVE_REDIRECT_URI` and `TERNSKOOL_STAGING_GOOGLE_DRIVE_ENABLED` for staging; the flag must be explicitly `true` or `false`. Use the corresponding `TERNSKOOL_PRODUCTION_` names for production. GitHub Actions forwards these values to `cf deploy`. Set the client ID, client secret and encryption key on that Worker under **Settings > Variables and Secrets** as secrets with the exact unprefixed names in the table. Keep the callback configured during rollback so the deployment retains the bindings for reads. Local development uses the unprefixed names from `.dev.vars`.
 
 Generate the encryption key once on a trusted machine. This command prints a secret. Save it to your secret manager and the corresponding Worker environment.
 

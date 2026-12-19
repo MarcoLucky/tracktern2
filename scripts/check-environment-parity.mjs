@@ -44,7 +44,7 @@ for (const { source } of runtimeSources) {
 }
 
 for (const environment of ["STAGING", "PRODUCTION"]) {
-  for (const resource of ["D1_ID", "D1_NAME", "FILES_BUCKET", "GOOGLE_CALLBACK_URL"]) {
+  for (const resource of ["D1_ID", "D1_NAME", "FILES_BUCKET", "GOOGLE_CALLBACK_URL", "GOOGLE_DRIVE_ENABLED", "GOOGLE_DRIVE_REDIRECT_URI"]) {
     processEnvironment.add(`TERNSKOOL_${environment}_${resource}`);
   }
 }

@@ -59,6 +59,7 @@ export default defineConfig(({ mode }) => {
       entrypoint: "./src/worker.ts",
       compatibilityDate: "2026-11-13",
       compatibilityFlags: ["nodejs_compat"],
+      previewUrls: false,
       triggers: [triggers.scheduled({ schedule: "* * * * *" })],
       assets: {
         htmlHandling: "none",
